@@ -12,7 +12,7 @@ import {sampleBuilding} from '../src/model/building.ts';
 test('local HTTP viewer sees the committed model and rejects external origin or writes',async t=>{
   const dir=mkdtempSync(join(tmpdir(),'plan-viewer-')),path=join(dir,'test.sqlite');
   createProject(path,sampleBuilding());
-  const server=await createServer({configFile:false,plugins:[projectViewer(path)],server:{host:'127.0.0.1',port:0,cors:false,ws:false},clearScreen:false});
+  const server=await createServer({configFile:false,cacheDir:join(dir,'vite-cache'),optimizeDeps:{noDiscovery:true,include:[]},plugins:[projectViewer(path)],server:{host:'127.0.0.1',port:0,cors:false,ws:false},clearScreen:false});
   const writer=new ProjectStore(path);
   try{
     await server.listen();
@@ -43,7 +43,7 @@ test('chat MCP client verifies active project, edits and undoes, refuses a diffe
   const {spawn}=await import('node:child_process');
   const dir=mkdtempSync(join(tmpdir(),'plan-chat-')),path=join(dir,'test.sqlite'),other=join(dir,'other.sqlite');
   createProject(path,sampleBuilding());createProject(other,sampleBuilding());
-  const server=await createServer({configFile:false,plugins:[projectViewer(path)],server:{host:'127.0.0.1',port:0,cors:false,ws:false},clearScreen:false});
+  const server=await createServer({configFile:false,cacheDir:join(dir,'vite-cache'),optimizeDeps:{noDiscovery:true,include:[]},plugins:[projectViewer(path)],server:{host:'127.0.0.1',port:0,cors:false,ws:false},clearScreen:false});
   const run=async(file,action,input)=>{
     const port=String(server.httpServer.address().port);
     return new Promise((resolve,reject)=>{
@@ -71,7 +71,7 @@ test('chat MCP client verifies active project, edits and undoes, refuses a diffe
 test('live event stream pushes committed MCP changes, rejects foreign origins and reconnects',async t=>{
   const dir=mkdtempSync(join(tmpdir(),'plan-events-')),path=join(dir,'test.sqlite');
   createProject(path,sampleBuilding());
-  const server=await createServer({configFile:false,plugins:[projectViewer(path)],server:{host:'127.0.0.1',port:0,cors:false,ws:false},clearScreen:false});
+  const server=await createServer({configFile:false,cacheDir:join(dir,'vite-cache'),optimizeDeps:{noDiscovery:true,include:[]},plugins:[projectViewer(path)],server:{host:'127.0.0.1',port:0,cors:false,ws:false},clearScreen:false});
   const writer=new ProjectStore(path);
   const controllers=[];
   const headers={'X-Perecix-Viewer':'1'};
