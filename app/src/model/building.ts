@@ -11,13 +11,15 @@ export type OpeningOperation =
   | {type:'double-casement';direction:'inward';view:'inside';handles:'both'}
   | {type:'asymmetric-double';passiveSide:'left'|'right';passiveWidth:number;passiveOpenable:boolean;passiveHandle:boolean;direction:'inward';view:'outside'};
 export type Opening = { id: string; wallId: string; kind: 'door' | 'window' | 'passage'; offset: number; width: number; sill: number; height: number; documents?:OpeningDocument[]; operation?:OpeningOperation; framePosition?:'exterior-face'|'center' };
-export type Building = { schema: 1; rooms: Room[]; openings: Opening[]; wallThickness: number; wallHeight: number; exteriorWallThickness?: number; levels?: Level[]; accesses?: AtticAccess[]; bays?: CurvedBay[]; services?:ServiceSystem[]; outbuildings?:Outbuilding[]; externalStairs?:ExternalStair[]; objects?:ObjectInstance[] };
+export type Building = { schema: 1; rooms: Room[]; openings: Opening[]; wallThickness: number; wallHeight: number; exteriorWallThickness?: number; levels?: Level[]; accesses?: AtticAccess[]; bays?: CurvedBay[]; services?:ServiceSystem[]; outbuildings?:Outbuilding[]; externalStairs?:ExternalStair[]; objects?:ObjectInstance[];chimneys?:Chimney[] };
 // An attic is a level footprint only; the roof, usable height and slab are not yet specified.
 export type LevelKind='attic'|'basement'|'storey'|'garage';
 export type Level = {id:string; name:string; kind:LevelKind; elevation:number; floor:Building; elevationEstimated?:boolean};
 // Independent above-ground building footprint. Root house bounds are never expanded by it.
 export type ExternalStair={id:string;levelId:string;doorId:string;wallId:string;offset:number;width:number;run:number;direction:'toward-start'|'toward-end';estimated:boolean};
-export type Outbuilding={id:string;name:string;floor:Building;dimensionsEstimated:boolean};
+export type Chimney={id:string;name:string;x:number;y:number;width:number;depth:number;baseLevelId:string;topElevation:number;dimensionsEstimated:boolean;material?:'masonry'|'metal'|'concrete';flueCount?:number;flueDiameter?:number;reference?:string;status?:'existing'|'new'|'removed'|'unknown';isExternal?:boolean;loadBearing?:boolean;thermalTransmittance?:number;fireRating?:string;technicalDocument?:string};
+export type AnnexAttic={id:string;name:string;rise:number;doorId:string;doorWidth:number;doorHeight:number;ladderWidth:number;dimensionsEstimated:boolean};
+export type Outbuilding={id:string;name:string;floor:Building;dimensionsEstimated:boolean;attic?:AnnexAttic};
 export type AccessKind='folding-wood-ladder'|'folding-metal-ladder'|'telescopic-ladder'|'fixed-stair';
 export type AtticAccess={id:string;fromRoom:string;levelId:string;kind:AccessKind;x:number;y:number;width:number;depth:number;dimensionsEstimated:boolean};
 export type Point = { x: number; y: number };
@@ -39,6 +41,10 @@ export type Command = ObjectCommand
   | { type: 'removeLevel'; id:string }
   | {type:'addOutbuilding';id:string;name:string;room:Room;dimensionsEstimated:boolean;exteriorWallThickness?:number}
   | {type:'removeOutbuilding';id:string}
+  | {type:'setOutbuildingAttic';outbuildingId:string;attic:AnnexAttic}
+  | {type:'removeOutbuildingAttic';outbuildingId:string}
+  | {type:'upsertChimney';chimney:Chimney}
+  | {type:'removeChimney';id:string}
   | {type:'addOutbuildingOpening';outbuildingId:string;opening:Opening}
   | {type:'updateOutbuildingOpening';outbuildingId:string;id:string;patch:Partial<Omit<Opening,'id'>>}
   | {type:'removeOutbuildingOpening';outbuildingId:string;id:string}
@@ -267,13 +273,27 @@ export function validate(building: Building,minimumHeight=1800): void {
         (level.kind==='basement'?integer(level.elevation,-50000,-1000):integer(level.elevation,building.wallHeight,50000))&&!elevations.has(level.elevation)&&
         (level.elevationEstimated===undefined||typeof level.elevationEstimated==='boolean'));
       levelIds.add(level.id);elevations.add(level.elevation);
-      requireValid(level.floor&&level.floor.levels===undefined&&level.floor.accesses===undefined&&level.floor.bays===undefined&&level.floor.services===undefined&&level.floor.outbuildings===undefined&&level.floor.externalStairs===undefined&&level.floor.objects===undefined);
+      requireValid(level.floor&&level.floor.levels===undefined&&level.floor.accesses===undefined&&level.floor.bays===undefined&&level.floor.services===undefined&&level.floor.outbuildings===undefined&&level.floor.externalStairs===undefined&&level.floor.objects===undefined&&level.floor.chimneys===undefined);
       validate(level.floor,level.kind==='basement'?1000:1800);
       requireValid(level.floor.rooms.length===1&&(level.kind!=='attic'||level.floor.openings.length===0));
     }
   }
+  if(building.chimneys!==undefined){
+    requireValid(Array.isArray(building.chimneys)&&building.chimneys.length<=30);
+    const used=new Set<string>();
+    for(const c of building.chimneys){
+      const base=c.baseLevelId==='ground'?0:building.levels?.find(l=>l.id===c.baseLevelId)?.elevation;
+      requireValid(c&&Object.keys(c).every(k=>['id','name','x','y','width','depth','baseLevelId','topElevation','dimensionsEstimated','material','flueCount','flueDiameter','reference','status','isExternal','loadBearing','thermalTransmittance','fireRating','technicalDocument'].includes(k))&&idValid(c.id)&&!used.has(c.id)&&typeof c.name==='string'&&c.name.length<=120&&integer(c.x,-MAX,MAX)&&integer(c.y,-MAX,MAX)&&integer(c.width,100,3000)&&integer(c.depth,100,3000)&&base!==undefined&&integer(c.topElevation,base+100,50000)&&typeof c.dimensionsEstimated==='boolean'&&(c.material===undefined||['masonry','metal','concrete'].includes(c.material))&&(c.flueCount===undefined||integer(c.flueCount,1,8))&&(c.flueDiameter===undefined||integer(c.flueDiameter,50,Math.min(c.width,c.depth)))&&
+        (c.reference===undefined||typeof c.reference==='string'&&c.reference.length<=180)&&
+        (c.status===undefined||['existing','new','removed','unknown'].includes(c.status))&&
+        (c.isExternal===undefined||typeof c.isExternal==='boolean')&&(c.loadBearing===undefined||typeof c.loadBearing==='boolean')&&
+        (c.thermalTransmittance===undefined||typeof c.thermalTransmittance==='number'&&Number.isFinite(c.thermalTransmittance)&&c.thermalTransmittance>=0)&&
+        (c.fireRating===undefined||typeof c.fireRating==='string'&&c.fireRating.length<=120)&&
+        (c.technicalDocument===undefined||typeof c.technicalDocument==='string'&&c.technicalDocument.length<=1024&&/^https:\/\/[^\s]+$/.test(c.technicalDocument)&&!new URL(c.technicalDocument).username&&!new URL(c.technicalDocument).password));used.add(c.id);
+    }
+  }
   if(building.objects!==undefined)normalizeObjects(building,building.objects);
-  if(building.services!==undefined)validateServices(building.services,[{id:'ground',elevation:0},...(building.levels??[])]);
+  if(building.services!==undefined)validateServices(building.services,[{id:'ground',elevation:0},...allLevels(building)]);
   const ids = new Set<string>();
   for (const r of building.rooms) {
     requireValid(r && idValid(r.id) && !ids.has(r.id) && typeof r.name === 'string' && r.name.length <= 120);
@@ -320,8 +340,12 @@ export function validate(building: Building,minimumHeight=1800): void {
     const occupied=[outerBoundsOf(building)];
     for(const o of building.outbuildings){
       requireValid(o&&idValid(o.id)&&!ids.has(o.id)&&typeof o.name==='string'&&o.name.length<=120&&typeof o.dimensionsEstimated==='boolean');ids.add(o.id);
-      requireValid(o.floor&&o.floor.levels===undefined&&o.floor.outbuildings===undefined&&o.floor.services===undefined&&o.floor.accesses===undefined&&o.floor.bays===undefined&&o.floor.externalStairs===undefined&&o.floor.objects===undefined);
+      requireValid(o.floor&&o.floor.levels===undefined&&o.floor.outbuildings===undefined&&o.floor.services===undefined&&o.floor.accesses===undefined&&o.floor.bays===undefined&&o.floor.externalStairs===undefined&&o.floor.objects===undefined&&o.floor.chimneys===undefined);
       validate(o.floor);requireValid(o.floor.rooms.length===1);
+      if(o.attic){
+        const a=o.attic;requireValid(Object.keys(a).every(k=>['id','name','rise','doorId','doorWidth','doorHeight','ladderWidth','dimensionsEstimated'].includes(k))&&idValid(a.id)&&a.id.length<=60&&!ids.has(a.id)&&!building.levels?.some(l=>l.id===a.id)&&typeof a.name==='string'&&a.name.length<=120&&integer(a.rise,1000,6000)&&idValid(a.doorId)&&!ids.has(a.doorId)&&integer(a.doorWidth,400,2000)&&integer(a.doorHeight,500,a.rise-100)&&integer(a.ladderWidth,350,1200)&&typeof a.dimensionsEstimated==='boolean');
+        const b=outerBoundsOf(o.floor);requireValid(a.doorHeight<a.rise*(1-a.doorWidth/b.width)&&a.doorWidth<b.width-400);ids.add(a.id);ids.add(a.doorId);
+      }
       for(const opening of o.floor.openings){requireValid(!ids.has(opening.id));ids.add(opening.id);}
 
       for(const room of o.floor.rooms){requireValid(!ids.has(room.id));ids.add(room.id);}
@@ -458,6 +482,10 @@ export function applyCommand(building: Building, command: Command): Building {
       const floor:Building={schema:1,rooms:[clone(command.room)],openings:[],wallThickness:next.wallThickness,wallHeight:next.wallHeight,...(command.exteriorWallThickness!==undefined?{exteriorWallThickness:command.exteriorWallThickness}:next.exteriorWallThickness===undefined?{}:{exteriorWallThickness:next.exteriorWallThickness})};
       next.outbuildings=[...(next.outbuildings??[]),{id:command.id,name:command.name,floor,dimensionsEstimated:command.dimensionsEstimated}];break;
     }
+    case 'setOutbuildingAttic':{const o=next.outbuildings?.find(o=>o.id===command.outbuildingId);requireValid(o);o!.attic=clone(command.attic);break;}
+    case 'removeOutbuildingAttic':{const o=next.outbuildings?.find(o=>o.id===command.outbuildingId);requireValid(o?.attic);delete o!.attic;break;}
+    case 'upsertChimney':next.chimneys=[...(next.chimneys??[]).filter(c=>c.id!==command.chimney.id),clone(command.chimney)];break;
+    case 'removeChimney':requireValid(next.chimneys?.some(c=>c.id===command.id));next.chimneys=next.chimneys!.filter(c=>c.id!==command.id);if(!next.chimneys.length)delete next.chimneys;break;
     case 'addOutbuildingOpening':
     case 'updateOutbuildingOpening':
     case 'removeOutbuildingOpening':{
@@ -515,8 +543,9 @@ export function decode(text: string,minimumHeight=1800): Building {
   return { schema:1, wallThickness:input.wallThickness, wallHeight:input.wallHeight, ...(input.exteriorWallThickness===undefined?{}:{exteriorWallThickness:input.exteriorWallThickness}),
     ...(input.levels===undefined?{}:{levels:input.levels.map(({id,name,kind,elevation,floor,elevationEstimated})=>({id,name,kind,elevation,floor:decode(JSON.stringify(floor),kind==='basement'?1000:1800),...(elevationEstimated===undefined?{}:{elevationEstimated})}))}),
     ...(input.externalStairs===undefined?{}:{externalStairs:input.externalStairs.map(({id,levelId,doorId,wallId,offset,width,run,direction,estimated})=>({id,levelId,doorId,wallId,offset,width,run,direction,estimated}))}),
-    ...(input.outbuildings===undefined?{}:{outbuildings:input.outbuildings.map(({id,name,floor,dimensionsEstimated})=>({id,name,floor:decode(JSON.stringify(floor)),dimensionsEstimated}))}),
+    ...(input.outbuildings===undefined?{}:{outbuildings:input.outbuildings.map(({id,name,floor,dimensionsEstimated,attic})=>({id,name,floor:decode(JSON.stringify(floor)),dimensionsEstimated,...(attic?{attic:clone(attic)}:{})}))}),
     ...(input.services===undefined?{}:{services:clone(input.services)}),
+    ...(input.chimneys===undefined?{}:{chimneys:clone(input.chimneys)}),
     ...(input.objects===undefined?{}:{objects:normalizeObjects(input,input.objects)}),
     ...(input.bays===undefined?{}:{bays:input.bays.map(({id,wallId,offset,chord,rise,dimensionsEstimated})=>({id,wallId,offset,chord,rise,dimensionsEstimated}))}),
     ...(input.accesses===undefined?{}:{accesses:input.accesses.map(({id,fromRoom,levelId,kind,x,y,width,depth,dimensionsEstimated})=>({id,fromRoom,levelId,kind,x,y,width,depth,dimensionsEstimated}))}),
@@ -623,5 +652,37 @@ export function externalStairPlans(building:Building,levelId:string){
     const p=(along:number,out:number)=>({x:center.x+t.x*along-normal.x*out,y:center.y+t.y*along-normal.y*out});
     const low=-s.width/2,high=s.width/2,start=dir*high,end=start+dir*s.run;
     return [{id:s.id,estimated:s.estimated,landing:[p(low,0),p(high,0),p(high,s.width),p(low,s.width)],flight:[p(start,0),p(end,0),p(end,s.width),p(start,s.width)],steps:Array.from({length:8},(_,i)=>[p(start+(end-start)*(i+1)/9,0),p(start+(end-start)*(i+1)/9,s.width)]),direction:[p(end,s.width/2),p(start,s.width/2)],elevation:level.elevation}];
+  });
+}
+
+
+// The detached attic inherits its own building footprint, not the main house.
+export function annexAtticLevel(outbuilding:Outbuilding):Level|undefined{
+  const a=outbuilding.attic;if(!a)return;
+  const r=outbuilding.floor.rooms[0],id=a.id+'-room';
+  const floor:Building={schema:1,wallThickness:outbuilding.floor.wallThickness,wallHeight:Math.max(1800,a.rise),exteriorWallThickness:outbuilding.floor.exteriorWallThickness,rooms:[{id,name:a.name,x:r.x,y:r.y,width:r.width,depth:r.depth}],openings:[{id:a.doorId,wallId:id+':north',kind:'door',offset:Math.round((r.width-a.doorWidth)/2),width:a.doorWidth,sill:0,height:a.doorHeight,framePosition:'exterior-face'}]};
+  return {id:a.id,name:a.name,kind:'attic',elevation:outbuilding.floor.wallHeight,floor,elevationEstimated:a.dimensionsEstimated};
+}
+export function allLevels(building:Building):Level[]{
+  return [...(building.levels??[]),...(building.outbuildings??[]).flatMap(o=>{const level=annexAtticLevel(o);return level?[level]:[];})];
+}
+export type ChimneyView=Chimney&{bottom:number;top:number};
+export function chimneyView(building:Building,levelId?:string):ChimneyView[]{
+  const levels=allLevels(building),level=levels.find(l=>l.id===levelId);
+  return (building.chimneys??[]).flatMap(c=>{
+    const base=c.baseLevelId==='ground'?0:levels.find(l=>l.id===c.baseLevelId)?.elevation;if(base===undefined)return [];
+    if(levelId===undefined)return [{...c,bottom:base,top:c.topElevation}];
+    const elevation=level?.elevation??0,b=outerBoundsOf(level?.floor??siteGround(building));
+    if(c.x+c.width/2<b.x||c.x-c.width/2>b.x+b.width||c.y+c.depth/2<b.y||c.y-c.depth/2>b.y+b.height)return [];
+    const bottom=Math.max(base,elevation),top=Math.min(c.topElevation,elevation+(level?.kind==='attic'?10000:level?.floor.wallHeight??building.wallHeight));
+    return top>bottom?[{...c,bottom:bottom-elevation,top:top-elevation}]:[];
+  });
+}
+
+export function annexLadderPlans(building:Building,levelId:string){
+  return (building.outbuildings??[]).flatMap(o=>{
+    const a=o.attic;if(!a||levelId!=='ground'&&levelId!==a.id)return [];
+    const b=outerBoundsOf(o.floor);
+    return [{id:a.id,x:b.x+b.width/2-a.ladderWidth/2,y:b.y-500,width:a.ladderWidth,depth:500,estimated:a.dimensionsEstimated}];
   });
 }

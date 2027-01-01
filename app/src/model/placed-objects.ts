@@ -1,9 +1,9 @@
-import type {Building} from './building.ts';
+import {allLevels,type Building} from './building.ts';
 import {catalog} from './object-catalog/catalog.mjs';
 import {parts,type ShapePart} from './object-catalog/geometry.mjs';
 import {applyObject,type ObjectInstance,type ObjectCommand} from './object-catalog/instances.mjs';
 export type {ObjectCommand,ObjectInstance};
-const context=(b:Building)=>({levels:[{id:'ground',elevation:0},...(b.levels??[])],services:b.services??[]});
+const context=(b:Building)=>({levels:[{id:'ground',elevation:0},...allLevels(b)],services:b.services??[]});
 export function normalizeObjects(b:Building,items:unknown):ObjectInstance[]{
   if(!Array.isArray(items)||items.length>250)throw Error('invalid-objects');
   let result:ObjectInstance[]=[];

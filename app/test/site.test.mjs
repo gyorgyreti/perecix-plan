@@ -34,3 +34,16 @@ test('stair and attic paths interpolate the actual elevations, including reverse
  b=applyCommand(b,{type:'addOutbuildingOpening',outbuildingId:'annex',opening:{id:'gd',wallId:'annex-room:south',kind:'door',offset:850,width:3000,sill:0,height:2200}});
  const g=garageStart(b,'annex');assert.ok(g.point.y>b.outbuildings[0].floor.rooms[0].y+4700);assert.equal(g.point.z,0);
 });
+test('detached attic and continuous chimney remain one model across all levels',async()=>{
+ const {allLevels,chimneyView,annexLadderPlans}=await import('../src/model/building.ts');
+ const {annexAtticPath}=await import('../src/model/walk-levels.ts');
+ let b=base;for(const c of [basement,door,stair,annex])b=applyCommand(b,parseCommand(c));
+ b=applyCommand(b,parseCommand({type:'setOutbuildingAttic',outbuildingId:'annex',attic:{id:'annex-attic',name:'Garage attic',rise:1500,doorId:'annex-access',doorWidth:700,doorHeight:1000,ladderWidth:500,dimensionsEstimated:true}}));
+ b=applyCommand(b,parseCommand({type:'upsertChimney',chimney:{id:'stack',name:'Chimney',x:6000,y:2800,width:300,depth:300,baseLevelId:'cellar',topElevation:5000,dimensionsEstimated:true}}));
+ assert.deepEqual(decode(encode(b)),b);
+ assert.equal(allLevels(b).find(l=>l.id==='annex-attic').elevation,2700);assert.equal(annexLadderPlans(b,'ground').length,1);
+ assert.equal(annexAtticPath(b.outbuildings[0]).at(-1).z,2700);
+ assert.equal(chimneyView(b,'cellar').length,1);assert.equal(chimneyView(b,'ground').length,1);assert.equal(chimneyView(b,'annex-attic').length,0);
+ assert.equal(chimneyView(b)[0].bottom,-1900);assert.equal(chimneyView(b)[0].top,5000);
+ assert.throws(()=>applyCommand(b,{type:'removeLevel',id:'cellar'}));
+});

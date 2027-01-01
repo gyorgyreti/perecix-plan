@@ -1,4 +1,4 @@
-import {externalStairPlans,outerBoundsOf,pointAlong,wallsOf,inwardNormal,openingLeaves,type Building,type Point,type AtticAccess} from './building.ts';
+import {externalStairPlans,outerBoundsOf,pointAlong,wallsOf,inwardNormal,openingLeaves,type Building,type Point,type AtticAccess,type Outbuilding} from './building.ts';
 export type WalkPoint=Point&{z:number}; // millimetres, floor/foot elevation
 export type StairPlan=ReturnType<typeof externalStairPlans>[number];
 export const distance=(a:Point,b:Point)=>Math.hypot(a.x-b.x,a.y-b.y);
@@ -29,7 +29,7 @@ export function containsPoint(outline:Point[],p:Point,padding=0){
   return p.x>=Math.min(...outline.map(q=>q.x))+padding&&p.x<=Math.max(...outline.map(q=>q.x))-padding&&p.y>=Math.min(...outline.map(q=>q.y))+padding&&p.y<=Math.max(...outline.map(q=>q.y))-padding;
 }
 export function walkStartPoints(building:Building){
-  return [{id:'entry',name:'entry'},...externalStairPlans(building,'ground').map(s=>({id:'stair:'+s.id,name:'stair'})),...(building.accesses??[]).map(a=>({id:'access:'+a.id,name:'attic'})),...(building.outbuildings??[]).filter(o=>o.floor.openings.some(d=>d.kind==='door')).map(o=>({id:'garage:'+o.id,name:'garage'}))];
+  return [{id:'entry',name:'entry'},...externalStairPlans(building,'ground').map(s=>({id:'stair:'+s.id,name:'stair'})),...(building.accesses??[]).map(a=>({id:'access:'+a.id,name:'attic'})),...(building.outbuildings??[]).filter(o=>o.attic).map(o=>({id:'annex-attic:'+o.id,name:'annex-attic'})),...(building.outbuildings??[]).filter(o=>o.floor.openings.some(d=>d.kind==='door')).map(o=>({id:'garage:'+o.id,name:'garage'}))];
 }
 export function garageStart(building:Building,id:string){
   const annex=building.outbuildings?.find(o=>o.id===id),door=annex?.floor.openings.find(o=>o.kind==='door');
@@ -49,4 +49,9 @@ export const walkerEye=(height:1000|1700)=>height*.94/1000;
 export function followCameraOffset(yaw:number,pitch:number,height:1000|1700){
   const scale=height/1700,back=3.0*scale,side=.45*scale;
   return {x:Math.sin(yaw)*back+Math.cos(yaw)*side,y:(.4-Math.sin(pitch)*.52)*scale,z:Math.cos(yaw)*back-Math.sin(yaw)*side};
+}
+
+export function annexAtticPath(annex:Outbuilding):WalkPoint[]{
+  const b=outerBoundsOf(annex.floor),x=b.x+b.width/2,y=b.y-600,z=annex.floor.wallHeight;
+  return [{x,y,z:0},{x,y,z},{x,y:b.y-250,z}];
 }

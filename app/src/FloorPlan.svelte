@@ -1,11 +1,11 @@
 <script lang="ts">
   import type {PlacedObject} from './model/placed-objects';
   import { divisions } from './model/catalog';
-  import { outerBoundsOf, wallsOf, pointAlong, wallPath, wallStrokePaths, roomNetArea, netRoomDimensions, displayRoomOutline, roomLabelBox, openingFrame, openingLeaves, type AtticAccess, type Building, externalStairPlans } from './model/building';
+  import { outerBoundsOf, wallsOf, pointAlong, wallPath, wallStrokePaths, roomNetArea, netRoomDimensions, displayRoomOutline, roomLabelBox, openingFrame, openingLeaves, type AtticAccess, type Building,type ChimneyView,annexLadderPlans, externalStairPlans } from './model/building';
   import {roomAnnotation,dimensionGeometry,clearRoomFaces,faceDimension,arrangeDimensions,textBox,wallLabelObstacles,defaultAnnotations,type AnnotationOptions,type DimensionSpec} from './model/annotations';
   import {kindLabel,routeColor,type ServiceView} from './model/services';
-  let { building, selected, roomLabel, select, locale, accesses=[],services={routes:[],devices:[]},schematic=false,stairs=[],annotations=defaultAnnotations,objects=[] }: {building:Building; selected:string; roomLabel:(id:string)=>string;select:(id:string)=>void;locale:string;accesses?:AtticAccess[];services?:ServiceView;schematic?:boolean;stairs?:ReturnType<typeof externalStairPlans>;annotations?:AnnotationOptions;objects?:PlacedObject[]}=$props();
-  let bounds=$derived.by(()=>{const b=outerBoundsOf(building),points=[...services.routes.flatMap(r=>[r.a,r.b]),...services.devices.map(d=>d.position),...stairs.flatMap(s=>[...s.landing,...s.flight])];if(!points.length)return b;const x=Math.min(b.x,...points.map(p=>p.x)),y=Math.min(b.y,...points.map(p=>p.y));return {...b,x,y,width:Math.max(b.x+b.width,...points.map(p=>p.x))-x,height:Math.max(b.y+b.height,...points.map(p=>p.y))-y};});
+  let { building, selected, roomLabel, select, locale, accesses=[],services={routes:[],devices:[]},schematic=false,stairs=[],annotations=defaultAnnotations,objects=[],chimneys=[],annexLadders=[] }: {building:Building; selected:string; roomLabel:(id:string)=>string;select:(id:string)=>void;locale:string;accesses?:AtticAccess[];services?:ServiceView;schematic?:boolean;stairs?:ReturnType<typeof externalStairPlans>;annotations?:AnnotationOptions;objects?:PlacedObject[];chimneys?:ChimneyView[];annexLadders?:ReturnType<typeof annexLadderPlans>}=$props();
+  let bounds=$derived.by(()=>{const b=outerBoundsOf(building),points=[...services.routes.flatMap(r=>[r.a,r.b]),...services.devices.map(d=>d.position),...stairs.flatMap(s=>[...s.landing,...s.flight]),...annexLadders.flatMap(s=>[{x:s.x,y:s.y},{x:s.x+s.width,y:s.y+s.depth}])];if(!points.length)return b;const x=Math.min(b.x,...points.map(p=>p.x)),y=Math.min(b.y,...points.map(p=>p.y));return {...b,x,y,width:Math.max(b.x+b.width,...points.map(p=>p.x))-x,height:Math.max(b.y+b.height,...points.map(p=>p.y))-y};});
   let walls=$derived(wallsOf(building));
 
   let font=$derived(Math.max(110,Math.min(300,Math.max(bounds.width,bounds.height)/75)));
@@ -79,6 +79,13 @@
       {/each}
     {/each}
   {/each}
+  {#each chimneys as c(c.id)}
+    <g class="chimney" pointer-events="none">
+      <title>{c.name} · {units(c.width)} × {units(c.depth)}{c.dimensionsEstimated?(locale==='hu'?' · becsült':' · estimated'):''}</title>
+      <rect x={c.x-c.width/2} y={c.y-c.depth/2} width={c.width} height={c.depth} fill="#b9a998" stroke="#514b43" stroke-width="25" stroke-dasharray={c.dimensionsEstimated?'45 25':undefined}/>
+      <path d={`M${c.x-c.width/2} ${c.y-c.depth/2}L${c.x+c.width/2} ${c.y+c.depth/2} M${c.x+c.width/2} ${c.y-c.depth/2}L${c.x-c.width/2} ${c.y+c.depth/2}`} stroke="#514b43" stroke-width="15"/>
+    </g>
+  {/each}
   {#each placedDimensions as dim(dim.id)}
     <g class="dimension-string"><title>{dim.label}</title>
       <polyline points={dim.g.path.map(p=>`${p.x},${p.y}`).join(' ')} fill="none" stroke-width="18"/>
@@ -98,6 +105,10 @@
       {/each}
     </g>
   {/each}
+  {#each annexLadders as ladder(ladder.id)}<g><title>{locale==='hu'?'Kültéri padláslétra – becsült':'External attic ladder – estimated'}</title>
+    <rect x={ladder.x} y={ladder.y} width={ladder.width} height={ladder.depth} fill="#b8cdbb44" stroke="#719181" stroke-width="25" stroke-dasharray="65 35"/>
+    {#each [.2,.4,.6,.8] as f}<line x1={ladder.x} y1={ladder.y+ladder.depth*f} x2={ladder.x+ladder.width} y2={ladder.y+ladder.depth*f} stroke="#719181" stroke-width="18"/>{/each}
+  </g>{/each}
   {#each stairs as stair(stair.id)}<g><title>{locale==='hu'?'Külső pincelejáró – vázlatos, nem méretezett lépcső':'Exterior basement stairs – schematic, not dimensioned'}</title>
     <polygon points={stair.landing.map(p=>`${p.x},${p.y}`).join(' ')} fill="#a5bba544" stroke="#587963" stroke-width="35" stroke-dasharray="90 60"/>
     <polygon points={stair.flight.map(p=>`${p.x},${p.y}`).join(' ')} fill="#a5bba53d" stroke="#587963" stroke-width="35" stroke-dasharray="90 60"/>

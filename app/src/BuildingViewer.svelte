@@ -1,6 +1,6 @@
 <script lang="ts">
   import {onMount} from 'svelte';
-  import {decode,roomNetArea,netRoomDimensions,wallsOf,outerBoundsOf,coreBoundsOf,siteGround,externalStairPlans,sampleBuilding,type Building} from './model/building';
+  import {annexLadderPlans,allLevels,chimneyView,decode,roomNetArea,netRoomDimensions,wallsOf,outerBoundsOf,coreBoundsOf,siteGround,externalStairPlans,sampleBuilding,type Building} from './model/building';
   import {createEventParser} from './model/event-stream';
   import {copy,type Language} from './i18n';
   import {serviceView,serviceKinds,disciplineOf,kindLabel,routeColor,type Discipline,type ServiceKind} from './model/services';
@@ -15,13 +15,17 @@
   let t=$derived(copy[language]);
   let building=$state<Building>(sampleBuilding());
   let levelId=$state('ground');
-  let activeLevel=$derived(building.levels?.find(l=>l.id===levelId));
+  let levels=$derived(allLevels(building));
+  let activeLevel=$derived(levels.find(l=>l.id===levelId));
+  let activeAnnex=$derived(building.outbuildings?.find(o=>o.attic?.id===levelId));
+  let chimneys=$derived(chimneyView(building,levelId));
+  let annexLadders=$derived(annexLadderPlans(building,levelId));
   let activeObjects=$derived(placedObjects(building,levelId));
   let activeBuilding=$derived(activeLevel?.floor??siteGround(building));
   let stairs=$derived(externalStairPlans(building,levelId));
   let activeAccesses=$derived((building.accesses??[]).filter(a=>!activeLevel||a.levelId===activeLevel.id));
   let schematic=$derived(discipline!=='architecture'||mechanicalOverlay||electricalOverlay);
-  let activeServices=$derived.by(()=>{const levels=[{id:'ground',elevation:0},...(building.levels??[])],systems=building.services??[];if(discipline!=='architecture')return serviceView(systems,levels,levelId,discipline,serviceFilter);const m=serviceView(systems,levels,levelId,mechanicalOverlay?'mechanical':'architecture'),e=serviceView(systems,levels,levelId,electricalOverlay?'electrical':'architecture');return {routes:[...m.routes,...e.routes],devices:[...m.devices,...e.devices]};});
+  let activeServices=$derived.by(()=>{const serviceLevels=[{id:'ground',elevation:0},...levels],systems=building.services??[];if(discipline!=='architecture')return serviceView(systems,serviceLevels,levelId,discipline,serviceFilter);const m=serviceView(systems,serviceLevels,levelId,mechanicalOverlay?'mechanical':'architecture'),e=serviceView(systems,serviceLevels,levelId,electricalOverlay?'electrical':'architecture');return {routes:[...m.routes,...e.routes],devices:[...m.devices,...e.devices]};});
   let legend=$derived([...new Map(activeServices.routes.map(r=>[r.systemKind+':'+r.route.kind,{kind:r.route.kind,system:r.systemKind,color:routeColor(r.systemKind,r.route.kind)}])).values()]);
   let physicalWalls=$derived(wallsOf(activeBuilding));
   let outer=$derived(outerBoundsOf(activeBuilding));
@@ -51,7 +55,7 @@
     if(revision!==result.revision||projectHandle!==result.projectHandle){
       building=decode(JSON.stringify(result.building));
       revision=result.revision;projectHandle=result.projectHandle;
-      if(levelId!=='ground'&&!building.levels?.some(l=>l.id===levelId))levelId='ground';
+      if(levelId!=='ground'&&!allLevels(building).some(l=>l.id===levelId))levelId='ground';
       if(!activeBuilding.rooms.some(r=>r.id===selected))selected='';
     }
     live=true;failed=false;
@@ -127,10 +131,10 @@
     <button onclick={()=>zoom=clamp(zoom*1.2,.25,8)} aria-label={t.zoomIn}>+</button>{/if}
   </div>
 </div>
-{#if building.levels?.length}
+{#if levels.length}
   <div class="level-picker" aria-label={t.level}>
     <button class={{levelActive:levelId==='ground'}} aria-pressed={levelId==='ground'} onclick={()=>{levelId='ground';selected='';reset();}}>{t.ground}</button>
-    {#each building.levels as level(level.id)}
+    {#each levels as level(level.id)}
       <button class={{levelActive:levelId===level.id}} aria-pressed={levelId===level.id} onclick={()=>{levelId=level.id;selected='';reset();}}>{level.name}</button>
     {/each}
   </div>
@@ -162,7 +166,7 @@
   {#if selectedRoom}<div class="details"><strong>{label(selectedRoom.id)}</strong><span>{fmt(roomNetArea(activeBuilding,selectedRoom,physicalWalls))} m²</span>{#if selectedDimensions}<span>{fmt(selectedDimensions.width/1000)} × {fmt(selectedDimensions.depth/1000)} m</span>{/if}<span>{language==='hu'?'Falszakaszok (belméret):':'Wall segments (clear face):'} {selectedWalls.map(w=>`${w.curve?(language==='hu'?'ív ':'arc '):''}${fmt(w.length/1000)} m`).join(' · ')}</span><button aria-label={language==='hu'?'Kijelölés törlése':'Clear selection'} onclick={()=>selected=''}>×</button></div>{/if}
 {/if}
 {#if view==='real3d'}
-  {#key levelId}<ThreeViewport building={activeBuilding} accesses={activeAccesses} attic={isAttic} {language} services={activeServices} {schematic} wholeBuilding={building} {levelId} objects={activeObjects}/>{/key}
+  {#key levelId}<ThreeViewport building={activeBuilding} accesses={activeAccesses} attic={isAttic} {language} services={activeServices} {schematic} wholeBuilding={building} {levelId} objects={activeObjects} {chimneys} annex={activeAnnex}/>{/key}
 {:else}
 <section class="canvas" aria-label={view==='2d'?t.view2d:t.view3d}>
   <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions (The custom camera application is keyboard and pointer operable.) -->
@@ -171,7 +175,7 @@
        {@attach wheelNavigation} onkeydown={key}>
     {#if activeBuilding.rooms.length}
       <div class="projection" style:transform={`translate(${panX}px,${panY}px) scale(${zoom})`}>
-      {#if view==='2d'}<FloorPlan building={activeBuilding} accesses={activeAccesses} {selected} roomLabel={label} select={id=>selected=id} locale={language} {stairs} {annotations} objects={activeObjects} services={activeServices} {schematic}/>
+      {#if view==='2d'}<FloorPlan building={activeBuilding} accesses={activeAccesses} {selected} roomLabel={label} select={id=>selected=id} locale={language} {stairs} {annotations} objects={activeObjects} {chimneys} {annexLadders} services={activeServices} {schematic}/>
       {:else}<SpatialPreview building={activeBuilding} roomLabel={label} {yaw} {pitch} outlineOnly={isAttic} accesses={activeAccesses} overlayLevels={activeLevel?[]:(building.levels??[]).filter(l=>l.elevation>0)}/>{/if}
       </div>
     {:else}<p>{t.emptyViewer}</p>{/if}
