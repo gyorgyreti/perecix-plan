@@ -12,7 +12,7 @@ const server=fileURLToPath(new URL('../mcp-mac.sh',import.meta.url));
 const call=(id,name,args={})=>({jsonrpc:'2.0',id,method:'tools/call',params:{name,arguments:args}});
 function exchange(requests){
   const messages=[{jsonrpc:'2.0',id:1,method:'initialize',params:{protocolVersion:'2025-11-25',capabilities:{},clientInfo:{name:'perecix-plan-local-chat',version:'1'}}},{jsonrpc:'2.0',method:'notifications/initialized'},...requests];
-  const output=spawnSync(server,[path],{input:messages.map(x=>JSON.stringify(x)).join('\n')+'\n',encoding:'utf8',timeout:8000,maxBuffer:4_000_000});
+  const output=spawnSync(server,path==='@active'?[]:[path],{input:messages.map(x=>JSON.stringify(x)).join('\n')+'\n',encoding:'utf8',timeout:8000,maxBuffer:4_000_000});
   if(output.status!==0)throw new Error('MCP transport failed; read project before any retry.');
   const responses=output.stdout.trim().split('\n').map(line=>JSON.parse(line));
   if(responses.find(r=>r.id===1)?.result?.protocolVersion!=='2025-11-25')throw new Error('MCP negotiation failed');

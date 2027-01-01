@@ -1,15 +1,28 @@
 import {existsSync,watch} from 'node:fs';
 import {basename,dirname} from 'node:path';
+import {Registry} from './project-registry.mjs';
 import {ProjectStore} from './project-store.mjs';
 
-// The same-origin development bridge is read-only. Filesystem notifications
+// Project contents remain read-only. Registry requests can change local selection. Filesystem notifications
 // wake a read of committed SQLite state; periodic reconciliation covers missed
 // filesystem events. The browser does not poll the database.
-export function projectViewer(path) {
+export function projectViewer(path,registryPath) {
+  let registry;
+  if(registryPath)path=registryPath;
   const clients=new Set();
   let watcher,debounce,reconcile,heartbeat;
   let previous=null;
   function readSnapshot(){
+    if(registry){
+      try{
+        const catalog=registry.list();
+        if(!catalog.active)return {error:'no-project',catalog};
+        return registry.active(store=>{
+          const {site,...project}=store.read();
+          return {project,catalog:registry.list()};
+        },true);
+      }catch{return {error:'project-unavailable',catalog:registry.list()};}
+    }
     if(!path||!existsSync(path))return {error:'no-project'};
     let store;
     try{store=new ProjectStore(path,{readOnly:true});const {site,...project}=store.read();return {project};}
@@ -24,7 +37,7 @@ export function projectViewer(path) {
     client.write(message);
   }
   function stateKey(value){
-    return value.project?`${value.project.projectHandle}:${value.project.revision}`:value.error;
+    return (value.catalog?.generation??0)+':'+(value.project?`${value.project.projectHandle}:${value.project.revision}`:value.error);
   }
   function publish(){
     if(!clients.size)return;
@@ -60,11 +73,11 @@ export function projectViewer(path) {
   function disconnect(client){
     clients.delete(client);if(!clients.size)stop();
   }
-  function guard(req,res){
+  function guard(req,res,write=false){
     const localHost=/^127\.0\.0\.1:[0-9]+$/.test(req.headers.host??'');
     const origin=req.headers.origin;
     res.setHeader('Cache-Control','no-store');
-    if(!localHost||req.method!=='GET'||req.headers['x-perecix-viewer']!=='1'||
+    if(!localHost||req.socket.remoteAddress!=='127.0.0.1'||req.method!==(write?'POST':'GET')||write&&(!origin||req.headers['content-type']!=='application/json')||req.headers['x-perecix-viewer']!=='1'||
       (origin&&origin!==`http://${req.headers.host}`)||req.headers['sec-fetch-site']==='cross-site'){
       res.statusCode=403;res.setHeader('Content-Type','application/json');res.end('{"error":"forbidden"}');return false;
     }
@@ -73,6 +86,23 @@ export function projectViewer(path) {
   return {
     name:'perecix-local-project-viewer',
     configureServer(server){
+      if(registryPath){
+        registry=new Registry(registryPath);
+        server.middlewares.use('/__plan/projects',async(req,res)=>{
+          const write=req.method!=='GET';
+          if(!guard(req,res,write))return;
+          res.setHeader('Content-Type','application/json');
+          try{
+            if(req.url!=='/')throw Error('invalid-path');
+            if(!write){res.end(JSON.stringify(registry.list()));return;}
+            let body='';
+            req.setEncoding('utf8');
+            for await(const chunk of req){body+=chunk;if(body.length>2048)throw Error('too-large');}
+            res.end(JSON.stringify(registry.change(JSON.parse(body))));
+            publish();
+          }catch{res.statusCode=400;res.end('{"error":"registry-request-failed"}');}
+        });
+      }
       server.middlewares.use('/__plan/project',(req,res)=>{
         if(!guard(req,res))return;
         res.setHeader('Content-Type','application/json; charset=utf-8');
@@ -100,6 +130,6 @@ export function projectViewer(path) {
       });
       server.httpServer?.on('close',()=>{for(const client of clients)client.end();clients.clear();stop();});
     },
-    closeBundle(){for(const client of clients)client.end();clients.clear();stop();}
+    closeBundle(){registry?.close();registry=undefined;for(const client of clients)client.end();clients.clear();stop();}
   };
 }

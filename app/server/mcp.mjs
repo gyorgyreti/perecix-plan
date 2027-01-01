@@ -10,10 +10,12 @@ import {catalog,operations} from './opening-catalog.mjs';
 // Local stdio server. One explicitly selected project; no filesystem or account tools.
 import { createInterface } from 'node:readline';
 import { ProjectStore } from './project-store.mjs';
-const path=process.argv[2];
-if(!path || process.argv.length!==3){console.error('Usage: node mcp.mjs <project.sqlite>');process.exit(2);}
-let store;
-try {store=new ProjectStore(path);} catch(error){console.error(error.message);process.exit(1);}
+import {Registry} from './project-registry.mjs';
+const path=process.argv[2]??process.env.PERECIX_PLAN_PROJECT;
+const registry=!path&&process.env.PERECIX_PLAN_REGISTRY?new Registry(process.env.PERECIX_PLAN_REGISTRY):null;
+if((!path&&!registry)||process.argv.length>3){console.error('Usage: node mcp.mjs <project.sqlite>');process.exit(2);}
+let pinned;
+try {if(path)pinned=new ProjectStore(path);} catch(error){console.error(error.message);process.exit(1);}
 
 const legacy=['2025-11-25','2025-06-18','2025-03-26'];
 const serverInfo={name:'perecix-plan',version:'0.1.0'};
@@ -147,9 +149,12 @@ function dispatch(m){
   try {
     const keys=name==='apply_commands'?['expectedProject','expectedRevision','commands']:name==='undo'?['expectedProject','expectedRevision']:[];
     if(!args||typeof args!=='object'||Array.isArray(args)||Object.keys(args).length!==keys.length||keys.some(k=>!Object.hasOwn(args,k)))throw new Error('invalid-arguments');
+    const run=store=>{
     if(keys.includes('expectedProject') && args.expectedProject!==store.read().projectHandle) return rpc(id,content({code:'project-mismatch',message:'Read and confirm the selected project before editing.'},true));
     const value=name==='get_object_catalog'?{categories,objects:objects.map(o=>({...o,technical:technicalSchema(o)}))}:name==='get_opening_catalog'?catalog:name==='get_project'?store.read():name==='get_history'?store.history():name==='undo'?store.undo(args.expectedRevision):store.apply(args.expectedRevision,args.commands);
     return rpc(id,content(value));
+    };
+    return registry?registry.active(run):run(pinned);
   }catch(error){return rpc(id,content({code:error.code??'invalid-request',message:error.message},true));}
 }
 const input=createInterface({input:process.stdin,crlfDelay:Infinity});
@@ -159,4 +164,4 @@ for await(const line of input){
   else {try {response=dispatch(JSON.parse(line));}catch{response=err(null,-32700,'Parse error');}}
   if(response) process.stdout.write(JSON.stringify(response)+'\n');
 }
-store.close();
+pinned?.close();registry?.close();

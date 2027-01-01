@@ -38,6 +38,20 @@
   let projectHandle=$state<string|null>(null);
   let live=$state(false);
   let failed=$state(false);
+  type Catalog={active:string|null;generation:number;projects:{id:string;name:string}[]};
+  let catalog=$state<Catalog>(),busy=$state(false),problem=$state(false);
+  let action=$state<'create'|'rename'|null>(null),projectName=$state('');
+  async function changeProject(kind:'select'|'create'|'rename',id?:string){
+    if(!catalog||busy)return;
+    busy=true;problem=false;
+    try{
+      const payload={action:kind,generation:catalog.generation,id,name:kind==='select'?undefined:projectName};
+      const response=await fetch('/__plan/projects',{method:'POST',headers:{'X-Perecix-Viewer':'1','Content-Type':'application/json'},body:JSON.stringify(payload)});
+      if(!response.ok)throw Error('project-change-failed');
+      action=null;
+    }catch{problem=true;}
+    finally{busy=false;}
+  }
   let selected=$state('');
   let annotations=$state<AnnotationOptions>({...defaultAnnotations});
   let selectedRoom=$derived(activeBuilding.rooms.find(r=>r.id===selected));
@@ -50,12 +64,18 @@
   const label=(id:string)=>{const i=activeBuilding.rooms.findIndex(r=>r.id===id);return activeBuilding.rooms[i]?.name||`${t.room} ${i+1}`;};
   function receive(value:unknown){
     if(!value||typeof value!=='object')throw new Error('invalid-event');
-    const event=value as {error?:string;project?:{schema:number;projectHandle:string;revision:number;building:unknown}};
+    const event=value as {catalog?:Catalog;error?:string;project?:{schema:number;projectHandle:string;revision:number;building:unknown}};
+    if(event.catalog&&(!catalog||event.catalog.generation>=catalog.generation)){
+      if(catalog?.active!==event.catalog.active)action=null;
+      catalog=event.catalog;
+    }
     if(event.error){live=false;failed=event.error!=='no-project'||revision!==null;return;}
     const result=event.project;
     if(!result||result.schema!==1||typeof result.projectHandle!=='string'||!Number.isSafeInteger(result.revision)||result.revision<0)throw new Error('invalid-event');
     if(revision!==result.revision||projectHandle!==result.projectHandle){
-      building=decode(JSON.stringify(result.building));
+      const next=decode(JSON.stringify(result.building));
+      if(projectHandle!==result.projectHandle){levelId='ground';selected='';reset();}
+      building=next;
       revision=result.revision;projectHandle=result.projectHandle;
       if(levelId!=='ground'&&!allLevels(building).some(l=>l.id===levelId))levelId='ground';
       if(!activeBuilding.rooms.some(r=>r.id===selected))selected='';
@@ -124,6 +144,25 @@
     e.preventDefault();
   }
 </script>
+{#if catalog}
+  <div class="level-picker">
+    <label>{t.project}
+      <select value={catalog.active??''} disabled={busy} onchange={e=>changeProject('select',e.currentTarget.value)}>
+        {#each catalog.projects as item}<option value={item.id}>{item.name}</option>{/each}
+      </select>
+    </label>
+    <button disabled={busy} onclick={()=>{projectName='';action='create';}}>{language==='hu'?'Új projekt':'New project'}</button>
+    <button disabled={busy||!catalog.active} onclick={()=>{projectName=catalog?.projects.find(p=>p.id===catalog?.active)?.name??'';action='rename';}}>{language==='hu'?'Átnevezés':'Rename'}</button>
+    {#if action}
+      <form onsubmit={e=>{e.preventDefault();if(action)void changeProject(action,action==='rename'?catalog?.active??undefined:undefined);}}>
+        <input aria-label={language==='hu'?'Projektnév':'Project name'} maxlength="100" required bind:value={projectName}/>
+        <button disabled={busy||!projectName.trim()}>{language==='hu'?'Mentés':'Save'}</button>
+        <button type="button" onclick={()=>action=null}>{language==='hu'?'Mégse':'Cancel'}</button>
+      </form>
+    {/if}
+    {#if problem}<span role="alert">{language==='hu'?'A módosítás nem sikerült. Ellenőrizd a kiválasztást.':'Change failed. Check the selection.'}</span>{/if}
+  </div>
+{/if}
 <div class="tools">
   <span class="project">{revision===null?t.sample:t.project} · {activeBuilding.rooms.length} {t.room.toLowerCase()} · {isAttic?t.footprintArea:t.area}: {fmt(activeBuilding.rooms.reduce((n,r)=>n+roomNetArea(activeBuilding,r,physicalWalls),0))} m² · {fmt(core.width/1000)} × {fmt(core.height/1000)} m{#if activeBuilding.bays?.length} ({language==='hu'?'háztest':'core'}) · {fmt(mainOuter.width/1000)} × {fmt(mainOuter.height/1000)} m ({language==='hu'?'teljes befoglalás':'overall'}){/if}{#if !activeLevel&&building.outbuildings?.length} · {language==='hu'?'Telephely befoglalása':'Site envelope'}: {fmt(outer.width/1000)} × {fmt(outer.height/1000)} m{/if}</span>
   <div class="actions">
@@ -168,7 +207,7 @@
   {#if selectedRoom}<div class="details"><strong>{label(selectedRoom.id)}</strong><span>{fmt(roomNetArea(activeBuilding,selectedRoom,physicalWalls))} m²</span>{#if selectedDimensions}<span>{fmt(selectedDimensions.width/1000)} × {fmt(selectedDimensions.depth/1000)} m</span>{/if}<span>{language==='hu'?'Falszakaszok (belméret):':'Wall segments (clear face):'} {selectedWalls.map(w=>`${w.curve?(language==='hu'?'ív ':'arc '):''}${fmt(w.length/1000)} m`).join(' · ')}</span><button aria-label={language==='hu'?'Kijelölés törlése':'Clear selection'} onclick={()=>selected=''}>×</button></div>{/if}
 {/if}
 {#if view==='real3d'}
-  {#key levelId}<ThreeViewport building={activeBuilding} accesses={activeAccesses} attic={isAttic} {language} services={activeServices} {schematic} wholeBuilding={building} {levelId} objects={activeObjects} {chimneys} annex={activeAnnex}/>{/key}
+  {#key projectHandle+':'+levelId}<ThreeViewport building={activeBuilding} accesses={activeAccesses} attic={isAttic} {language} services={activeServices} {schematic} wholeBuilding={building} {levelId} objects={activeObjects} {chimneys} annex={activeAnnex}/>{/key}
 {:else}
 <section class="canvas" aria-label={view==='2d'?t.view2d:t.view3d}>
   <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions (The custom camera application is keyboard and pointer operable.) -->

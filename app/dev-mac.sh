@@ -14,7 +14,7 @@ if [ ! -x node_modules/.bin/tauri ]; then
   exit 1
 fi
 # First run opens a private synthetic sample, never a real house or an existing file.
-if [ -z "${PERECIX_PLAN_PROJECT:-}" ]; then
+if [ -z "${PERECIX_PLAN_PROJECT:-}" ] && [ -z "${PERECIX_PLAN_REGISTRY:-}" ]; then
     project_dir="$HOME/Library/Application Support/hu.perecix.plan"
     (umask 077; mkdir -p "$project_dir")
     export PERECIX_PLAN_PROJECT="$project_dir/sample.sqlite"
