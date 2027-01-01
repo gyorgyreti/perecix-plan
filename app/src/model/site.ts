@@ -1,0 +1,93 @@
+import {annexAtticLevel,coreBoundsOf,decode,type Building,type Level,type AnnexAttic} from './building.ts';
+
+export type Roof={
+  id:string;kind:'gable';ridgeAxis:'x'|'y';x:number;y:number;width:number;depth:number;
+  eaveElevation:number;overhang:number;rise?:number;pitchDegrees?:number;estimated:boolean;
+};
+type Floor=Pick<Building,'schema'|'rooms'|'openings'|'wallHeight'|'wallThickness'|'exteriorWallThickness'|'bays'>;
+type SiteLevel=Omit<Level,'floor'|'kind'|'buildingId'>&{kind:Level['kind']|'ground';floor:Floor};
+type Ladder={levelId:string;doorId:string;width:number;gableRise:number;estimated:boolean};
+type Structure={id:string;name:string;dimensionsEstimated?:boolean;levels:SiteLevel[];roofs:Roof[];ladder?:Ladder};
+export type Site=Pick<Building,'services'|'objects'|'accesses'|'chimneys'|'externalStairs'>&{schema:2;buildings:Structure[]};
+
+export function roofRise(r:Roof){
+  return r.rise??Math.tan(r.pitchDegrees!*Math.PI/180)*((r.ridgeAxis==='y'?r.width:r.depth)/2+r.overhang);
+}
+export function checkRoof(r:Roof){
+  const mm=(n:number,min:number,max:number)=>Number.isInteger(n)&&n>=min&&n<=max;
+  if(!r||Object.keys(r).some(k=>!['id','kind','ridgeAxis','x','y','width','depth','eaveElevation','overhang','rise','pitchDegrees','estimated'].includes(k))||
+    typeof r.id!=='string'||!/^[a-zA-Z0-9_-]{1,80}$/.test(r.id)||r.kind!=='gable'||!['x','y'].includes(r.ridgeAxis)||
+    ![r.x,r.y,r.width,r.depth].every(Number.isFinite)||!mm(r.x*2,-220000,220000)||!mm(r.y*2,-220000,220000)||!mm(r.width*2,1,420000)||!mm(r.depth*2,1,420000)||
+    !mm(r.eaveElevation,-50000,56000)||!mm(r.overhang,0,10000)||typeof r.estimated!=='boolean'||
+    (r.rise===undefined)===(r.pitchDegrees===undefined)||
+    (r.pitchDegrees!==undefined&&(!Number.isFinite(r.pitchDegrees)||r.pitchDegrees<=0||r.pitchDegrees>=90))||
+    !Number.isFinite(roofRise(r))||roofRise(r)<=0||roofRise(r)>50000)throw Error('invalid-roof');
+}
+export function roofVertices(r:Roof){
+  const x=r.x-r.overhang,y=r.y-r.overhang,w=r.width+2*r.overhang,d=r.depth+2*r.overhang;
+  const alongX=r.ridgeAxis==='x';
+  return [0,1].flatMap(end=>[0,.5,1].flatMap(t=>[
+    (x+w*(alongX?end:t))/1000,(r.eaveElevation+(t===.5?roofRise(r):0))/1000,(y+d*(alongX?t:end))/1000
+  ]));
+}
+function legacyRoof(floor:Building,eaveElevation:number,attic?:AnnexAttic):Roof[]{
+  if(!floor.rooms.length)return [];
+  const {x,y,width,height}=coreBoundsOf(floor);
+  return [{id:'roof',kind:'gable',ridgeAxis:'y',x,y,width,depth:height,eaveElevation,overhang:200,
+    rise:attic?.rise??Math.min(3000,Math.max(1200,(width+400)*.24)),estimated:true}];
+}
+
+// The compatibility view exists only at the API boundary. Persist each floor once.
+export function toSite(b:Building):Site{
+  const {levels=[],outbuildings=[],services,objects,accesses,chimneys,externalStairs,roofs,...floor}=b;
+  const owned=(id?:string)=>levels.filter(l=>l.buildingId===id).map(({buildingId,...l})=>l);
+  const main=owned();
+  const top=main.find(l=>l.kind==='attic')??main.filter(l=>l.elevation>0).sort((a,b)=>b.elevation-a.elevation)[0];
+  const base=top?top.elevation+(top.kind==='attic'?0:top.floor.wallHeight):floor.wallHeight;
+  const buildings:Structure[]=[{id:'main',name:'',levels:[{id:'ground',name:'',kind:'ground',elevation:0,floor},...main],
+    roofs:roofs??legacyRoof(top?.floor??floor,base)}];
+  for(const o of outbuildings){
+    const attic=annexAtticLevel(o);
+    buildings.push({id:o.id,name:o.name,dimensionsEstimated:o.dimensionsEstimated,
+      levels:[{id:o.id,name:o.name,kind:'ground',elevation:0,floor:o.floor},...(attic?[attic]:[]),...owned(o.id)],
+      roofs:o.roofs??legacyRoof(attic?.floor??o.floor,o.floor.wallHeight,o.attic),ladder:o.attic?{
+        levelId:o.attic.id,doorId:o.attic.doorId,width:o.attic.ladderWidth,gableRise:o.attic.rise,estimated:o.attic.dimensionsEstimated
+      }:undefined});
+  }
+  return {schema:2,buildings,services,objects,accesses,chimneys,externalStairs};
+}
+
+export function projectView(site:Site):Building{
+  const {schema,buildings,...links}=site;
+  const [main,...others]=buildings;
+  if(schema!==2||main.id!=='main'||main.levels[0].id!=='ground')throw Error('invalid-site');
+  const levels:Level[]=[];
+  const ids=new Set<string>();
+  for(const s of buildings){
+    const [ground,...rest]=s.levels;
+    if(new Set(s.levels.map(l=>l.elevation)).size!==s.levels.length)throw Error('duplicate-elevation');
+    if(ground.kind!=='ground'||ground.elevation!==0||!Array.isArray(s.roofs)||s.roofs.length>50||
+      new Set(s.roofs.map(r=>r.id)).size!==s.roofs.length)throw Error('invalid-structure');
+    s.roofs.forEach(checkRoof);
+    for(const l of s.levels){
+      if(ids.has(l.id)||Object.keys(l.floor).some(k=>!['schema','rooms','openings','wallHeight','wallThickness','exteriorWallThickness','bays'].includes(k)))throw Error('invalid-site-level');
+      ids.add(l.id);
+    }
+    for(const l of rest){
+      if(l.kind==='ground')throw Error('duplicate-ground');
+      if(l.id!==s.ladder?.levelId)levels.push({...l,kind:l.kind,...(s===main?{}:{buildingId:s.id})});
+    }
+  }
+  const outbuildings=others.map(s=>{
+    const atticLevel=s.levels.find(l=>l.id===s.ladder?.levelId);
+    if(s.id==='main'||s.levels[0].id!==s.id||s.ladder&&atticLevel?.kind!=='attic')throw Error('invalid-annex');
+    const door=atticLevel?.floor.openings.find(d=>d.id===s.ladder?.doorId);
+    if(s.ladder&&!door)throw Error('missing-ladder-door');
+    const attic=s.ladder?{id:s.ladder.levelId,name:atticLevel!.name,rise:s.ladder.gableRise,doorId:s.ladder.doorId,
+      doorWidth:door!.width,doorHeight:door!.height,ladderWidth:s.ladder.width,dimensionsEstimated:s.ladder.estimated}:undefined;
+    return {id:s.id,name:s.name,dimensionsEstimated:s.dimensionsEstimated!,floor:s.levels[0].floor,
+      roofs:s.roofs,attic,atticLevel:atticLevel as Level|undefined};
+  });
+  return decode(JSON.stringify({...main.levels[0].floor,...links,roofs:main.roofs,
+    ...(levels.length?{levels}:{}),...(outbuildings.length?{outbuildings}:{})}));
+}

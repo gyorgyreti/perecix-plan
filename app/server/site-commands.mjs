@@ -1,0 +1,106 @@
+import {isDeepStrictEqual} from 'node:util';
+import {annexAtticLevel,applyCommand,decode,validate} from '../src/model/building.ts';
+import {parseCommand} from '../src/model/commands.ts';
+import {checkRoof,projectView,toSite} from '../src/model/site.ts';
+
+export const floorCommands=['addRoom','updateRoom','setRoomOutline','removeRoom','splitRoom','addOpening',
+  'updateOpening','removeOpening','wallDimensions','exteriorWallThickness','addBay','removeBay'];
+const check=value=>{if(!value)throw Error('invalid-command');};
+export function parseSiteCommand(c){
+  const fields=(...names)=>check(Object.keys(c).length===names.length+1&&names.every(k=>Object.hasOwn(c,k)));
+  switch(c?.type){
+    case 'migrateSite':fields();break;
+    case 'editLevel':
+      fields('levelId','command');
+      check(typeof c.levelId==='string'&&floorCommands.includes(c.command?.type));
+      parseCommand(c.command);break;
+    case 'setLevelElevation':
+      fields('levelId','elevation','estimated');
+      check(typeof c.levelId==='string'&&Number.isSafeInteger(c.elevation)&&typeof c.estimated==='boolean');break;
+    case 'addBuildingLevel':
+      fields('buildingId','level');
+      check(typeof c.buildingId==='string'&&c.level?.type==='addLevel');
+      parseCommand(c.level);break;
+    case 'upsertRoof':
+      fields('buildingId','roof');check(typeof c.buildingId==='string');checkRoof(c.roof);break;
+    case 'removeRoof':
+      fields('buildingId','id');check(typeof c.buildingId==='string'&&typeof c.id==='string');break;
+    default:return parseCommand(c);
+  }
+  return c;
+}
+
+export function readModel(content){
+  if(content.length>1_000_000)throw Error('project-too-large');
+  const raw=JSON.parse(content);
+  if(raw.schema===1)return decode(content);
+  if(raw.schema!==2)throw Error('unsupported-model-schema');
+  const view=projectView(raw);
+  // Reject lossy imports and unknown properties, including nested fields.
+  if(!isDeepStrictEqual(raw,JSON.parse(JSON.stringify(toSite(view)))))throw Error('invalid-site');
+  return view;
+}
+export function editableSite(content){
+  const view=readModel(content);
+  const raw=JSON.parse(content);
+  if(raw.schema===2)return raw;
+  if(!isDeepStrictEqual(raw,JSON.parse(JSON.stringify(view))))throw Error('lossy-legacy-migration');
+  const site=toSite(view);
+  projectView(site);
+  return site;
+}
+export function writeModel(view){
+  validate(view);
+  return writeSite(toSite(view));
+}
+export function writeSite(site){
+  const content=JSON.stringify(site);
+  const normalized=toSite(readModel(content));
+  return JSON.stringify(normalized);
+}
+// A transaction owns the mutable site. Legacy operations run through the
+// projection so the existing physical-wall and linkage checks still apply.
+export function execute(site,c){
+  const owner=site.buildings.find(s=>s.id===c.buildingId);
+  const level=site.buildings.flatMap(s=>s.levels).find(l=>l.id===c.levelId);
+  switch(c.type){
+    case 'migrateSite':break;
+    case 'editLevel':
+      check(level);
+      if(level.id==='ground')return toSite(applyCommand(projectView(site),c.command));
+      level.floor=applyCommand(level.floor,c.command,level.kind==='basement'?1000:1800);
+      break;
+    case 'setLevelElevation':
+      check(level&&level.kind!=='ground');
+      level.elevation=c.elevation;level.elevationEstimated=c.estimated;
+      break;
+    case 'addBuildingLevel':{
+      check(owner);
+      const added=applyCommand(owner.levels[0].floor,c.level).levels[0];
+      owner.levels.push(added);break;
+    }
+    case 'upsertRoof':{
+      check(owner);
+      const i=owner.roofs.findIndex(r=>r.id===c.roof.id);
+      if(i<0)owner.roofs.push(c.roof);else owner.roofs[i]=c.roof;
+      break;
+    }
+    case 'removeRoof':
+      check(owner?.roofs.some(r=>r.id===c.id));
+      owner.roofs=owner.roofs.filter(r=>r.id!==c.id);break;
+    default:{
+      const view=projectView(site);
+      if(c.type==='setOutbuildingAttic'){
+        const o=view.outbuildings?.find(o=>o.id===c.outbuildingId);
+        if(o?.atticLevel){
+          // Never regenerate a customized floor through a legacy shortcut.
+          const original=annexAtticLevel({...o,atticLevel:undefined});
+          if(!isDeepStrictEqual(JSON.parse(JSON.stringify(original)),o.atticLevel))throw Error('use-editLevel');
+        }
+      }
+      return toSite(applyCommand(view,c));
+    }
+  }
+  projectView(site);
+  return site;
+}

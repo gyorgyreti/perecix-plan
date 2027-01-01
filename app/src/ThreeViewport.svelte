@@ -1,4 +1,5 @@
 <script lang="ts">
+  import {toSite} from './model/site';
   import {onMount} from 'svelte';
   import type {PlacedObject} from './model/placed-objects';
   import type {ThreePlanView} from './model/three-view';
@@ -10,15 +11,16 @@
   let host:HTMLDivElement;
   let controller=$state.raw<ThreePlanView|null>(null);
   let mode=$state<'orbit'|'walk'|'whole'>('orbit'),showRoof=$state(true),showObjects=$state(true),cameraPerspective=$state<'first'|'third'>('first'),walkerHeight=$state<1000|1700>(1700),startSpot=$state('entry'),message=$state(''),failed=$state(false);
+  const roofs=$derived(wholeBuilding?toSite(wholeBuilding).buildings.flatMap(b=>b.roofs):[]);
   const words=$derived(language==='hu'?{
-    orbit:'Körbejárás',walk:'Belső séta',whole:'Teljes épület',roof:'Becsült nyeregtető',wholeHint:'Minden szint együtt · a tető alakja, iránya és magassága becsült · csak bemutató',reset:'Kamera visszaállítása',intro:'Forgatás: húzás · nagyítás: görgetés · nyílászáró: kattintás',
+    orbit:'Körbejárás',walk:'Belső séta',whole:'Teljes épület',roof:'Nyeregtetők',wholeHint:'Minden szint együtt · a tető külön épületelem · csak bemutató',reset:'Kamera visszaállítása',intro:'Forgatás: húzás · nagyítás: görgetés · nyílászáró: kattintás',
     walkHint:'WASD: járás · nyilak / húzás: körülnézés · kattintás / E: célzott nyitás-zárás · F: lépcső/feljáró közelében szintváltás · T: bukó állás · Shift+kattintás: passzív ajtószárny',
-    note:'Bemutató mód: a nyitás és a kamera nem módosítja a tervet.',attic:'A padlás tetőgeometriája becsült.',
+    note:'Bemutató mód: a nyitás és a kamera nem módosítja a tervet.',attic:'A tetősík ebben a nézetben rejtett.',
     unavailable:'A valódi 3D nem tudott elindulni. A vázlatnézet továbbra is használható.',opened:'Nyitva',closed:'Zárva',tilted:'Bukó állás',noTarget:'Nincs elérhető nyílászáró a célpontban.'
   }:{
-    orbit:'Orbit',walk:'Walk inside',whole:'Whole building',roof:'Estimated gable roof',wholeHint:'All levels together · estimated roof form, orientation and height · presentation only',reset:'Reset camera',intro:'Drag to orbit · scroll to zoom · click openings',
+    orbit:'Orbit',walk:'Walk inside',whole:'Whole building',roof:'Gable roofs',wholeHint:'All levels together · independent roof elements · presentation only',reset:'Reset camera',intro:'Drag to orbit · scroll to zoom · click openings',
     walkHint:'WASD: walk · arrows / drag: look · click / E: aimed open-close · F: use stairs/ladder nearby · T: tilt · Shift+click: passive leaf',
-    note:'Presentation mode: interactions and camera do not change the plan.',attic:'Attic roof geometry is estimated.',
+    note:'Presentation mode: interactions and camera do not change the plan.',attic:'Roof planes are hidden in this view.',
     unavailable:'True 3D could not start. The sketch view is still available.',opened:'Open',closed:'Closed',tilted:'Tilted',noTarget:'No reachable opening at the target.'
   });
   function select(next:'orbit'|'walk'|'whole'){
@@ -57,7 +59,8 @@
     <label class="roof-toggle">{language==='hu'?'Karakter magassága':'Character height'} <select aria-label={language==='hu'?'Karakter magassága':'Character height'} bind:value={walkerHeight} onchange={walkerSettings} disabled={message==='travelling'}><option value={1700}>170 cm</option><option value={1000}>100 cm</option></select></label>
   {/if}
   {#if mode==='walk'&&spots.length>1}<label class="roof-toggle">{language==='hu'?'Séta kezdőpontja':'Walk starting point'} <select bind:value={startSpot} onchange={startAt}>{#each spots as spot}<option value={spot.id}>{spotName(spot.name)}</option>{/each}</select></label>{/if}
-  {#if mode==='whole'}<label class="roof-toggle"><input type="checkbox" bind:checked={showRoof}/>{words.roof}</label>{/if}
+  {#if mode==='whole'}<label class="roof-toggle"><input type="checkbox" bind:checked={showRoof}/>{words.roof} · {roofs.length}
+    {#if roofs.some(r=>r.estimated)}({roofs.filter(r=>r.estimated).length} {language==='hu'?'becsült':'estimated'}){/if}</label>{/if}
   <label class="roof-toggle"><input type="checkbox" bind:checked={showObjects}/>{language==='hu'?'Objektumok':'Objects'}</label>
   <button onclick={()=>{controller?.resetCamera();controller?.renderer.domElement.focus();}}>{words.reset}</button>
   <span aria-live="polite">{status}</span>
