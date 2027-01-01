@@ -37,27 +37,45 @@ export function objectObstacles(parts:ShapePart[],position:Point&{z:number},rota
     return {...bounds,...(!axisAligned||p.oval?{polygon}:{}),clearanceScale:.75};
   });
 }
-export function circleHits(p:Point,r:number,o:Obstacle):boolean{
+export function penetrationDepth(p:Point,r:number,o:Obstacle):number{
   const radius=r*(o.clearanceScale??1),x=Math.max(o.minX,Math.min(p.x,o.maxX)),y=Math.max(o.minY,Math.min(p.y,o.maxY));
-  if(Math.hypot(p.x-x,p.y-y)>=radius)return false;
-  const poly=o.polygon;if(!poly)return true;
-  let inside=false;
+  const broad=Math.hypot(p.x-x,p.y-y);if(broad>=radius)return 0;
+  const poly=o.polygon;
+  if(!poly){const inside=p.x>=o.minX&&p.x<=o.maxX&&p.y>=o.minY&&p.y<=o.maxY;return inside?radius+Math.min(p.x-o.minX,o.maxX-p.x,p.y-o.minY,o.maxY-p.y):Math.max(0,radius-broad);}
+  let inside=false,best=Infinity;
   for(let i=0,j=poly.length-1;i<poly.length;j=i++){
     const a=poly[j],b=poly[i],dx=b.x-a.x,dy=b.y-a.y,len=dx*dx+dy*dy;
     if((a.y>p.y)!==(b.y>p.y)&&p.x<(b.x-a.x)*(p.y-a.y)/(b.y-a.y)+a.x)inside=!inside;
-    if(len){const t=Math.max(0,Math.min(1,((p.x-a.x)*dx+(p.y-a.y)*dy)/len));if(Math.hypot(p.x-a.x-t*dx,p.y-a.y-t*dy)<radius)return true;}
-  }return inside;
+    if(len){const t=Math.max(0,Math.min(1,((p.x-a.x)*dx+(p.y-a.y)*dy)/len));best=Math.min(best,Math.hypot(p.x-a.x-t*dx,p.y-a.y-t*dy));}
+  }
+  return inside?radius+best:Math.max(0,radius-best);
 }
+export function circleHits(p:Point,r:number,o:Obstacle):boolean{return penetrationDepth(p,r,o)>0;}
 export function walkStep(p:Point,delta:Point,r:number,obstacles:Obstacle[]):Point{
-  const free=(q:Point)=>!obstacles.some(o=>circleHits(q,r,o));
-  // Small substeps prevent crossing even an unusually thin partition in one frame.
+  // When a camera is placed slightly inside a collider, allow motion only to
+  // reduce existing penetration, never deeper into a solid or a new obstacle.
+  const canStep=(old:Point,q:Point)=>{let existing=false,improving=false;
+    for(const o of obstacles){const after=penetrationDepth(q,r,o);if(after===0)continue;const before=penetrationDepth(old,r,o);if(before===0||after>before+.001)return false;existing=true;if(after<before-.001)improving=true;}
+    return !existing||improving;
+  };
   const steps=Math.max(1,Math.ceil(Math.hypot(delta.x,delta.y)/40));
   let out={...p};
   for(let i=0;i<steps;i++){
-    const x={x:out.x+delta.x/steps,y:out.y};if(free(x))out=x;
-    const y={x:out.x,y:out.y+delta.y/steps};if(free(y))out=y;
+    const x={x:out.x+delta.x/steps,y:out.y};if(canStep(out,x))out=x;
+    const y={x:out.x,y:out.y+delta.y/steps};if(canStep(out,y))out=y;
   }
   return out;
+}
+// Find the nearest reachable clear landing, without crossing a barrier.
+export function clearLanding(point:Point,r:number,obstacles:Obstacle[],allowed:(p:Point)=>boolean,maxDistance=500):Point{
+  const free=(p:Point)=>allowed(p)&&!obstacles.some(o=>circleHits(p,r,o));
+  if(free(point))return point;
+  for(let d=25;d<=maxDistance;d+=25)for(let i=0;i<24;i++){
+    const t=i*Math.PI/12,q={x:point.x+Math.cos(t)*d,y:point.y+Math.sin(t)*d};if(!free(q))continue;
+    const moved=walkStep(point,{x:q.x-point.x,y:q.y-point.y},r,obstacles);
+    if(Math.hypot(moved.x-q.x,moved.y-q.y)<1)return q;
+  }
+  return point;
 }
 
 // Movement and looking are independent; holding a key integrates in seconds.

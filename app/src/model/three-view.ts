@@ -6,7 +6,7 @@ import {allLevels,annexAtticLevel,annexLadderGeometry,chimneyView,type AnnexAtti
 import {placedObjects,type PlacedObject} from './placed-objects';
 import {model as objectModel} from './object-catalog/preview.mjs';
 import {routeColor,type ServiceView} from './services';
-import {wallPieces,segmentObstacle,doorObstacle,objectObstacles,walkStep,walkControls,walkSpeed,canReachOpening,type Obstacle} from './scene-geometry';
+import {wallPieces,segmentObstacle,doorObstacle,objectObstacles,walkStep,clearLanding,walkControls,walkSpeed,canReachOpening,type Obstacle} from './scene-geometry';
 
 import {atticPath,stairPath,stairTreads,walkPointAlong,containsPoint,distance,garageStart,floorContains,walkerEye,walkGait,followCameraOffset,annexAtticPath,type WalkPoint} from './walk-levels';
 type Mode='orbit'|'walk';
@@ -309,7 +309,8 @@ export class ThreePlanView{
   }
   private placeWalk(point:WalkPoint,level:string,yaw:number){
     this.walkLevel=level;this.walkElevation=point.z;this.yaw=yaw;this.pitch=0;
-    this.eyeNow=this.eye(level);this.walker.set(m(point.x),m(point.z)+this.eyeNow,m(point.y));this.applyLook();
+    const safe=clearLanding(point,this.walkHeight===1700?220:140,this.walkBarriers.get(level)??this.obstacles,p=>this.floorAllows(p));
+    this.eyeNow=this.eye(level);this.walker.set(m(safe.x),m(point.z)+this.eyeNow,m(safe.y));this.applyLook();
     this.stateMessage('level:'+level);
   }
   setWalkStart(spot:string){

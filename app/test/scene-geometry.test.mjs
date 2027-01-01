@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {sampleBuilding,wallsOf,applyCommand,pointAlong} from '../src/model/building.ts';
-import {wallPieces,segmentObstacle,doorObstacle,walkStep,circleHits,walkControls,objectObstacles,walkSpeed,canReachOpening} from '../src/model/scene-geometry.ts';
+import {wallPieces,segmentObstacle,doorObstacle,walkStep,circleHits,walkControls,objectObstacles,clearLanding,walkSpeed,canReachOpening} from '../src/model/scene-geometry.ts';
 test('thick physical wall blocks preserve a walkable door opening and a window sill',()=>{
   const b=applyCommand(sampleBuilding(),{type:'exteriorWallThickness',thickness:600});
   const walls=wallsOf(b);
@@ -48,3 +48,5 @@ test('avatar gait advances by real travel and settles at rest',async()=>{const {
 test('hold Shift to double walking speed; release restores walking and walls still block',()=>{const keys=new Set(['w']);assert.equal(walkSpeed(keys),1500);keys.add('shift');assert.equal(walkSpeed(keys),3000);const wall={minX:100,maxX:110,minY:-1000,maxY:1000};assert.ok(walkStep({x:-500,y:0},{x:walkSpeed(keys),y:0},220,[wall]).x<0);keys.delete('shift');assert.equal(walkSpeed(keys),1500);});
 
 test('door/window interaction reach halves while ceiling hatch remains reachable',()=>{for(const kind of ['door','window']){assert.ok(canReachOpening(1.75,kind));assert.ok(!canReachOpening(1.76,kind));}assert.ok(canReachOpening(2.4,'ladder'));assert.ok(!canReachOpening(3.51,'ladder'));});
+
+test('overlapping arrival can escape or find nearest clear landing without entering a wall',()=>{const obstacle={minX:0,maxX:500,minY:0,maxY:500,clearanceScale:.75};const start={x:640,y:250};assert.ok(circleHits(start,220,obstacle));assert.ok(walkStep(start,{x:40,y:0},220,[obstacle]).x>665);assert.equal(walkStep(start,{x:-40,y:0},220,[obstacle]).x,640);const landing=clearLanding(start,220,[obstacle],()=>true);assert.ok(!circleHits(landing,220,obstacle));assert.ok(Math.hypot(landing.x-start.x,landing.y-start.y)<=50);});
