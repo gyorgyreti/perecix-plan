@@ -33,7 +33,7 @@
 </script>
 <header><a href="/lab.html">Perecix · {t('Objektumlabor|Object Lab')}</a><strong>{t('Nyílászárók|Openings')}</strong><button onclick={()=>en=!en}>{en?'HU':'EN'}</button></header>
 <main>
-  <nav><a href="/lab.html">{t('Háztartási objektumok|Household objects')}</a><input type="search" bind:value={query} placeholder={t('Keresés…|Search…')} aria-label={t('Keresés|Search')}/>
+  <nav><a href="/lab.html?catalog=vehicles">{t('Járművek|Vehicles')}</a><a href="/lab.html">{t('Háztartási objektumok|Household objects')}</a><input type="search" bind:value={query} placeholder={t('Keresés…|Search…')} aria-label={t('Keresés|Search')}/>
     {#each names as name,i}{#if t(name).toLocaleLowerCase().includes(query.toLocaleLowerCase())}<button aria-pressed={i===index} onclick={()=>choose(i)}>{t(name)}</button>{/if}{/each}
   </nav>
   <section>
