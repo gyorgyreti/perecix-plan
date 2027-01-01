@@ -113,7 +113,7 @@ test('chimney appearance is independent, persists on structural edits and clears
   const up=applyCommand(b,{type:'addLevel',id:'up',kind:'storey',name:'Up',elevation:3000,room:{...b.rooms[0],id:'upper'}});
   assert.equal(chimneyView(up,'up')[0].finishOffset,3000);
 });
-test('metric chimney UVs, linear bump map, physical joints and shared texture lifetime',()=>{
+test('metric chimney UVs, linear normal map, physical joints and shared texture lifetime',()=>{
   const f=facing.finish,geo=new BoxGeometry(.5,1.5,.4);
   boxUV(geo,f,3000);
   const pos=geo.attributes.position,coords=geo.attributes.uv,normals=geo.attributes.normal;
@@ -124,15 +124,19 @@ test('metric chimney UVs, linear bump map, physical joints and shared texture li
   }
   assert.deepEqual(uv({...f,scale:2},500,300),[1,1]);
   const surfaces=new Surfaces(),a=surfaces.material(f),b=surfaces.material({...f,relief:0});
-  assert.equal(a.bumpMap,b.bumpMap);
-  assert.equal(a.bumpScale,.96);
-  assert.equal(b.bumpScale,0);
+  assert.equal(a.normalMap,b.normalMap);
+  assert.equal(a.normalScale.x,1.4);
+  assert.equal(b.normalScale.x,0);
   assert.equal(a.roughness,.85);
-  assert.equal(a.bumpMap.colorSpace,'');
+  assert.equal(a.normalMap.colorSpace,'');
+  const texels=a.normalMap.image.data;
+  assert.ok(new Set(texels.filter((_,i)=>i%4===0)).size>20);
+  assert.ok(new Set(texels.filter((_,i)=>i%4===1)).size>20);
+  assert.equal(texels.length,256*256*4);
   assert.notDeepEqual(maps(f,64).height,maps({...f,grout:0},64).height);
   for(const pattern of patterns.filter(x=>x!=='solid'))assert.ok(new Set(maps({...f,pattern},64).height).size>2);
   let disposed=0;
-  a.bumpMap.addEventListener('dispose',()=>disposed++);
+  a.normalMap.addEventListener('dispose',()=>disposed++);
   a.dispose();
   assert.equal(disposed,0);
   b.dispose();

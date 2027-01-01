@@ -61,6 +61,25 @@ export function maps(f:Finish,size=256){
   }
   return {color,height};
 }
+// Periodic, tangent-space normal map derived from the same material height data.
+// A small neighbourhood suppresses single-texel noise while preserving rounded
+// stone, bevels and recessed mortar. Linear normals are independent of tint.
+export function normalMap(height:Uint8Array,size=256){
+  const normal=new Uint8Array(size*size*4);
+  const at=(x:number,y:number)=>height[((y+size)%size)*size+(x+size)%size]/255;
+  const smooth=(x:number,y:number)=>(at(x,y)*4+at(x-1,y)+at(x+1,y)+at(x,y-1)+at(x,y+1))/8;
+  const strength=size*.16;
+  for(let y=0;y<size;y++)for(let x=0;x<size;x++){
+    const dx=(smooth(x+2,y)-smooth(x-2,y))*strength/4;
+    const dy=(smooth(x,y+2)-smooth(x,y-2))*strength/4;
+    const length=Math.hypot(dx,dy,1),k=4*(y*size+x);
+    normal[k]=Math.round(127.5*(1-dx/length));
+    normal[k+1]=Math.round(127.5*(1-dy/length));
+    normal[k+2]=Math.round(127.5*(1+1/length));
+    normal[k+3]=255;
+  }
+  return normal;
+}
 export function repeat(f:Finish){
   const rows=['brick','subway','laminate','wood'].includes(f.pattern)?2:1;
   return [f.width*(f.scale??1),rows*f.height*(f.scale??1)];

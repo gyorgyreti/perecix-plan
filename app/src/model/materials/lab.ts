@@ -1,7 +1,8 @@
 import * as T from 'three';
+import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
 import type {Finish} from './model.ts';
 import {Surfaces,boxUV} from './render.ts';
-import {repeat} from './pattern.ts';
+import {repeat,uv} from './pattern.ts';
 
 // A 1 m wide sample using the very same texels as the lit material.
 function swatch(canvas:HTMLCanvasElement,f:Finish,mat:T.MeshStandardMaterial){
@@ -31,10 +32,16 @@ export function preview(canvas:HTMLCanvasElement,flat:HTMLCanvasElement){
   const renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:true});
   renderer.setPixelRatio(Math.min(2,window.devicePixelRatio));
   renderer.shadowMap.enabled=true;
-  renderer.shadowMap.type=T.PCFSoftShadowMap;
+  renderer.shadowMap.type=T.PCFShadowMap;
   renderer.toneMapping=T.ACESFilmicToneMapping;
   renderer.toneMappingExposure=1.15;
   const scene=new T.Scene(),group=new T.Group(),surfaces=new Surfaces();
+  // Fixed studio environment provides highlights that respond to roughness,
+  // including when the direct sun is not reflected toward the viewer.
+  const studio=new RoomEnvironment(),pmrem=new T.PMREMGenerator(renderer);
+  const ambient=pmrem.fromScene(studio,.04);
+  studio.dispose();pmrem.dispose();
+  scene.environment=ambient.texture;scene.environmentIntensity=.62;
   const ortho=new T.OrthographicCamera(-2,2,2,-2,.1,30);
   const perspective=new T.PerspectiveCamera(35,1,.1,30);
   for(const c of [ortho,perspective]){c.position.set(3.2,2.8,6.1);c.lookAt(0,-.12,-.1);}
@@ -42,12 +49,12 @@ export function preview(canvas:HTMLCanvasElement,flat:HTMLCanvasElement){
   const sun=new T.DirectionalLight(0xfff3dd,3.2);
   sun.position.set(-4,6,3);
   sun.castShadow=true;
-  sun.shadow.mapSize.set(2048,2048);
-  sun.shadow.radius=3;
+  sun.shadow.mapSize.set(1024,1024);
+  sun.shadow.radius=5;
   Object.assign(sun.shadow.camera,{left:-2,right:2,top:2,bottom:-2});
   sun.shadow.normalBias=.003;
   sun.shadow.bias=-.00015;
-  scene.add(group,sun,new T.HemisphereLight(0xf6faff,0xb0a69a,.52));
+  scene.add(group,sun,new T.HemisphereLight(0xf6faff,0xb0a69a,.28));
   function panel(w:number,h:number,d:number,x:number,y:number,z:number){
     const mesh=new T.Mesh(new T.BoxGeometry(w,h,d),new T.MeshStandardMaterial());
     mesh.position.set(x,y,z);
@@ -58,6 +65,13 @@ export function preview(canvas:HTMLCanvasElement,flat:HTMLCanvasElement){
   const back=panel(2.1,1.6,.1,0,0,-.8);
   const side=panel(.1,1.6,1.5,-1,0,0);
   const floor=panel(2.1,.1,1.6,0,-.85,-.05);
+  // A small rounded sample makes specular highlights visible even when the
+  // planar wall happens to be angled away from a fixed studio light.
+  const radius=.20,ballGeometry=new T.SphereGeometry(radius,48,32);
+  const ball=new T.Mesh(ballGeometry,new T.MeshStandardMaterial());
+  const ballUV=ballGeometry.attributes.uv.array.slice();
+  ball.position.set(.66,-.8+radius,.39);
+  ball.castShadow=ball.receiveShadow=true;group.add(ball);
   const draw=()=>renderer.render(scene,camera);
   function reset(){group.rotation.set(0,-.16,0);for(const c of [ortho,perspective]){c.zoom=1.1;c.updateProjectionMatrix();}draw();}
   function setProjection(mode:'perspective'|'orthographic'){const next=mode==='perspective'?perspective:ortho;next.zoom=camera.zoom;camera=next;camera.updateProjectionMatrix();draw();}
@@ -86,7 +100,7 @@ export function preview(canvas:HTMLCanvasElement,flat:HTMLCanvasElement){
     draw();
   };
   reset();
-  return {reset,setProjection,update(wall:Finish,base:Finish,isFloor:boolean){
+  return {reset,setProjection,showGloss(visible:boolean){ball.visible=visible;draw();},update(wall:Finish,base:Finish,isFloor:boolean){
     for(const part of [back,side,floor]){
       const f=part===floor?base:wall;
       const previous=part.material;
@@ -95,13 +109,18 @@ export function preview(canvas:HTMLCanvasElement,flat:HTMLCanvasElement){
       boxUV(part.geometry,f);
       part.geometry.attributes.uv.needsUpdate=true;
     }
-    swatch(flat,isFloor?base:wall,isFloor?floor.material:back.material);
+    const selected=isFloor?base:wall,old=ball.material;
+    ball.material=surfaces.material(selected);old.dispose();
+    const coords=ballGeometry.attributes.uv;
+    for(let i=0;i<coords.count;i++){const [u,v]=uv(selected,ballUV[2*i]*2*Math.PI*radius*1000,ballUV[2*i+1]*Math.PI*radius*1000);coords.setXY(i,u,v);}
+    coords.needsUpdate=true;
+    swatch(flat,selected,isFloor?floor.material:back.material);
     draw();
   },dispose(){
     resize.disconnect();
     canvas.onpointerdown=canvas.onpointermove=canvas.onwheel=null;
-    for(const part of [back,side,floor]){part.geometry.dispose();part.material.dispose();}
+    for(const part of [back,side,floor,ball]){part.geometry.dispose();part.material.dispose();}
     sun.shadow.dispose();
-    renderer.dispose();
+    ambient.dispose();renderer.dispose();
   }};
 }

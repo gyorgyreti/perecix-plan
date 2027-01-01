@@ -16,7 +16,7 @@
     return {pattern,material:pattern,color,width,height,angle:0,scale:1,grout:defaultGrout(pattern),
       relief:defaultRelief(pattern),roughness:defaultRoughness(pattern)} as Required<Finish>;
   }
-  let en=$state(false),base=$state(false);
+  let en=$state(false),base=$state(false),gloss=$state(true);
   let projection=$state<'perspective'|'orthographic'>('perspective');
   const t=(s:string)=>s.split('|')[en?1:0];
   let pair=$state({wall:preset('brick'),floor:preset('laminate')});
@@ -32,7 +32,7 @@
     document.documentElement.lang=en?'en':'hu';
     document.title=t('Anyaglabor|Material Lab')+' · Perecix Plan';
     view?.update(pair.wall,pair.floor,base);
-    view?.setProjection(projection);
+    view?.setProjection(projection);view?.showGloss(gloss);
   });
   const controls=[
     ['scale','Mintalépték|Pattern scale',.1,5,.1,'×'],
@@ -59,6 +59,7 @@
       <button aria-pressed={projection==='orthographic'} onclick={()=>projection='orthographic'}>{t('Ortografikus|Orthographic')}</button>
     </div>
     <div class="scene"><canvas bind:this={stage} aria-label={t('3D mintasarok|3D sample corner')}></canvas></div>
+    <label class="gloss"><input type="checkbox" bind:checked={gloss}/>{t('Fényességminta (gömb)|Gloss sample (sphere)')}</label>
     <p>{t('Húzd a mintát a forgatáshoz · Görgővel nagyíthatsz · Rögzített világítás|Drag to rotate · Scroll to zoom · Fixed lighting')}</p>
   </section>
   <aside>
@@ -107,6 +108,7 @@
   button:hover{background:#edf4ee}
   .tabs button{flex:1}
   .projection{margin-top:14px;max-width:380px}
+  .gloss{justify-content:flex-start;margin:12px 0 0;font-size:13px}
   button[aria-pressed=true]{color:white;background:#346651}
   label{margin:14px 0 8px}
   .control{display:grid;grid-template-columns:1fr auto;gap:4px;font-size:14px}

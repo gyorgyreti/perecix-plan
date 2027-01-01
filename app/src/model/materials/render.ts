@@ -2,7 +2,7 @@ import * as T from 'three';
 import type {Building,Wall} from '../building';
 import type {WallPiece} from '../scene-geometry';
 import {floorFinish,type Finish} from './model.ts';
-import {maps,uv,defaultRelief,defaultRoughness} from './pattern.ts';
+import {maps,normalMap,uv,defaultRelief,defaultRoughness} from './pattern.ts';
 import {clipPatch,facePoint} from './geometry.ts';
 
 // Match both radii exactly at every facet joint instead of overlapping boxes.
@@ -32,10 +32,10 @@ export function boxUV(geo:T.BoxGeometry,f:Finish,base=0){
     coords.setXY(i,u,v);
   }
 }
-function texture(data:Uint8Array,bump=false){
-  const map=new T.DataTexture(data,256,256,bump?T.RedFormat:T.RGBAFormat);
+function texture(data:Uint8Array,linear=false){
+  const map=new T.DataTexture(data,256,256,T.RGBAFormat);
   map.wrapS=map.wrapT=T.RepeatWrapping;
-  map.colorSpace=bump?T.NoColorSpace:T.SRGBColorSpace;
+  map.colorSpace=linear?T.NoColorSpace:T.SRGBColorSpace;
   map.generateMipmaps=true;
   map.minFilter=T.LinearMipmapLinearFilter;
   map.magFilter=T.LinearFilter;
@@ -43,17 +43,17 @@ function texture(data:Uint8Array,bump=false){
   return map;
 }
 export class Surfaces {
-  private cache=new Map<string,{color:T.DataTexture;height:T.DataTexture;refs:number}>();
+  private cache=new Map<string,{color:T.DataTexture;normal:T.DataTexture;refs:number}>();
   material(f:Finish,order=0){
     const key=JSON.stringify([f.pattern,f.width,f.height,f.grout]);
     let pair=this.cache.get(key);
     if(!pair&&f.pattern!=='solid'){
       const data=maps(f);
-      pair={color:texture(data.color),height:texture(data.height,true),refs:0};
+      pair={color:texture(data.color),normal:texture(normalMap(data.height),true),refs:0};
       this.cache.set(key,pair);
     }
     const mat=new T.MeshStandardMaterial({color:f.color,map:pair?.color??null,side:T.DoubleSide,
-      bumpMap:pair?.height??null,bumpScale:(f.relief??defaultRelief(f.pattern))*.24,
+      normalMap:pair?.normal??null,normalScale:new T.Vector2().setScalar((f.relief??defaultRelief(f.pattern))*.35),
       roughness:f.roughness??defaultRoughness(f.pattern),
       polygonOffset:order>0,polygonOffsetFactor:order?-1:0,polygonOffsetUnits:-2*order});
     if(pair){
@@ -63,7 +63,7 @@ export class Surfaces {
         if(--pair.refs===0){
           this.cache.delete(key);
           pair.color.dispose();
-          pair.height.dispose();
+          pair.normal.dispose();
         }
       };
       mat.addEventListener('dispose',release);
