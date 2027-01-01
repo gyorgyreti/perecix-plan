@@ -1,7 +1,8 @@
 <script lang="ts">
   import { outerBoundsOf, wallsOf, pointAlong, wallPath, wallStrokePaths, roomNetArea, netRoomDimensions, displayRoomOutline, roomLabelPoint, openingFrame, openingLeaves, type AtticAccess, type Building } from './model/building';
-  let { building, selected, roomLabel, select, locale, accesses=[] }: {building:Building; selected:string; roomLabel:(id:string)=>string;select:(id:string)=>void;locale:string;accesses?:AtticAccess[]}=$props();
-  let bounds=$derived(outerBoundsOf(building));
+  import {kindLabel,routeColor,type ServiceView} from './model/services';
+  let { building, selected, roomLabel, select, locale, accesses=[],services={routes:[],devices:[]},schematic=false }: {building:Building; selected:string; roomLabel:(id:string)=>string;select:(id:string)=>void;locale:string;accesses?:AtticAccess[];services?:ServiceView;schematic?:boolean}=$props();
+  let bounds=$derived.by(()=>{const b=outerBoundsOf(building),points=[...services.routes.flatMap(r=>[r.a,r.b]),...services.devices.map(d=>d.position)];if(!points.length)return b;const x=Math.min(b.x,...points.map(p=>p.x)),y=Math.min(b.y,...points.map(p=>p.y));return {...b,x,y,width:Math.max(b.x+b.width,...points.map(p=>p.x))-x,height:Math.max(b.y+b.height,...points.map(p=>p.y))-y};});
   let walls=$derived(wallsOf(building));
   let font=$derived(Math.max(100,Math.max(bounds.width,bounds.height)/65));
   const units=(mm:number)=>new Intl.NumberFormat(locale,{maximumFractionDigits:2}).format(mm/1000)+' m';
@@ -10,6 +11,7 @@
 <svg class="plan" viewBox={`${bounds.x-650} ${bounds.y-650} ${bounds.width+1300} ${bounds.height+1300}`} aria-label={locale==='hu'?'Méretezett alaprajz':'Dimensioned floor plan'}>
   <defs><pattern id="grid" width="500" height="500" patternUnits="userSpaceOnUse"><path d="M500 0H0V500" fill="none" stroke="var(--border)" stroke-width="8"/></pattern></defs>
   <rect x={bounds.x-650} y={bounds.y-650} width={bounds.width+1300} height={bounds.height+1300} fill="url(#grid)"/>
+  <g opacity={schematic?.38:1}>
   {#each building.rooms as r(r.id)}
     {const center=$derived(roomLabelPoint(r))}
     {const net=$derived(netRoomDimensions(r,building.wallThickness,walls))}
@@ -55,6 +57,21 @@
       {#each [0.2,0.4,0.6,0.8] as fraction}
         <line x1={access.x+access.width*.15} y1={access.y+access.depth*fraction} x2={access.x+access.width*.85} y2={access.y+access.depth*fraction} stroke="#719181" stroke-width="20"/>
       {/each}
+    </g>
+  {/each}
+  </g>
+  {#each services.routes as r,i (r.systemId+':'+r.route.id+':'+i)}
+    <g>
+      <title>{r.systemName} · {kindLabel(r.route.kind,locale==='hu')} · {kindLabel(r.route.placement,locale==='hu')} · z {units(r.a.z)} → {units(r.b.z)}{r.route.estimated?(locale==='hu'?' · becsült':' · estimated'):''}</title>
+      <line x1={r.a.x} y1={r.a.y} x2={r.b.x} y2={r.b.y} stroke={routeColor(r.systemKind,r.route.kind)} stroke-width="62" stroke-linecap="round" stroke-dasharray={r.route.estimated?'165 90':undefined}/>
+      {#if r.crossLevel||r.a.x===r.b.x&&r.a.y===r.b.y}<circle cx={r.a.x} cy={r.a.y} r="105" fill="var(--surface)" stroke={routeColor(r.systemKind,r.route.kind)} stroke-width="38"/><text x={r.a.x} y={r.a.y+48} font-size="120" text-anchor="middle">↕</text>{/if}
+    </g>
+  {/each}
+  {#each services.devices as d (d.systemId+':'+d.device.id)}
+    <g><title>{d.device.name} · {kindLabel(d.device.kind,locale==='hu')} · z {units(d.position.z)}{d.device.estimated?(locale==='hu'?' · becsült':' · estimated'):''}</title>
+      <rect x={d.position.x-160} y={d.position.y-115} width="320" height="230" rx="25" fill="var(--surface)" stroke={['heating','cooling','ventilation'].includes(d.systemKind)?'#bd5937':'#7752c2'} stroke-width="38" stroke-dasharray={d.device.estimated?'65 40':undefined}/>
+      <text x={d.position.x} y={d.position.y+45} text-anchor="middle" font-size="110">{kindLabel(d.device.kind,locale==='hu').slice(0,3).toUpperCase()}</text>
+      <text x={d.position.x+210} y={d.position.y-85} font-size={font}>{d.device.name}</text>
     </g>
   {/each}
 </svg>

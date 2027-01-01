@@ -1,6 +1,7 @@
 import * as T from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {wallsOf,outerBoundsOf,displayRoomOutline,pointAlong,openingFrame,openingLeaves,inwardNormal,type Building,type Opening,type Point,type AtticAccess,type Wall,type Room} from './building';
+import {routeColor,type ServiceView} from './services';
 import {wallPieces,segmentObstacle,doorObstacle,walkStep,type Obstacle} from './scene-geometry';
 
 type Mode='orbit'|'walk';
@@ -61,7 +62,7 @@ export class ThreePlanView{
       const path=new T.Path();path.moveTo(m(a.x),-m(a.y));path.lineTo(m(a.x),-m(a.y+a.depth));path.lineTo(m(a.x+a.width),-m(a.y+a.depth));path.lineTo(m(a.x+a.width),-m(a.y));path.closePath();shape.holes.push(path);
     }return shape;
   }
-  setModel(building:Building,accesses:AtticAccess[],attic:boolean){
+  setModel(building:Building,accesses:AtticAccess[],attic:boolean,services:ServiceView={routes:[],devices:[]},schematic=false){
     if(this.disposed)return;
     const first=!this.model||this.isAttic!==attic;
     const oldStates=new Map([...this.units].map(([id,u])=>[id,{state:u.state,passiveOpen:u.passiveOpen}]));
@@ -102,6 +103,14 @@ export class ThreePlanView{
       }
     }
     for(const a of accesses){const unit=this.makeHatch(root,a,attic?0:m(building.wallHeight),m(building.wallHeight),wood,metal);unit.state=oldStates.get(unit.id)?.state??'closed';this.units.set(unit.id,unit);}
+    if(schematic){
+      // X-ray schematic: buried routes remain visible without pretending to be actual diameters.
+      root.traverse(o=>{if(o instanceof T.Mesh){for(const mat of Array.isArray(o.material)?o.material:[o.material]){mat.transparent=true;mat.opacity=.18;mat.depthWrite=false;}}});
+      const pos=(p:{x:number;y:number;z:number})=>new T.Vector3(m(p.x),m(p.z),m(p.y));
+      const line=(a:T.Vector3,b:T.Vector3,radius:number,color:string)=>{const axis=b.clone().sub(a);if(axis.length()<.0001)return;const mesh=new T.Mesh(new T.CylinderGeometry(radius,radius,axis.length(),8),new T.MeshBasicMaterial({color,depthTest:false,depthWrite:false,transparent:true}));mesh.position.copy(a.clone().add(b).multiplyScalar(.5));mesh.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),axis.normalize());mesh.renderOrder=10;root.add(mesh);};
+      for(const r of services.routes){const a=pos(r.a),b=pos(r.b),radius=m(r.route.diameter??40)/2,color=routeColor(r.systemKind,r.route.kind);if(r.route.estimated){const count=Math.max(1,Math.ceil(a.distanceTo(b)/.2));for(let i=0;i<count;i++)line(a.clone().lerp(b,i/count),a.clone().lerp(b,(i+.65)/count),radius,color);}else line(a,b,radius,color);}
+      for(const d of services.devices){const point=pos(d.position),mat=new T.MeshBasicMaterial({color:['power','lighting','data'].includes(d.systemKind)?0x7752c2:0xbd5937,depthTest:false,depthWrite:false,transparent:true,opacity:d.device.estimated?.6:1});const box=this.box(root,.22,.22,.22,point.x,point.y,point.z,mat);box.renderOrder=11;}
+    }
     if(first){
       if(attic)this.setMode('orbit');
       else this.resetCamera();

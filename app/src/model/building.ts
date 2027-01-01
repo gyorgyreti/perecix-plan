@@ -1,3 +1,4 @@
+import {validateServices, type ServiceSystem} from './services.ts';
 // Canonical plan geometry: integer millimetres, x right, y down, z up.
 // Rectangular and simple orthogonal polygon rooms; shared edges are physical walls.
 export type Room = { id: string; name: string; x: number; y: number; width: number; depth: number; outline?: Point[] };
@@ -6,7 +7,7 @@ export type OpeningOperation =
   | {type:'double-casement';direction:'inward';view:'inside';handles:'both'}
   | {type:'asymmetric-double';passiveSide:'left'|'right';passiveWidth:number;passiveOpenable:boolean;passiveHandle:boolean;direction:'inward';view:'outside'};
 export type Opening = { id: string; wallId: string; kind: 'door' | 'window' | 'passage'; offset: number; width: number; sill: number; height: number; operation?:OpeningOperation; framePosition?:'exterior-face'|'center' };
-export type Building = { schema: 1; rooms: Room[]; openings: Opening[]; wallThickness: number; wallHeight: number; exteriorWallThickness?: number; levels?: Level[]; accesses?: AtticAccess[]; bays?: CurvedBay[] };
+export type Building = { schema: 1; rooms: Room[]; openings: Opening[]; wallThickness: number; wallHeight: number; exteriorWallThickness?: number; levels?: Level[]; accesses?: AtticAccess[]; bays?: CurvedBay[]; services?:ServiceSystem[] };
 // An attic is a level footprint only; the roof, usable height and slab are not yet specified.
 export type Level = {id:string; name:string; kind:"attic"; elevation:number; floor:Building};
 export type AccessKind='folding-wood-ladder'|'folding-metal-ladder'|'telescopic-ladder'|'fixed-stair';
@@ -32,7 +33,9 @@ export type Command =
   | { type: 'updateAtticAccess'; id:string; patch:Partial<Pick<AtticAccess,'kind'|'x'|'y'|'width'|'depth'|'dimensionsEstimated'>> }
   | { type: 'removeAtticAccess'; id:string }
   | { type:'addBay'; bay:CurvedBay }
-  | { type:'removeBay'; id:string };
+  | { type:'removeBay'; id:string }
+  | {type:'upsertServiceSystem';system:ServiceSystem}
+  | {type:'removeServiceSystem';id:string};
 
 const MAX = 100_000;
 const integer = (n: unknown, min: number, max: number): n is number => typeof n === 'number' && Number.isSafeInteger(n) && n >= min && n <= max;
@@ -231,11 +234,12 @@ export function validate(building: Building): void {
         typeof level.name==='string'&&level.name.length<=120&&level.kind==='attic'&&
         integer(level.elevation,building.wallHeight,50000)&&!elevations.has(level.elevation));
       levelIds.add(level.id);elevations.add(level.elevation);
-      requireValid(level.floor&&level.floor.levels===undefined&&level.floor.accesses===undefined&&level.floor.bays===undefined);
+      requireValid(level.floor&&level.floor.levels===undefined&&level.floor.accesses===undefined&&level.floor.bays===undefined&&level.floor.services===undefined);
       validate(level.floor);
       requireValid(level.floor.rooms.length===1&&level.floor.openings.length===0);
     }
   }
+  if(building.services!==undefined)validateServices(building.services,[{id:'ground',elevation:0},...(building.levels??[])]);
   const ids = new Set<string>();
   for (const r of building.rooms) {
     requireValid(r && idValid(r.id) && !ids.has(r.id) && typeof r.name === 'string' && r.name.length <= 120);
@@ -388,6 +392,8 @@ export function applyCommand(building: Building, command: Command): Building {
       next.levels=[...(next.levels??[]),{id:command.id,name:command.name,kind:command.kind,elevation:command.elevation,floor}].sort((a,b)=>a.elevation-b.elevation);
       break;
     }
+    case 'upsertServiceSystem':next.services=[...(next.services??[]).filter(s=>s.id!==command.system.id),clone(command.system)];break;
+    case 'removeServiceSystem':requireValid(next.services?.some(s=>s.id===command.id));next.services=next.services!.filter(s=>s.id!==command.id);if(!next.services.length)delete next.services;break;
     case 'addBay':next.bays=[...(next.bays??[]),clone(command.bay)];break;
     case 'removeBay':requireValid(next.bays?.some(b=>b.id===command.id));next.bays=next.bays!.filter(b=>b.id!==command.id);if(!next.bays.length)delete next.bays;break;
     case 'addAtticAccess':next.accesses=[...(next.accesses??[]),clone(command.access)];break;
@@ -429,6 +435,7 @@ export function decode(text: string): Building {
   // Reconstruct only fields in the documented schema, never carry untrusted extra properties.
   return { schema:1, wallThickness:input.wallThickness, wallHeight:input.wallHeight, ...(input.exteriorWallThickness===undefined?{}:{exteriorWallThickness:input.exteriorWallThickness}),
     ...(input.levels===undefined?{}:{levels:input.levels.map(({id,name,kind,elevation,floor})=>({id,name,kind,elevation,floor:decode(JSON.stringify(floor))}))}),
+    ...(input.services===undefined?{}:{services:clone(input.services)}),
     ...(input.bays===undefined?{}:{bays:input.bays.map(({id,wallId,offset,chord,rise,dimensionsEstimated})=>({id,wallId,offset,chord,rise,dimensionsEstimated}))}),
     ...(input.accesses===undefined?{}:{accesses:input.accesses.map(({id,fromRoom,levelId,kind,x,y,width,depth,dimensionsEstimated})=>({id,fromRoom,levelId,kind,x,y,width,depth,dimensionsEstimated}))}),
     rooms:input.rooms.map(({id,name,x,y,width,depth,outline})=>({id,name,x,y,width,depth,...(outline?{outline:outline.map(({x,y})=>({x,y}))}:{})})),

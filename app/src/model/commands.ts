@@ -1,3 +1,4 @@
+import {validateServiceShape} from './services.ts';
 import type {Command} from './building';
 
 const object = (value: unknown): Record<string, unknown> => {
@@ -98,6 +99,8 @@ export function parseCommand(value: unknown): Command {
       for(const field of roomFields.slice(2))integer(r[field]);
       break;
     }
+    case 'upsertServiceSystem':exact(x,['type','system']);validateServiceShape(x.system);break;
+    case 'removeServiceSystem':exact(x,['type','id']);string(x.id);break;
     case 'addBay': {
       exact(x,['type','bay']);const b=exact(x.bay,['id','wallId','offset','chord','rise','dimensionsEstimated']);
       string(b.id);string(b.wallId);integer(b.offset);integer(b.chord);integer(b.rise);boolean(b.dimensionsEstimated);break;

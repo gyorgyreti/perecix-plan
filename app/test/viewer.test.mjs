@@ -24,14 +24,14 @@ test('local HTTP viewer sees the committed model and rejects external origin or 
     const messages=[
       {jsonrpc:'2.0',id:1,method:'initialize',params:{protocolVersion:'2025-11-25',capabilities:{},clientInfo:{name:'integration-test',version:'1'}}},
       {jsonrpc:'2.0',method:'notifications/initialized'},
-      {jsonrpc:'2.0',id:2,method:'tools/call',params:{name:'apply_commands',arguments:{expectedProject:writer.read().projectHandle,expectedRevision:0,commands:[{type:'updateRoom',id:'room-2',patch:{width:3600,name:'Viewer study'}}]}}}];
+      {jsonrpc:'2.0',id:2,method:'tools/call',params:{name:'apply_commands',arguments:{expectedProject:writer.read().projectHandle,expectedRevision:0,commands:[{type:'updateRoom',id:'room-2',patch:{width:3600,name:'Viewer study'}},{type:'upsertServiceSystem',system:{id:'fixture',name:'Synthetic electrical',kind:'power',routes:[{id:'wire',kind:'cable',placement:'wall',estimated:true,points:[{levelId:'ground',x:10,y:20,z:2300},{levelId:'ground',x:300,y:20,z:2300}]}],devices:[]}}]}}}];
     const mcp=spawnSync(process.execPath,['--experimental-strip-types',new URL('../server/mcp.mjs',import.meta.url).pathname,path],{
       input:messages.map(x=>JSON.stringify(x)).join('\n')+'\n',encoding:'utf8',timeout:10000});
     assert.equal(mcp.status,0,mcp.stderr);
     assert.equal(JSON.parse(mcp.stdout.trim().split('\n').at(-1)).result.isError,false);
     assert.equal(writer.read().revision,1);
     const changed=await get();
-    assert.equal(changed.revision,1);assert.equal(changed.building.rooms[1].width,3600);
+    assert.equal(changed.revision,1);assert.equal(changed.building.rooms[1].width,3600);assert.equal(changed.building.services[0].routes[0].points[0].z,2300);
     assert.equal((await fetch(url,{headers:{...headers,Origin:'https://example.test'}})).status,403);
     assert.equal((await fetch(url,{method:'POST',headers})).status,403);
     assert.equal((await fetch(url)).status,403);

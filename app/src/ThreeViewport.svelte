@@ -3,7 +3,8 @@
   import type {ThreePlanView} from './model/three-view';
   import type {Building,AtticAccess} from './model/building';
   import type {Language} from './i18n';
-  let {building,accesses,attic,language}:{building:Building;accesses:AtticAccess[];attic:boolean;language:Language}=$props();
+  import type {ServiceView} from './model/services';
+  let {building,accesses,attic,language,services={routes:[],devices:[]},schematic=false}:{building:Building;accesses:AtticAccess[];attic:boolean;language:Language;services?:ServiceView;schematic?:boolean}=$props();
   let host:HTMLDivElement;
   let controller=$state.raw<ThreePlanView|null>(null);
   let mode=$state<'orbit'|'walk'>('orbit'),message=$state(''),failed=$state(false);
@@ -18,18 +19,18 @@
     note:'Presentation mode: interactions and camera do not change the plan.',attic:'Attic footprint only; walking is not yet available.',
     unavailable:'True 3D could not start. The sketch view is still available.',opened:'Open',closed:'Closed',tilted:'Tilted',noTarget:'No reachable opening at the target.'
   });
-  function select(next:'orbit'|'walk'){if(attic&&next==='walk')return;mode=next;controller?.setMode(next);controller?.renderer.domElement.focus();}
+  function select(next:'orbit'|'walk'){if((attic||schematic)&&next==='walk')return;mode=next;controller?.setMode(next);controller?.renderer.domElement.focus();}
   onMount(()=>{
     let cancelled=false;
     void import('./model/three-view').then(({ThreePlanView})=>{if(!cancelled)controller=new ThreePlanView(host,s=>message=s);}).catch(()=>{if(!cancelled)failed=true;});
     return()=>{cancelled=true;controller?.dispose();controller=null;};
   });
-  $effect(()=>{const c=controller;if(c){c.setModel(building,accesses,attic);if(attic&&mode==='walk'){mode='orbit';c.setMode('orbit');}}});
+  $effect(()=>{const c=controller;if(c){c.setModel(building,accesses,attic,services,schematic);if((attic||schematic)&&mode==='walk'){mode='orbit';c.setMode('orbit');}}});
   let status=$derived(message==='opened'?words.opened:message==='closed'?words.closed:message==='tilted'?words.tilted:message==='no-target'?words.noTarget:'');
 </script>
 <div class="three-tools">
   <button class={{active:mode==='orbit'}} aria-pressed={mode==='orbit'} onclick={()=>select('orbit')}>{words.orbit}</button>
-  <button class={{active:mode==='walk'}} aria-pressed={mode==='walk'} disabled={attic} onclick={()=>select('walk')}>{words.walk}</button>
+  <button class={{active:mode==='walk'}} aria-pressed={mode==='walk'} disabled={attic||schematic} onclick={()=>select('walk')}>{words.walk}</button>
   <button onclick={()=>controller?.resetCamera()}>{words.reset}</button>
   <span aria-live="polite">{status}</span>
 </div>

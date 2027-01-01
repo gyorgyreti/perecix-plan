@@ -3,16 +3,21 @@
   import {decode,roomNetArea,wallsOf,outerBoundsOf,coreBoundsOf,sampleBuilding,type Building} from './model/building';
   import {createEventParser} from './model/event-stream';
   import {copy,type Language} from './i18n';
+  import {serviceView,serviceKinds,disciplineOf,kindLabel,routeColor,type Discipline,type ServiceKind} from './model/services';
   import FloorPlan from './FloorPlan.svelte';
   import SpatialPreview from './SpatialPreview.svelte';
   import ThreeViewport from './ThreeViewport.svelte';
-  let {language,view}:{language:Language;view:'2d'|'3d'|'real3d'}=$props();
+  let {language,view,discipline='architecture'}:{language:Language;view:'2d'|'3d'|'real3d';discipline?:Discipline}=$props();
+  let serviceFilter=$state<ServiceKind|'all'>('all');
+  $effect(()=>{if(serviceFilter!=='all'&&disciplineOf(serviceFilter)!==discipline)serviceFilter='all';});
   let t=$derived(copy[language]);
   let building=$state<Building>(sampleBuilding());
   let levelId=$state('ground');
   let activeLevel=$derived(building.levels?.find(l=>l.id===levelId));
   let activeBuilding=$derived(activeLevel?.floor??building);
   let activeAccesses=$derived((building.accesses??[]).filter(a=>!activeLevel||a.levelId===activeLevel.id));
+  let activeServices=$derived(serviceView(building.services??[],[{id:'ground',elevation:0},...(building.levels??[])],levelId,discipline,serviceFilter));
+  let legend=$derived([...new Map(activeServices.routes.map(r=>[r.systemKind+':'+r.route.kind,{kind:r.route.kind,system:r.systemKind,color:routeColor(r.systemKind,r.route.kind)}])).values()]);
   let physicalWalls=$derived(wallsOf(activeBuilding));
   let outer=$derived(outerBoundsOf(activeBuilding));
   let core=$derived(coreBoundsOf(activeBuilding));
@@ -118,10 +123,19 @@
     {/each}
   </div>
 {/if}
+{#if discipline!=='architecture'}
+  <div class="level-picker" aria-label={language==='hu'?'Szakági rétegek':'Service layers'}>
+    <button class={{levelActive:serviceFilter==='all'}} aria-pressed={serviceFilter==='all'} onclick={()=>serviceFilter='all'}>{language==='hu'?'Mind':'All'}</button>
+    {#each serviceKinds.filter(k=>disciplineOf(k)===discipline) as k}<button class={{levelActive:serviceFilter===k}} aria-pressed={serviceFilter===k} onclick={()=>serviceFilter=k}>{kindLabel(k,language==='hu')}</button>{/each}
+  </div>
+  <p class="hint">{language==='hu'?'Vázlatos szakági modell · folytonos és szaggatott vonalak: rögzített és becsült nyomvonal · a hálózat működése és megfelelősége nincs ellenőrizve.':'Schematic services · solid and dashed lines: recorded and estimated routes · connectivity and compliance not verified.'}</p>
+  {#if legend.length}<div class="badges" aria-label={language==='hu'?'Jelmagyarázat':'Legend'}>{#each legend as l}<span><i style:background={l.color}></i>{kindLabel(l.system,language==='hu')} · {kindLabel(l.kind,language==='hu')}</span>{/each}</div>{/if}
+  {#if !activeServices.routes.length&&!activeServices.devices.length}<p class="hint">{language==='hu'?'Ezen a szinten még nincs rögzített szakági elem.':'No service elements recorded on this level.'}</p>{/if}
+{/if}
 {#if activeLevel}<p class="hint">{t.atticHint}</p>{/if}
 <div class="badges">{#if activeBuilding.bays?.some(b=>b.dimensionsEstimated)}<span>{language==='hu'?'Íves kiugrás: becsült méretek':'Curved bay: estimated dimensions'}</span>{/if}<span>{live?t.liveProject:failed?t.projectOffline:t.sampleOnly}</span><span>{t.engineeringUnchecked}</span></div>
 {#if view==='real3d'}
-  <ThreeViewport building={activeBuilding} accesses={activeAccesses} attic={!!activeLevel} {language}/>
+  <ThreeViewport building={activeBuilding} accesses={activeAccesses} attic={activeLevel?.kind==='attic'} {language} services={activeServices} schematic={discipline!=='architecture'}/>
 {:else}
 <section class="canvas" aria-label={view==='2d'?t.view2d:t.view3d}>
   <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions (The custom camera application is keyboard and pointer operable.) -->
@@ -130,7 +144,7 @@
        {@attach wheelNavigation} onkeydown={key}>
     {#if activeBuilding.rooms.length}
       <div class="projection" style:transform={`translate(${panX}px,${panY}px) scale(${zoom})`}>
-      {#if view==='2d'}<FloorPlan building={activeBuilding} accesses={activeAccesses} {selected} roomLabel={label} select={id=>selected=id} locale={language}/>
+      {#if view==='2d'}<FloorPlan building={activeBuilding} accesses={activeAccesses} {selected} roomLabel={label} select={id=>selected=id} locale={language} services={activeServices} schematic={discipline!=='architecture'}/>
       {:else}<SpatialPreview building={activeBuilding} roomLabel={label} {yaw} {pitch} outlineOnly={!!activeLevel} accesses={activeAccesses} overlayLevels={activeLevel?[]:building.levels??[]}/>{/if}
       </div>
     {:else}<p>{t.emptyViewer}</p>{/if}
@@ -145,6 +159,7 @@
   button{font:inherit;font-size:12px;color:var(--text);background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:8px;cursor:pointer}
   .level-picker{margin-bottom:8px}.levelActive{background:var(--surface-2);font-weight:600}
   .revision,.badges{font-size:12px;color:var(--muted)}
+  .badges i{display:inline-block;width:14px;height:4px;vertical-align:middle;border-radius:4px;margin-right:5px;}
   .badges{margin-bottom:12px}.badges span{background:var(--surface-2);border-radius:999px;padding:6px 9px;}
   .canvas{height:clamp(380px,calc(100vh - 240px),800px);background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);display:flex;flex-direction:column;overflow:hidden;padding:8px;min-width:0;}
   .viewport{flex:1;min-height:0;overflow:hidden;touch-action:none;cursor:grab;display:grid;grid-template: minmax(0,1fr) / minmax(0,1fr);place-items:center;}
