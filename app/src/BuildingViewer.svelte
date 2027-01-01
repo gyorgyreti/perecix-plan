@@ -1,9 +1,10 @@
 <script lang="ts">
   import {onMount} from 'svelte';
-  import {decode,roomNetArea,wallsOf,outerBoundsOf,coreBoundsOf,siteGround,externalStairPlans,sampleBuilding,type Building} from './model/building';
+  import {decode,roomNetArea,netRoomDimensions,wallsOf,outerBoundsOf,coreBoundsOf,siteGround,externalStairPlans,sampleBuilding,type Building} from './model/building';
   import {createEventParser} from './model/event-stream';
   import {copy,type Language} from './i18n';
   import {serviceView,serviceKinds,disciplineOf,kindLabel,routeColor,type Discipline,type ServiceKind} from './model/services';
+  import {defaultAnnotations,type AnnotationOptions} from './model/annotations';
   import FloorPlan from './FloorPlan.svelte';
   import SpatialPreview from './SpatialPreview.svelte';
   import ThreeViewport from './ThreeViewport.svelte';
@@ -30,6 +31,11 @@
   let live=$state(false);
   let failed=$state(false);
   let selected=$state('');
+  let annotations=$state<AnnotationOptions>({...defaultAnnotations});
+  let selectedRoom=$derived(activeBuilding.rooms.find(r=>r.id===selected));
+  let selectedDimensions=$derived(selectedRoom?netRoomDimensions(selectedRoom,activeBuilding.wallThickness,physicalWalls):null);
+  let selectedWalls=$derived(physicalWalls.filter(w=>w.roomIds.includes(selected)));
+
   let zoom=$state(1),panX=$state(0),panY=$state(0),yaw=$state(Math.PI/4),pitch=$state(.55);
   let pointer:{id:number;x:number;y:number;orbit:boolean}|null=null;
   const fmt=(n:number)=>new Intl.NumberFormat(language,{maximumFractionDigits:2}).format(n);
@@ -140,6 +146,17 @@
 {#if stairs.some(s=>s.estimated)}<p class="hint">{language==='hu'?'Külső pincelejáró: vázlatos elhelyezés, méret és lépcsőgeometria ellenőrizendő.':'External basement stair: schematic position, dimensions and stair geometry to verify.'}</p>{/if}
 {#if !activeLevel&&building.outbuildings?.some(o=>o.dimensionsEstimated)}<p class="hint">{language==='hu'?'Melléképület: helye, méretei és szerkezeti adatai becsültek.':'Outbuilding: position, dimensions and construction are estimated.'}</p>{/if}
 <div class="badges">{#if activeBuilding.bays?.some(b=>b.dimensionsEstimated)}<span>{language==='hu'?'Íves kiugrás: becsült méretek':'Curved bay: estimated dimensions'}</span>{/if}<span>{live?t.liveProject:failed?t.projectOffline:t.sampleOnly}</span><span>{t.engineeringUnchecked}</span></div>
+{#if view==='2d'}
+  <div class="annotation-controls" aria-label={language==='hu'?'Rajzi feliratok':'Plan annotations'}>
+    <label><input type="checkbox" bind:checked={annotations.names}/>{language==='hu'?'Helyiségnevek':'Room names'}</label>
+    <label><input type="checkbox" bind:checked={annotations.areas}/>{language==='hu'?'Alapterületek':'Areas'}</label>
+    <label><input type="checkbox" bind:checked={annotations.dimensions}/>{language==='hu'?'Belméretek':'Clear dimensions'}</label>
+    <label><input type="checkbox" bind:checked={annotations.walls}/>{language==='hu'?'Falhosszak':'Wall lengths'}</label>
+    <label><input type="checkbox" bind:checked={annotations.openings}/>{language==='hu'?'Nyílászáróméretek':'Opening dimensions'}</label>
+    {#if annotations.walls}<span>{language==='hu'?'Falhossz: tengelyméret; ívnél ívhossz.':'Wall lengths: centreline; arc length for curves.'}</span>{/if}
+  </div>
+  {#if selectedRoom}<div class="details"><strong>{label(selectedRoom.id)}</strong><span>{fmt(roomNetArea(activeBuilding,selectedRoom,physicalWalls))} m²</span>{#if selectedDimensions}<span>{fmt(selectedDimensions.width/1000)} × {fmt(selectedDimensions.depth/1000)} m</span>{/if}<span>{language==='hu'?'Falszakaszok (tengely):':'Wall segments (centreline):'} {selectedWalls.map(w=>`${w.curve?(language==='hu'?'ív ':'arc '):''}${fmt(w.length/1000)} m`).join(' · ')}</span><button aria-label={language==='hu'?'Kijelölés törlése':'Clear selection'} onclick={()=>selected=''}>×</button></div>{/if}
+{/if}
 {#if view==='real3d'}
   {#key levelId}<ThreeViewport building={activeBuilding} accesses={activeAccesses} attic={isAttic} {language} services={activeServices} {schematic}/>{/key}
 {:else}
@@ -150,7 +167,7 @@
        {@attach wheelNavigation} onkeydown={key}>
     {#if activeBuilding.rooms.length}
       <div class="projection" style:transform={`translate(${panX}px,${panY}px) scale(${zoom})`}>
-      {#if view==='2d'}<FloorPlan building={activeBuilding} accesses={activeAccesses} {selected} roomLabel={label} select={id=>selected=id} locale={language} {stairs} services={activeServices} {schematic}/>
+      {#if view==='2d'}<FloorPlan building={activeBuilding} accesses={activeAccesses} {selected} roomLabel={label} select={id=>selected=id} locale={language} {stairs} {annotations} services={activeServices} {schematic}/>
       {:else}<SpatialPreview building={activeBuilding} roomLabel={label} {yaw} {pitch} outlineOnly={isAttic} accesses={activeAccesses} overlayLevels={activeLevel?[]:(building.levels??[]).filter(l=>l.elevation>0)}/>{/if}
       </div>
     {:else}<p>{t.emptyViewer}</p>{/if}
@@ -160,6 +177,7 @@
 {/if}
 <p class="hint">{t.aiOnly}</p>
 <style>
+  .annotation-controls,.details{display:flex;align-items:center;gap:12px;flex-wrap:wrap;font-size:12px;margin:0 0 8px;color:var(--text)}.annotation-controls label{display:flex;align-items:center;gap:5px;cursor:pointer}.annotation-controls span,.details span{color:var(--muted)}.details{padding:7px 10px;background:var(--surface-2);border-radius:8px}.details button{margin-left:auto;padding:2px 6px}
   .tools,.actions,.badges,.level-picker{display:flex;flex-wrap:wrap;gap:8px;align-items:center;}
   .tools{justify-content:space-between;margin-bottom:8px}.project{font-weight:600;font-size:13px;}
   button{font:inherit;font-size:12px;color:var(--text);background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:8px;cursor:pointer}

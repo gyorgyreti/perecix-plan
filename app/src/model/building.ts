@@ -227,6 +227,14 @@ export function openingLeaves(building:Building,w:Wall,o:Opening,frameDepth=0):{
   const joint={x:a.x+(b.x-a.x)*split,y:a.y+(b.y-a.y)*split};
   return [leaf(passiveAtA?a:b,joint,true),leaf(passiveAtA?b:a,joint,false)];
 }
+// A conservative empty rectangle for room labels, inset from wall centre lines.
+export function roomLabelBox(r:Room,walls:Wall[]){
+  const cell=roomCells(r).sort((a,b)=>b.width*b.depth-a.width*a.depth)[0];
+  const hosted=walls.filter(w=>w.roomIds.includes(r.id));
+  const inset=(axis:'x'|'y',v:number,start:number,end:number)=>{const other=axis==='x'?'y':'x';return 100+Math.max(0,...hosted.filter(w=>!w.curve&&w.a[axis]===v&&w.b[axis]===v&&Math.min(w.a[other],w.b[other])<end&&Math.max(w.a[other],w.b[other])>start).map(w=>w.thickness/2));};
+  const left=inset('x',cell.x,cell.y,cell.y+cell.depth),right=inset('x',cell.x+cell.width,cell.y,cell.y+cell.depth),top=inset('y',cell.y,cell.x,cell.x+cell.width),bottom=inset('y',cell.y+cell.depth,cell.x,cell.x+cell.width);
+  return {x:cell.x+left,y:cell.y+top,width:Math.max(0,cell.width-left-right),depth:Math.max(0,cell.depth-top-bottom)};
+}
 export function roomLabelPoint(r:Room):Point{
   const c=roomCells(r).sort((a,b)=>b.width*b.depth-a.width*a.depth)[0];
   return {x:c.x+c.width/2,y:c.y+c.depth/2};
