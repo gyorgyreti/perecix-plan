@@ -1,14 +1,20 @@
 <script lang="ts">
   import { outerBoundsOf, wallsOf, pointAlong, wallPath, wallStrokePaths, roomNetArea, netRoomDimensions, displayRoomOutline, roomLabelBox, openingFrame, openingLeaves, type AtticAccess, type Building, externalStairPlans } from './model/building';
-  import {roomAnnotation,dimensionGeometry,defaultAnnotations,type AnnotationOptions} from './model/annotations';
+  import {roomAnnotation,dimensionGeometry,clearRoomFaces,faceDimension,arrangeDimensions,textBox,wallLabelObstacles,defaultAnnotations,type AnnotationOptions,type DimensionSpec} from './model/annotations';
   import {kindLabel,routeColor,type ServiceView} from './model/services';
   let { building, selected, roomLabel, select, locale, accesses=[],services={routes:[],devices:[]},schematic=false,stairs=[],annotations=defaultAnnotations }: {building:Building; selected:string; roomLabel:(id:string)=>string;select:(id:string)=>void;locale:string;accesses?:AtticAccess[];services?:ServiceView;schematic?:boolean;stairs?:ReturnType<typeof externalStairPlans>;annotations?:AnnotationOptions}=$props();
   let bounds=$derived.by(()=>{const b=outerBoundsOf(building),points=[...services.routes.flatMap(r=>[r.a,r.b]),...services.devices.map(d=>d.position),...stairs.flatMap(s=>[...s.landing,...s.flight])];if(!points.length)return b;const x=Math.min(b.x,...points.map(p=>p.x)),y=Math.min(b.y,...points.map(p=>p.y));return {...b,x,y,width:Math.max(b.x+b.width,...points.map(p=>p.x))-x,height:Math.max(b.y+b.height,...points.map(p=>p.y))-y};});
   let walls=$derived(wallsOf(building));
-  const margin=$derived(annotations.walls||annotations.openings?1500:650);
+
   let font=$derived(Math.max(110,Math.min(300,Math.max(bounds.width,bounds.height)/75)));
   const units=(mm:number)=>new Intl.NumberFormat(locale,{maximumFractionDigits:2}).format(mm/1000)+' m';
   const area=(m2:number)=>new Intl.NumberFormat(locale,{maximumFractionDigits:2}).format(m2)+' m²';
+  let labels=$derived(building.rooms.map(r=>{const box=roomLabelBox(r,walls),net=netRoomDimensions(r,building.wallThickness,walls);return {id:r.id,box,lines:roomAnnotation(box,roomLabel(r.id),area(roomNetArea(building,r,walls)),net?`${units(net.width).replace(' m','')} × ${units(net.depth)}`:null,font*1.15,annotations)};}));
+  let placedDimensions=$derived.by(()=>{const specs:DimensionSpec[]=[];const sizeFor=(length:number,label:string)=>Math.max(115,Math.min(font*.74,length/Math.max(4,label.length*.60)));
+    if(annotations.walls)for(const r of building.rooms)for(const f of clearRoomFaces(building,r.id,walls)){const label=`${f.curve?(locale==='hu'?'ív ':'arc '):''}${units(f.length)}`;const outer=-(f.thickness+230);const preferred=f.exterior?[outer,outer-230,outer-460,outer-690,220,440,660,880,1100]:[220,400,580,760,940,1120,1300,1500];specs.push({id:f.id,label,size:sizeFor(f.length,label),preferred,geometry:o=>faceDimension(f,o)});}
+    if(annotations.openings)for(const w of walls)for(const o of building.openings.filter(o=>o.wallId===w.id)){const label=`${units(o.width).replace(' m','')} × ${units(o.height)}`;specs.push({id:'opening:'+o.id,label,size:sizeFor(o.width,label),preferred:[220,440,660,880,1100,1320,1540,1760],geometry:dist=>dimensionGeometry(building,w,o.offset,o.offset+o.width,dist)});}
+    const obstacles=labels.flatMap(r=>r.lines.map(l=>textBox(l.text,l.size,{x:r.box.x+r.box.width/2,y:l.y-l.size*.35})));const structures=annotations.accesses?[...accesses.map(a=>({left:a.x-50,right:a.x+a.width+50,top:a.y-50,bottom:a.y+a.depth+50})),...stairs.map(s=>{const ps=[...s.landing,...s.flight];return {left:Math.min(...ps.map(p=>p.x))-50,right:Math.max(...ps.map(p=>p.x))+50,top:Math.min(...ps.map(p=>p.y))-50,bottom:Math.max(...ps.map(p=>p.y))+50};})]:[];return arrangeDimensions(specs,obstacles,[...wallLabelObstacles(walls),...structures]);});
+  let margin=$derived(Math.max(650,...placedDimensions.flatMap(d=>[bounds.x-d.box.left,d.box.right-(bounds.x+bounds.width),bounds.y-d.box.top,d.box.bottom-(bounds.y+bounds.height)]).map(v=>Math.max(0,v)+200)));
 </script>
 <svg class="plan" viewBox={`${bounds.x-margin} ${bounds.y-margin} ${bounds.width+2*margin} ${bounds.height+2*margin}`} aria-label={locale==='hu'?'Méretezett alaprajz':'Dimensioned floor plan'}>
   <defs><pattern id="grid" width="500" height="500" patternUnits="userSpaceOnUse"><path d="M500 0H0V500" fill="none" stroke="var(--border)" stroke-width="8"/></pattern></defs>
@@ -48,20 +54,15 @@
       {/each}
     {/each}
   {/each}
-  {#if annotations.walls||annotations.openings}
-    {#each walls as w(w.id)}
-      {#each [...(annotations.walls?[{id:w.id,start:0,end:w.length,label:`${w.curve?(locale==='hu'?'ív ':'arc '):''}${units(w.length)}`,offset:650}]:[]),...(annotations.openings?building.openings.filter(o=>o.wallId===w.id).map(o=>({id:o.id,start:o.offset,end:o.offset+o.width,label:`${units(o.width).replace(' m','')} × ${units(o.height)}`,offset:270})):[])] as dim(dim.id)}
-        {const g=$derived(dimensionGeometry(building,w,dim.start,dim.end,dim.offset))}
-        {const size=$derived(Math.max(100,Math.min(font*.74,(dim.end-dim.start)/Math.max(4,dim.label.length*.60))))}
-        <g class="dimension-string"><title>{dim.label}</title>
-          <polyline points={g.path.map(p=>`${p.x},${p.y}`).join(' ')} fill="none" stroke-width="18"/>
-          {#each g.witness as l}<line x1={l[0].x} y1={l[0].y} x2={l[1].x} y2={l[1].y} stroke-width="15"/>{/each}
-          {#each g.ends as p}<circle cx={p.x} cy={p.y} r="25"/>{/each}
-          <text class="wall-length" x={g.text.x} y={g.text.y} font-size={size} text-anchor="middle" dominant-baseline="central" transform={`rotate(${g.angle} ${g.text.x} ${g.text.y})`}>{dim.label}</text>
-        </g>
-      {/each}
-    {/each}
-  {/if}
+  {#each placedDimensions as dim(dim.id)}
+    <g class="dimension-string"><title>{dim.label}</title>
+      <polyline points={dim.g.path.map(p=>`${p.x},${p.y}`).join(' ')} fill="none" stroke-width="18"/>
+      {#each dim.g.witness as l}<line x1={l[0].x} y1={l[0].y} x2={l[1].x} y2={l[1].y} stroke-width="15"/>{/each}
+      {#each dim.g.ends as p}<circle cx={p.x} cy={p.y} r="25"/>{/each}
+      {#if dim.leader}<polyline points={dim.leader.map(p=>`${p.x},${p.y}`).join(' ')} fill="none" stroke-width="15" stroke-dasharray="65 35"/>{/if}
+      <text class="wall-length" x={dim.g.text.x} y={dim.g.text.y} font-size={dim.size} text-anchor="middle" dominant-baseline="central" transform={`rotate(${dim.g.angle} ${dim.g.text.x} ${dim.g.text.y})`}>{dim.label}</text>
+    </g>
+  {/each}
   {#if annotations.accesses}
   {#each accesses as access(access.id)}
     <g>
@@ -96,11 +97,9 @@
   {/each}
   <!-- Annotation paint order is deliberately after all symbols and geometry. -->
   <g class="room-annotations" opacity={schematic?.72:1} pointer-events="none">
-  {#each building.rooms as r(r.id)}
-    {const box=$derived(roomLabelBox(r,walls))}
-    {const net=$derived(netRoomDimensions(r,building.wallThickness,walls))}
-    {#each roomAnnotation(box,roomLabel(r.id),area(roomNetArea(building,r,walls)),net?`${units(net.width).replace(' m','')} × ${units(net.depth)}`:null,font*1.15,annotations) as line}
-      <text class={{dimension:line.weight<600}} x={box.x+box.width/2} y={line.y} font-size={line.size} font-weight={line.weight} text-anchor="middle">{line.text}</text>
+  {#each labels as item(item.id)}
+    {#each item.lines as line}
+      <text class={{dimension:line.weight<600}} x={item.box.x+item.box.width/2} y={line.y} font-size={line.size} font-weight={line.weight} text-anchor="middle">{line.text}</text>
     {/each}
   {/each}
   </g>

@@ -4,7 +4,7 @@
   import {createEventParser} from './model/event-stream';
   import {copy,type Language} from './i18n';
   import {serviceView,serviceKinds,disciplineOf,kindLabel,routeColor,type Discipline,type ServiceKind} from './model/services';
-  import {defaultAnnotations,type AnnotationOptions} from './model/annotations';
+  import {defaultAnnotations,clearRoomFaces,type AnnotationOptions} from './model/annotations';
   import FloorPlan from './FloorPlan.svelte';
   import SpatialPreview from './SpatialPreview.svelte';
   import ThreeViewport from './ThreeViewport.svelte';
@@ -34,7 +34,7 @@
   let annotations=$state<AnnotationOptions>({...defaultAnnotations});
   let selectedRoom=$derived(activeBuilding.rooms.find(r=>r.id===selected));
   let selectedDimensions=$derived(selectedRoom?netRoomDimensions(selectedRoom,activeBuilding.wallThickness,physicalWalls):null);
-  let selectedWalls=$derived(physicalWalls.filter(w=>w.roomIds.includes(selected)));
+  let selectedWalls=$derived(clearRoomFaces(activeBuilding,selected,physicalWalls));
 
   let zoom=$state(1),panX=$state(0),panY=$state(0),yaw=$state(Math.PI/4),pitch=$state(.55);
   let pointer:{id:number;x:number;y:number;orbit:boolean}|null=null;
@@ -155,9 +155,9 @@
     <label><input type="checkbox" bind:checked={annotations.openings}/>{language==='hu'?'Nyílászáróméretek':'Opening dimensions'}</label>
     <label><input type="checkbox" bind:checked={annotations.objects}/>{language==='hu'?'Objektumok':'Objects'}</label>
     <label><input type="checkbox" bind:checked={annotations.accesses}/>{language==='hu'?'Fel-/lejárók':'Access stairs'}</label>
-    {#if annotations.walls}<span>{language==='hu'?'Falhossz: tengelyméret; ívnél ívhossz.':'Wall lengths: centreline; arc length for curves.'}</span>{/if}
+    {#if annotations.walls}<span>{language==='hu'?'Falhossz: belső falsík; ívnél belső ívhossz.':'Wall lengths: inner wall face; inner arc length.'}</span>{/if}
   </div>
-  {#if selectedRoom}<div class="details"><strong>{label(selectedRoom.id)}</strong><span>{fmt(roomNetArea(activeBuilding,selectedRoom,physicalWalls))} m²</span>{#if selectedDimensions}<span>{fmt(selectedDimensions.width/1000)} × {fmt(selectedDimensions.depth/1000)} m</span>{/if}<span>{language==='hu'?'Falszakaszok (tengely):':'Wall segments (centreline):'} {selectedWalls.map(w=>`${w.curve?(language==='hu'?'ív ':'arc '):''}${fmt(w.length/1000)} m`).join(' · ')}</span><button aria-label={language==='hu'?'Kijelölés törlése':'Clear selection'} onclick={()=>selected=''}>×</button></div>{/if}
+  {#if selectedRoom}<div class="details"><strong>{label(selectedRoom.id)}</strong><span>{fmt(roomNetArea(activeBuilding,selectedRoom,physicalWalls))} m²</span>{#if selectedDimensions}<span>{fmt(selectedDimensions.width/1000)} × {fmt(selectedDimensions.depth/1000)} m</span>{/if}<span>{language==='hu'?'Falszakaszok (belméret):':'Wall segments (clear face):'} {selectedWalls.map(w=>`${w.curve?(language==='hu'?'ív ':'arc '):''}${fmt(w.length/1000)} m`).join(' · ')}</span><button aria-label={language==='hu'?'Kijelölés törlése':'Clear selection'} onclick={()=>selected=''}>×</button></div>{/if}
 {/if}
 {#if view==='real3d'}
   {#key levelId}<ThreeViewport building={activeBuilding} accesses={activeAccesses} attic={isAttic} {language} services={activeServices} {schematic}/>{/key}
