@@ -1,7 +1,7 @@
 import { DatabaseSync } from 'node:sqlite';
 import { existsSync, lstatSync, openSync, closeSync, unlinkSync, realpathSync, statSync } from 'node:fs';
 import { createHash } from 'node:crypto';
-import { emptyBuilding, wallsOf } from '../src/model/building.ts';
+import { allLevels, emptyBuilding, wallsOf } from '../src/model/building.ts';
 import {editableSite,execute,parseSiteCommand,readModel,writeModel,writeSite} from './site-commands.mjs';
 import {toSite} from '../src/model/site.ts';
 
@@ -62,7 +62,9 @@ export class ProjectStore {
   }
   #snapshot(row){
     const building=readModel(row.building);
-    return {schema:SCHEMA,projectHandle:this.#handle,revision:row.revision,modelSchema:JSON.parse(row.building).schema,site:toSite(building),building,walls:wallsOf(building),canUndo:row.undo_revision!==null,
+    return {schema:SCHEMA,projectHandle:this.#handle,revision:row.revision,modelSchema:JSON.parse(row.building).schema,site:toSite(building),building,walls:wallsOf(building),
+      ...(allLevels(building).length?{levelWalls:allLevels(building).map(l=>({levelId:l.id,walls:wallsOf(l.floor)}))}:{}),
+      canUndo:row.undo_revision!==null,
       engineering:{status:'not-verified',jurisdiction:null,ruleSet:null}};
   }
   read(){return this.#snapshot(this.#row());}

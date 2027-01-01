@@ -1,3 +1,4 @@
+import {validateFinish,type Finish,parseMaterial,type MaterialCommand} from './materials/model.ts';
 import {validDocuments} from './opening-documents.ts';
 import {validCatalogShape} from './catalog.ts';
 import {validateServiceShape} from './services.ts';
@@ -107,6 +108,10 @@ export function parseCommand(value: unknown): Command {
     case 'setOutbuildingAttic':{exact(x,['type','outbuildingId','attic']);string(x.outbuildingId);const a=exact(x.attic,['id','name','rise','doorId','doorWidth','doorHeight','ladderWidth','dimensionsEstimated']);for(const k of ['id','name','doorId'])string(a[k]);for(const k of ['rise','doorWidth','doorHeight','ladderWidth'])integer(a[k]);boolean(a.dimensionsEstimated);break;}
     case 'removeOutbuildingAttic':exact(x,['type','outbuildingId']);string(x.outbuildingId);break;
     case 'upsertChimney':{exact(x,['type','chimney']);const c=exact(x.chimney,['id','name','x','y','width','depth','baseLevelId','topElevation','dimensionsEstimated'],['material','flueCount','flueDiameter','reference','status','isExternal','loadBearing','thermalTransmittance','fireRating','technicalDocument']);for(const k of ['id','name','baseLevelId'])string(c[k]);for(const k of ['x','y','width','depth','topElevation'])integer(c[k]);boolean(c.dimensionsEstimated);for(const k of ['material','reference','status','fireRating','technicalDocument'])if(k in c)string(c[k]);for(const k of ['isExternal','loadBearing'])if(k in c)boolean(c[k]);if('thermalTransmittance' in c&&typeof c.thermalTransmittance!=='number')throw Error('invalid-command');for(const k of ['flueCount','flueDiameter'])if(k in c)integer(c[k]);break;}
+    case 'setChimneyFinish':
+      exact(x,['type','id','finish']);string(x.id);
+      if(x.finish!==null)validateFinish(x.finish as Finish);
+      break;
     case 'removeChimney':exact(x,['type','id']);string(x.id);break;
     case 'addOutbuildingOpening':exact(x,['type','outbuildingId','opening']);string(x.outbuildingId);parseCommand({type:'addOpening',opening:x.opening});break;
     case 'updateOutbuildingOpening':exact(x,['type','outbuildingId','id','patch']);string(x.outbuildingId);parseCommand({type:'updateOpening',id:x.id,patch:x.patch});break;
@@ -137,6 +142,7 @@ export function parseCommand(value: unknown): Command {
       for(const [k,v] of Object.entries(a))accessValue(k,v);break;
     }
     case 'exteriorWallThickness': exact(x,['type','thickness']);integer(x.thickness);break;
+    case 'setFloorFinish': case 'setWallFace': case 'setWallLayers': return parseMaterial(value as MaterialCommand);
     case 'wallDimensions': exact(x,['type','thickness','height']);integer(x.thickness);integer(x.height);break;
     default: throw new Error('invalid-command');
   }

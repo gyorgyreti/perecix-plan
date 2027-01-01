@@ -1,4 +1,5 @@
 import {checkRoof,type Roof} from './site.ts';
+import {validateFinish,type Finish,setMaterial,validateMaterials,type Treatment,type MaterialCommand} from './materials/model.ts';
 import {applyObjectCommand,normalizeObjects,type ObjectCommand,type ObjectInstance} from './placed-objects.ts';
 import {validDocuments,type OpeningDocument} from './opening-documents.ts';
 import {fitsOpening,type CatalogOperation} from './catalog.ts';
@@ -12,13 +13,13 @@ export type OpeningOperation =
   | {type:'double-casement';direction:'inward';view:'inside';handles:'both'}
   | {type:'asymmetric-double';passiveSide:'left'|'right';passiveWidth:number;passiveOpenable:boolean;passiveHandle:boolean;direction:'inward';view:'outside'};
 export type Opening = { id: string; wallId: string; kind: 'door' | 'window' | 'passage'; offset: number; width: number; sill: number; height: number; documents?:OpeningDocument[]; operation?:OpeningOperation; framePosition?:'exterior-face'|'center' };
-export type Building = { schema: 1; roofs?:Roof[]; rooms: Room[]; openings: Opening[]; wallThickness: number; wallHeight: number; exteriorWallThickness?: number; levels?: Level[]; accesses?: AtticAccess[]; bays?: CurvedBay[]; services?:ServiceSystem[]; outbuildings?:Outbuilding[]; externalStairs?:ExternalStair[]; objects?:ObjectInstance[];chimneys?:Chimney[] };
+export type Building = { materials?:Treatment[]; schema: 1; roofs?:Roof[]; rooms: Room[]; openings: Opening[]; wallThickness: number; wallHeight: number; exteriorWallThickness?: number; levels?: Level[]; accesses?: AtticAccess[]; bays?: CurvedBay[]; services?:ServiceSystem[]; outbuildings?:Outbuilding[]; externalStairs?:ExternalStair[]; objects?:ObjectInstance[];chimneys?:Chimney[] };
 // Compatibility projection for the original viewer and command vocabulary.
 export type LevelKind='attic'|'basement'|'storey'|'garage';
 export type Level = {buildingId?:string;id:string; name:string; kind:LevelKind; elevation:number; floor:Building; elevationEstimated?:boolean};
 // Independent above-ground building footprint. Root house bounds are never expanded by it.
 export type ExternalStair={id:string;levelId:string;doorId:string;wallId:string;offset:number;width:number;run:number;direction:'toward-start'|'toward-end';estimated:boolean};
-export type Chimney={id:string;name:string;x:number;y:number;width:number;depth:number;baseLevelId:string;topElevation:number;dimensionsEstimated:boolean;material?:'masonry'|'metal'|'concrete';flueCount?:number;flueDiameter?:number;reference?:string;status?:'existing'|'new'|'removed'|'unknown';isExternal?:boolean;loadBearing?:boolean;thermalTransmittance?:number;fireRating?:string;technicalDocument?:string};
+export type Chimney={finish?:Finish;id:string;name:string;x:number;y:number;width:number;depth:number;baseLevelId:string;topElevation:number;dimensionsEstimated:boolean;material?:'masonry'|'metal'|'concrete';flueCount?:number;flueDiameter?:number;reference?:string;status?:'existing'|'new'|'removed'|'unknown';isExternal?:boolean;loadBearing?:boolean;thermalTransmittance?:number;fireRating?:string;technicalDocument?:string};
 export type AnnexAttic={id:string;name:string;rise:number;doorId:string;doorWidth:number;doorHeight:number;ladderWidth:number;dimensionsEstimated:boolean};
 export type Outbuilding={roofs?:Roof[];atticLevel?:Level;id:string;name:string;floor:Building;dimensionsEstimated:boolean;attic?:AnnexAttic};
 export type AccessKind='folding-wood-ladder'|'folding-metal-ladder'|'telescopic-ladder'|'fixed-stair';
@@ -27,7 +28,7 @@ export type Point = { x: number; y: number };
 export type CurvedBay={id:string;wallId:string;offset:number;chord:number;rise:number;dimensionsEstimated:boolean};
 export type Arc={center:Point;outward:Point;tangent:Point;radius:number;halfAngle:number};
 export type Wall = { id: string; a: Point; b: Point; roomIds: string[]; length: number; thickness: number; curve?:Arc };
-export type Command = ObjectCommand
+export type Command = ObjectCommand | MaterialCommand
   | { type: 'addRoom'; room: Room }
   | { type: 'updateRoom'; id: string; patch: Partial<Pick<Room, 'name' | 'x' | 'y' | 'width' | 'depth'>> }
   | { type: 'setRoomOutline'; id: string; outline: Point[] }
@@ -45,6 +46,7 @@ export type Command = ObjectCommand
   | {type:'setOutbuildingAttic';outbuildingId:string;attic:AnnexAttic}
   | {type:'removeOutbuildingAttic';outbuildingId:string}
   | {type:'upsertChimney';chimney:Chimney}
+  | {type:'setChimneyFinish';id:string;finish:Finish|null}
   | {type:'removeChimney';id:string}
   | {type:'addOutbuildingOpening';outbuildingId:string;opening:Opening}
   | {type:'updateOutbuildingOpening';outbuildingId:string;id:string;patch:Partial<Omit<Opening,'id'>>}
@@ -292,7 +294,8 @@ export function validate(building: Building,minimumHeight=1800): void {
     const used=new Set<string>();
     for(const c of building.chimneys){
       const base=c.baseLevelId==='ground'?0:allLevels(building).find(l=>l.id===c.baseLevelId)?.elevation;
-      requireValid(c&&Object.keys(c).every(k=>['id','name','x','y','width','depth','baseLevelId','topElevation','dimensionsEstimated','material','flueCount','flueDiameter','reference','status','isExternal','loadBearing','thermalTransmittance','fireRating','technicalDocument'].includes(k))&&idValid(c.id)&&!used.has(c.id)&&typeof c.name==='string'&&c.name.length<=120&&integer(c.x,-MAX,MAX)&&integer(c.y,-MAX,MAX)&&integer(c.width,100,3000)&&integer(c.depth,100,3000)&&base!==undefined&&integer(c.topElevation,base+100,50000)&&typeof c.dimensionsEstimated==='boolean'&&(c.material===undefined||['masonry','metal','concrete'].includes(c.material))&&(c.flueCount===undefined||integer(c.flueCount,1,8))&&(c.flueDiameter===undefined||integer(c.flueDiameter,50,Math.min(c.width,c.depth)))&&
+      if(c.finish!==undefined)validateFinish(c.finish);
+      requireValid(c&&Object.keys(c).every(k=>['finish','id','name','x','y','width','depth','baseLevelId','topElevation','dimensionsEstimated','material','flueCount','flueDiameter','reference','status','isExternal','loadBearing','thermalTransmittance','fireRating','technicalDocument'].includes(k))&&idValid(c.id)&&!used.has(c.id)&&typeof c.name==='string'&&c.name.length<=120&&integer(c.x,-MAX,MAX)&&integer(c.y,-MAX,MAX)&&integer(c.width,100,3000)&&integer(c.depth,100,3000)&&base!==undefined&&integer(c.topElevation,base+100,50000)&&typeof c.dimensionsEstimated==='boolean'&&(c.material===undefined||['masonry','metal','concrete'].includes(c.material))&&(c.flueCount===undefined||integer(c.flueCount,1,8))&&(c.flueDiameter===undefined||integer(c.flueDiameter,50,Math.min(c.width,c.depth)))&&
         (c.reference===undefined||typeof c.reference==='string'&&c.reference.length<=180)&&
         (c.status===undefined||['existing','new','removed','unknown'].includes(c.status))&&
         (c.isExternal===undefined||typeof c.isExternal==='boolean')&&(c.loadBearing===undefined||typeof c.loadBearing==='boolean')&&
@@ -380,6 +383,7 @@ export function validate(building: Building,minimumHeight=1800): void {
     }
   }
   const wallList=wallsOf(building);
+  validateMaterials(building,new Map(wallList.map(w=>[w.id,w])));
   const walls = new Map(wallList.map(w=>[w.id,w]));
   if(building.accesses!==undefined){
     requireValid(Array.isArray(building.accesses)&&building.accesses.length<=30);
@@ -505,7 +509,18 @@ export function applyCommand(building: Building, command: Command,minimumHeight=
     }
     case 'setOutbuildingAttic':{const o=next.outbuildings?.find(o=>o.id===command.outbuildingId);requireValid(o);delete o!.atticLevel;o!.attic=clone(command.attic);break;}
     case 'removeOutbuildingAttic':{const o=next.outbuildings?.find(o=>o.id===command.outbuildingId);requireValid(o?.attic);delete o!.atticLevel;delete o!.attic;break;}
-    case 'upsertChimney':next.chimneys=[...(next.chimneys??[]).filter(c=>c.id!==command.chimney.id),clone(command.chimney)];break;
+    case 'upsertChimney':{
+      const finish=next.chimneys?.find(c=>c.id===command.chimney.id)?.finish;
+      next.chimneys=[...(next.chimneys??[]).filter(c=>c.id!==command.chimney.id),{...clone(command.chimney),...(finish?{finish}:{})}];
+      break;
+    }
+    case 'setChimneyFinish':{
+      const chimney=next.chimneys?.find(c=>c.id===command.id);
+      requireValid(chimney);
+      if(command.finish===null)delete chimney!.finish;
+      else chimney!.finish=clone(command.finish);
+      break;
+    }
     case 'removeChimney':requireValid(next.chimneys?.some(c=>c.id===command.id));next.chimneys=next.chimneys!.filter(c=>c.id!==command.id);if(!next.chimneys.length)delete next.chimneys;break;
     case 'addOutbuildingOpening':
     case 'updateOutbuildingOpening':
@@ -539,6 +554,7 @@ export function applyCommand(building: Building, command: Command,minimumHeight=
       if(!next.levels.length)delete next.levels;
       break;
     }
+    case 'setFloorFinish': case 'setWallFace': case 'setWallLayers': setMaterial(next,command);break;
     case 'exteriorWallThickness':next.exteriorWallThickness=command.thickness;break;
     case 'wallDimensions': next.wallThickness=command.thickness; next.wallHeight=command.height;  break;
     default: throw new Error('invalid-command');
@@ -546,7 +562,8 @@ export function applyCommand(building: Building, command: Command,minimumHeight=
   validate(next,minimumHeight);
   // Never silently move a shared wall's opening to a different wall as the topology changes.
   const before=wallsOf(building),after=wallsOf(next);
-  for (const o of next.openings) {
+  const treated=(next.materials??[]).filter(t=>t.type!=='setFloorFinish');
+  for (const o of [...next.openings,...treated]) {
     const old=before.find(w=>w.id===o.wallId), updated=after.find(w=>w.id===o.wallId);
     if (old) {
       requireValid(updated && old.roomIds.length===updated.roomIds.length && old.roomIds.every(id=>updated.roomIds.includes(id)));
@@ -562,6 +579,7 @@ export function decode(text: string,minimumHeight=1800): Building {
   validate(input,minimumHeight);
   // Reconstruct only fields in the documented schema, never carry untrusted extra properties.
   return { schema:1, ...(input.roofs?{roofs:clone(input.roofs)}:{}),wallThickness:input.wallThickness, wallHeight:input.wallHeight, ...(input.exteriorWallThickness===undefined?{}:{exteriorWallThickness:input.exteriorWallThickness}),
+    ...(input.materials===undefined?{}:{materials:clone(input.materials)}),
     ...(input.levels===undefined?{}:{levels:input.levels.map(({id,name,kind,elevation,floor,elevationEstimated,buildingId})=>({id,name,kind,elevation,...(buildingId?{buildingId}:{}),floor:decode(JSON.stringify(floor),kind==='basement'?1000:1800),...(elevationEstimated===undefined?{}:{elevationEstimated})}))}),
     ...(input.externalStairs===undefined?{}:{externalStairs:input.externalStairs.map(({id,levelId,doorId,wallId,offset,width,run,direction,estimated})=>({id,levelId,doorId,wallId,offset,width,run,direction,estimated}))}),
     ...(input.outbuildings===undefined?{}:{outbuildings:input.outbuildings.map(({id,name,floor,dimensionsEstimated,attic,atticLevel,roofs})=>({id,name,...(roofs?{roofs:clone(roofs)}:{}),
@@ -692,7 +710,7 @@ export function allLevels(building:Building):Level[]{
     const ground:Level={id:o.id,name:o.name,kind:'garage',elevation:0,floor:o.floor};
     return [...(level?[level]:[]),ground];})];
 }
-export type ChimneyView=Chimney&{bottom:number;top:number};
+export type ChimneyView=Chimney&{bottom:number;top:number;finishOffset?:number};
 export function chimneyView(building:Building,levelId?:string):ChimneyView[]{
   const levels=allLevels(building),level=levels.find(l=>l.id===levelId);
   return (building.chimneys??[]).flatMap(c=>{
@@ -701,7 +719,7 @@ export function chimneyView(building:Building,levelId?:string):ChimneyView[]{
     const elevation=level?.elevation??0,b=outerBoundsOf(level?.floor??siteGround(building));
     if(c.x+c.width/2<b.x||c.x-c.width/2>b.x+b.width||c.y+c.depth/2<b.y||c.y-c.depth/2>b.y+b.height)return [];
     const bottom=Math.max(base,elevation),top=Math.min(c.topElevation,elevation+(level?.kind==='attic'?10000:level?.floor.wallHeight??building.wallHeight));
-    return top>bottom?[{...c,bottom:bottom-elevation,top:top-elevation}]:[];
+    return top>bottom?[{...c,bottom:bottom-elevation,top:top-elevation,...(c.finish?{finishOffset:bottom}:{})}]:[];
   });
 }
 

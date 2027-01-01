@@ -1,12 +1,12 @@
 import type {ShapePart} from './object-catalog/geometry.mjs';
 import {pointAlong,wallPolyline,type Building,type Opening,type Point,type Wall} from './building.ts';
-export type WallPiece={wall:Wall;a:Point;b:Point;low:number;high:number};
+export type WallPiece={wall:Wall;start:number;end:number;a:Point;b:Point;low:number;high:number};
 export type Obstacle={minX:number;maxX:number;minY:number;maxY:number;polygon?:Point[];clearanceScale?:number};
 export function wallPieces(building:Building,wall:Wall):WallPiece[]{
   const openings=building.openings.filter(o=>o.wallId===wall.id).sort((a,b)=>a.offset-b.offset);
   const pieces:WallPiece[]=[];
   const add=(start:number,end:number,low:number,high:number)=>{
-    if(end>start&&high>low){const points=wallPolyline(wall,start,end);for(let i=0;i<points.length-1;i++)pieces.push({wall,a:points[i],b:points[i+1],low,high});}
+    if(end>start&&high>low){const points=wallPolyline(wall,start,end);for(let i=0;i<points.length-1;i++)pieces.push({wall,start:start+(end-start)*i/(points.length-1),end:start+(end-start)*(i+1)/(points.length-1),a:points[i],b:points[i+1],low,high});}
   };
   let at=0;
   for(const o of openings){
