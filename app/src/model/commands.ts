@@ -1,4 +1,5 @@
 import {validateFinish,type Finish,parseMaterial,type MaterialCommand} from './materials/model.ts';
+import {validateTerrain,type Terrain} from './terrain.ts';
 import {validDocuments} from './opening-documents.ts';
 import {validCatalogShape} from './catalog.ts';
 import {validateServiceShape} from './services.ts';
@@ -107,6 +108,8 @@ export function parseCommand(value: unknown): Command {
     case 'addOutbuilding':{exact(x,['type','id','name','room','dimensionsEstimated'],['exteriorWallThickness']);if(Object.hasOwn(x,'exteriorWallThickness'))integer(x.exteriorWallThickness);string(x.id);string(x.name);boolean(x.dimensionsEstimated);const r=exact(x.room,roomFields);string(r.id);string(r.name);for(const field of roomFields.slice(2))integer(r[field]);break;}
     case 'setOutbuildingAttic':{exact(x,['type','outbuildingId','attic']);string(x.outbuildingId);const a=exact(x.attic,['id','name','rise','doorId','doorWidth','doorHeight','ladderWidth','dimensionsEstimated']);for(const k of ['id','name','doorId'])string(a[k]);for(const k of ['rise','doorWidth','doorHeight','ladderWidth'])integer(a[k]);boolean(a.dimensionsEstimated);break;}
     case 'removeOutbuildingAttic':exact(x,['type','outbuildingId']);string(x.outbuildingId);break;
+    case 'setTerrain':exact(x,['type','terrain']);validateTerrain(x.terrain as Terrain);break;
+    case 'removeTerrain':exact(x,['type']);break;
     case 'upsertChimney':{exact(x,['type','chimney']);const c=exact(x.chimney,['id','name','x','y','width','depth','baseLevelId','topElevation','dimensionsEstimated'],['material','flueCount','flueDiameter','reference','status','isExternal','loadBearing','thermalTransmittance','fireRating','technicalDocument']);for(const k of ['id','name','baseLevelId'])string(c[k]);for(const k of ['x','y','width','depth','topElevation'])integer(c[k]);boolean(c.dimensionsEstimated);for(const k of ['material','reference','status','fireRating','technicalDocument'])if(k in c)string(c[k]);for(const k of ['isExternal','loadBearing'])if(k in c)boolean(c[k]);if('thermalTransmittance' in c&&typeof c.thermalTransmittance!=='number')throw Error('invalid-command');for(const k of ['flueCount','flueDiameter'])if(k in c)integer(c[k]);break;}
     case 'setChimneyFinish':
       exact(x,['type','id','finish']);string(x.id);

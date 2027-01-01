@@ -3,12 +3,14 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { household, dispose } from './src/model/object-catalog/preview.mjs';
 import { resolve, search, variants } from './src/model/object-catalog/catalog.mjs';
 import { schema, match, validDocument, validateData } from './src/model/object-catalog/technical.mjs';
-const providers = [household];
+import {vehicles} from './src/model/vehicle-catalog.mjs';
+const vehiclePage=new URLSearchParams(location.search).get('catalog')==='vehicles';
+const providers = vehiclePage?[vehicles]:[household];
 const items = providers.flatMap((p) => p.items);
 const $ = (s) => document.querySelector(s);
 const draftDocuments=new Map();
 let en = false,
-  current = items.find((i) => i.id === 'wardrobe'),
+  current = vehiclePage?items[0]:items.find((i) => i.id === 'wardrobe'),
   params,
   data,
   group;
@@ -38,9 +40,10 @@ function frame() {
   controls.target.copy(sphere.center);
   controls.minDistance = distance * 0.1;
   controls.maxDistance = distance * 5;
+  if(vehiclePage)camera.near=distance*.008;
   camera.far = distance * 10;
   camera.updateProjectionMatrix();
-  camera.position.set(0.62, 0.54, 1).normalize().multiplyScalar(distance).add(sphere.center);
+  camera.position.set(vehiclePage?1.26:0.62, vehiclePage?.48:.54, 1).normalize().multiplyScalar(distance).add(sphere.center);
   controls.update();
   render();
 }
@@ -222,6 +225,7 @@ function translate() {
   for (const [id, label] of Object.entries({
     title: 'Objektumlabor|Object Lab',
     'materials-link': 'Anyaglabor|Material Lab',
+    'vehicles-link':vehiclePage?'Háztartási objektumok|Household objects':'Járművek|Vehicles',
     'openings-link': 'Nyílászárók|Openings',
     'doc-form-title':'Dokumentum társítása|Attach document',
     'doc-title-label':'Cím|Title',
@@ -263,5 +267,6 @@ $('#lang').onclick = () => {
 };
 $('#reset').onclick = reset;
 $('#query').oninput = $('#category').onchange = list;
+$('#vehicles-link').href=vehiclePage?'/lab.html':'/lab.html?catalog=vehicles';
 translate();
 reset();

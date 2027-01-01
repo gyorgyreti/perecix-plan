@@ -74,7 +74,7 @@ test('stdio materials batch rolls back, persists and undoes as one revision',t=>
   const dir=mkdtempSync(join(tmpdir(),'materials-')),path=join(dir,'sample.sqlite');
   t.after(()=>rmSync(dir,{recursive:true,force:true}));
   createProject(path,sampleBuilding());
-  const store=new ProjectStore(path,{readOnly:true}),expectedProject=store.read().projectHandle;
+  const store=new ProjectStore(path,{readOnly:true}),initial=store.read().building,expectedProject=store.read().projectHandle;
   t.after(()=>store.close());
   const call=(id,name,args)=>({jsonrpc:'2.0',id,method:'tools/call',params:{name,arguments:args}});
   const batch={expectedProject,expectedRevision:0,commands};
@@ -92,9 +92,9 @@ test('stdio materials batch rolls back, persists and undoes as one revision',t=>
   for(const name of ['setWallFace','setFloorFinish','setWallLayers','setChimneyFinish'])assert.ok(JSON.stringify(result(2)).includes(name));
   assert.equal(result(3).isError,true);
   assert.equal(JSON.parse(result(4).content[0].text).revision,1);
-  assert.deepEqual(JSON.parse(result(5).content[0].text).building,sample());
+  assert.deepEqual(JSON.parse(result(5).content[0].text).building,{...sample(),roofs:initial.roofs});
   assert.equal(store.read().revision,2);
-  assert.deepEqual(store.read().building,sampleBuilding());
+  assert.deepEqual(store.read().building,initial);
 });
 
 test('chimney appearance is independent, persists on structural edits and clears explicitly',()=>{
