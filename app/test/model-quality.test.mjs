@@ -143,3 +143,27 @@ test('smooth front glass, compatible sizes and lower fast tessellation', () => {
     assert.ok(counts[0] < counts[1]);
   }
 });
+test('new furnishings adapt in 2D and 3D without changing placement units', () => {
+  for (const [id, params] of Object.entries({
+    rug: { shape: 'oval' },
+    curtain: { open: 70 },
+    plant: { leaves: 10 },
+    sauna: { side: 'right' },
+    pool: { water: 0 },
+    fireplace: { hearth: 'glass' },
+  })) {
+    const o = get(id),
+      p = resolve(o.fields, params);
+    const symbol = planSymbol(id, p);
+    assert.notDeepEqual(symbol, planSymbol(id));
+    assert.ok(symbol.every((s) => !/(NaN|undefined|Infinity)/.test(s.d)));
+    for (const quality of ['fast', 'visual']) {
+      const g = model(parts(o, p), { quality });
+      g.scale.multiplyScalar(0.001);
+      const b = new T.Box3().setFromObject(g);
+      near(b.min.length() * 1000, 0);
+      near(b.max.multiplyScalar(1000).distanceTo(new T.Vector3(p.width, p.height, p.depth)), 0);
+      dispose(g);
+    }
+  }
+});

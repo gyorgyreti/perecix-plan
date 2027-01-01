@@ -30,6 +30,24 @@ export function parts(def, input = {}) {
   };
   const id = def.id;
   switch (def.kind) {
+    case 'curtain':
+      box(0,0,.965,1,1,.035,trim);
+      repeat(p.panels,(x,a)=>{const gap=p.open/100;
+        box(x+(x<.5?0:gap*a),0,0,a*(1-gap),1,.965);
+      });
+      break;
+    case 'pool':
+    case 'rug':
+      box(0,0,0,1,1,1,p.color,p.shape==='oval');
+      break;
+    case 'plant':
+      round(.26,.26,0,.48,.48,.32);
+      round(0,0,.32,1,1,.68,p.color,.05);
+      break;
+    case 'fireplace':
+    case 'sauna':
+      box(0,0,0,1,1,1);
+      break;
     case 'case':
     case 'shelf': {
       const n = p.columns ?? Math.ceil(w / 1200);

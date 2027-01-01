@@ -1,3 +1,4 @@
+import {interior} from './models/interior.mjs';
 import {laundry,radiator,fanCoil} from './models/appliances.mjs';
 import {sanitary} from './models/sanitary.mjs';
 import * as T from 'three';
@@ -27,6 +28,7 @@ export function coplanarDepthRanks(shapes) {
 }
 export function model(shapes, {quality='visual',technical={},doorSide}={}) {
   const {id,p}=shapes.design??{};
+  if(['rug','curtain','plant','pool','fireplace','sauna'].includes(id))return interior(id,p,quality);
   if(id==='washer'||id==='dryer')return laundry(id,p,quality);
   if(id==='radiator')return radiator(p,quality,technical,doorSide);
   if(id==='fan-coil')return fanCoil(p,quality);

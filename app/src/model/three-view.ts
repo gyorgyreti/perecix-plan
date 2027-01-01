@@ -176,7 +176,7 @@ export class ThreePlanView{
     }
     if(drawAccesses)for(const a of accesses){const unit=this.makeHatch(root,a,attic?0:m(building.wallHeight),m(building.wallHeight),wood,metal);unit.state=oldStates.get(unit.id)?.state??'closed';this.units.set(unit.id,unit);}
     for(const object of objects){
-      const group=objectModel(object.parts,{quality:this.quality,technical:object.item.technical,doorSide:radiatorDoorSide(building,walls,object)});group.scale.setScalar(.001);
+      const group=objectModel(object.parts,{quality:this.quality,technical:object.item.technical,doorSide:radiatorDoorSide(building,walls,object)});group.scale.multiplyScalar(.001);
       group.position.set(m(object.position.x),m(object.position.z),m(object.position.y));group.rotation.y=-object.item.rotation*Math.PI/180;
       root.add(group);group.updateMatrixWorld(true);
       this.obstacles.push(...objectObstacles(object.parts,object.position,object.item.rotation,Math.min(this.walkHeight,building.wallHeight-100)));

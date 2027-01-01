@@ -1,3 +1,4 @@
+import {interiorSymbol} from './models/interior-symbol.mjs';
 import {catalog,resolve} from './catalog.mjs';
 
 // A plan symbol may be authored independently of the 3D mesh, but uses the
@@ -75,6 +76,7 @@ function showerSymbol(id,input){
   return result;
 }
 export function planSymbol(id,input={}){
+  if(['rug','curtain','plant','pool','fireplace','sauna'].includes(id))return interiorSymbol(id,resolve(catalog.find(o=>o.id===id).fields,input));
   if(id==='shower-niche'||id==='shower-fixture')return showerSymbol(id,input);
   if(id==='washer'||id==='dryer')return laundrySymbol(id,input);
   if(id==='corner-bath'||id==='bath')return bathSymbol(id,input);
