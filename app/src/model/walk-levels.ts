@@ -15,7 +15,7 @@ export function stairTreads(stair:StairPlan){
 }
 export function atticPath(access:AtticAccess,elevation:number):WalkPoint[]{
   const p={x:access.x+access.width/2,y:access.y+access.depth/2};
-  return [{...p,z:0},{...p,z:elevation},{x:p.x,y:access.y-400,z:elevation}];
+  return [{...p,z:0},{...p,z:elevation},{x:p.x,y:access.hingeSide==='south'?access.y+access.depth+400:access.y-400,z:elevation}];
 }
 export function walkPointAlong(path:WalkPoint[],progress:number):WalkPoint{
   const lengths=path.slice(1).map((b,i)=>Math.hypot(b.x-path[i].x,b.y-path[i].y,b.z-path[i].z));

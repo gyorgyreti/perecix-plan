@@ -38,3 +38,5 @@ test('walker eye and chase-camera dimensions scale with selected actual characte
  assert.ok(a.z>0&&a.x>0&&a.y>0);assert.ok(b.z<a.z&&b.y<a.y);
  assert.ok(followCameraOffset(Math.PI/2,0,1700).x>2);
 });
+
+test('structural depth rank makes coincident chimney faces deterministic without moving geometry',async()=>{const {sceneMaterial}=await import('../src/model/scene-material.ts');const wall=sceneMaterial(0xe1dfd7),chimney=sceneMaterial(0x9b8071,1);assert.equal(wall.polygonOffset,false);assert.equal(chimney.polygonOffset,true);assert.ok(chimney.polygonOffsetUnits<0);assert.equal(chimney.polygonOffsetFactor,0);wall.dispose();chimney.dispose();});

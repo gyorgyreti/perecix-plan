@@ -196,3 +196,5 @@ test('double casement has independent opposite hinges and both handles',()=>{
   assert.deepEqual(decode(encode(b)),b);
   assert.throws(()=>applyCommand(base,{type:'updateOpening',id:'door-1',patch:{operation}}));
 });
+
+test('attic hatch hinge side is optional, validated and preserved in JSON',async()=>{const {parseCommand}=await import('../src/model/commands.ts');const {atticPath}=await import('../src/model/walk-levels.ts');const cmd=parseCommand({type:'updateAtticAccess',id:'a',patch:{hingeSide:'south'}});assert.equal(cmd.patch.hingeSide,'south');assert.throws(()=>parseCommand({type:'updateAtticAccess',id:'a',patch:{hingeSide:'west'}}));const a={id:'a',fromRoom:'room-1',levelId:'attic',kind:'folding-wood-ladder',x:200,y:300,width:600,depth:1200,dimensionsEstimated:true};assert.equal(atticPath(a,2700).at(-1).y,-100);assert.equal(atticPath({...a,hingeSide:'south'},2700).at(-1).y,1900);});

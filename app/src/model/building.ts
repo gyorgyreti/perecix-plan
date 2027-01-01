@@ -21,7 +21,7 @@ export type Chimney={id:string;name:string;x:number;y:number;width:number;depth:
 export type AnnexAttic={id:string;name:string;rise:number;doorId:string;doorWidth:number;doorHeight:number;ladderWidth:number;dimensionsEstimated:boolean};
 export type Outbuilding={id:string;name:string;floor:Building;dimensionsEstimated:boolean;attic?:AnnexAttic};
 export type AccessKind='folding-wood-ladder'|'folding-metal-ladder'|'telescopic-ladder'|'fixed-stair';
-export type AtticAccess={id:string;fromRoom:string;levelId:string;kind:AccessKind;x:number;y:number;width:number;depth:number;dimensionsEstimated:boolean};
+export type AtticAccess={id:string;fromRoom:string;levelId:string;kind:AccessKind;x:number;y:number;width:number;depth:number;dimensionsEstimated:boolean;hingeSide?:'north'|'south'};
 export type Point = { x: number; y: number };
 export type CurvedBay={id:string;wallId:string;offset:number;chord:number;rise:number;dimensionsEstimated:boolean};
 export type Arc={center:Point;outward:Point;tangent:Point;radius:number;halfAngle:number};
@@ -53,7 +53,7 @@ export type Command = ObjectCommand
   | {type:'removeExternalStair';id:string}
   | {type:'removeLevelOpening';levelId:string;id:string}
   | { type: 'addAtticAccess'; access:AtticAccess }
-  | { type: 'updateAtticAccess'; id:string; patch:Partial<Pick<AtticAccess,'kind'|'x'|'y'|'width'|'depth'|'dimensionsEstimated'>> }
+  | { type: 'updateAtticAccess'; id:string; patch:Partial<Pick<AtticAccess,'kind'|'x'|'y'|'width'|'depth'|'dimensionsEstimated'|'hingeSide'>> }
   | { type: 'removeAtticAccess'; id:string }
   | { type:'addBay'; bay:CurvedBay }
   | { type:'removeBay'; id:string }
@@ -366,7 +366,7 @@ export function validate(building: Building,minimumHeight=1800): void {
     requireValid(Array.isArray(building.accesses)&&building.accesses.length<=30);
     for(const a of building.accesses){
       requireValid(a&&idValid(a.id)&&!ids.has(a.id)&&['folding-wood-ladder','folding-metal-ladder','telescopic-ladder','fixed-stair'].includes(a.kind)&&
-        integer(a.x,-MAX,MAX)&&integer(a.y,-MAX,MAX)&&integer(a.width,200,MAX)&&integer(a.depth,200,MAX)&&typeof a.dimensionsEstimated==='boolean');
+        integer(a.x,-MAX,MAX)&&integer(a.y,-MAX,MAX)&&integer(a.width,200,MAX)&&integer(a.depth,200,MAX)&&typeof a.dimensionsEstimated==='boolean'&&(a.hingeSide===undefined||a.hingeSide==='north'||a.hingeSide==='south'));
       ids.add(a.id);
       const r=building.rooms.find(r=>r.id===a.fromRoom),level=building.levels?.find(l=>l.id===a.levelId);
       requireValid(r&&level?.kind==='attic'&&rectangleInside(a,r!,wallList)&&rectangleInside(a,level!.floor.rooms[0],wallsOf(level!.floor)));
@@ -548,7 +548,7 @@ export function decode(text: string,minimumHeight=1800): Building {
     ...(input.chimneys===undefined?{}:{chimneys:clone(input.chimneys)}),
     ...(input.objects===undefined?{}:{objects:normalizeObjects(input,input.objects)}),
     ...(input.bays===undefined?{}:{bays:input.bays.map(({id,wallId,offset,chord,rise,dimensionsEstimated})=>({id,wallId,offset,chord,rise,dimensionsEstimated}))}),
-    ...(input.accesses===undefined?{}:{accesses:input.accesses.map(({id,fromRoom,levelId,kind,x,y,width,depth,dimensionsEstimated})=>({id,fromRoom,levelId,kind,x,y,width,depth,dimensionsEstimated}))}),
+    ...(input.accesses===undefined?{}:{accesses:input.accesses.map(({id,fromRoom,levelId,kind,x,y,width,depth,dimensionsEstimated,hingeSide})=>({id,fromRoom,levelId,kind,x,y,width,depth,dimensionsEstimated,...(hingeSide===undefined?{}:{hingeSide})}))}),
     rooms:input.rooms.map(({id,name,x,y,width,depth,outline})=>({id,name,x,y,width,depth,...(outline?{outline:outline.map(({x,y})=>({x,y}))}:{})})),
     openings:input.openings.map(({id,wallId,kind,offset,width,sill,height,operation,framePosition,documents})=>({id,wallId,kind,offset,width,sill,height,...(documents?{documents:clone(documents)}:{}),...(operation?{operation:cleanOperation(operation)}:{}),...(framePosition?{framePosition}:{})})) };
 }

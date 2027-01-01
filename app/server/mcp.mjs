@@ -35,8 +35,8 @@ const documents={type:'array',maxItems:8,items:obj({
 const openingProps={documents,wallId:str,kind:{enum:['door','window','passage']},offset:integer,width:integer,sill:integer,height:integer,operation,framePosition:{enum:['center','exterior-face']}};
 const opening=obj({id:str,...openingProps},['id','wallId','kind','offset','width','sill','height']);
 const openingPatch={...obj(openingProps,[]),minProperties:1};
-const accessPatchProps={kind:{enum:['folding-wood-ladder','folding-metal-ladder','telescopic-ladder','fixed-stair']},x:integer,y:integer,width:integer,depth:integer,dimensionsEstimated:{type:'boolean'}};
-const access=obj({id:str,fromRoom:str,levelId:str,...accessPatchProps});
+const accessPatchProps={kind:{enum:['folding-wood-ladder','folding-metal-ladder','telescopic-ladder','fixed-stair']},x:integer,y:integer,width:integer,depth:integer,dimensionsEstimated:{type:'boolean'},hingeSide:{enum:['north','south']}};
+const access=obj({id:str,fromRoom:str,levelId:str,...accessPatchProps},['id','fromRoom','levelId','kind','x','y','width','depth','dimensionsEstimated']);
 
 const servicePoint=obj({levelId:str,x:integer,y:integer,z:integer});
 const serviceRoute=obj({id:str,kind:{enum:['supply','return','floor-loop','refrigerant','condensate','duct','cable','conduit']},placement:{enum:['floor','wall','ceiling','exposed','underground']},points:{type:'array',minItems:2,maxItems:200,items:servicePoint},estimated:{type:'boolean'},diameter:integer},['id','kind','placement','points','estimated']);

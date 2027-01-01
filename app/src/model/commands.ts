@@ -20,7 +20,7 @@ const patchFields=roomFields.slice(1);
 const openingFields=['id','wallId','kind','offset','width','sill','height'];
 const openingOptional=['documents','operation','framePosition'];
 const accessFields=['id','fromRoom','levelId','kind','x','y','width','depth','dimensionsEstimated'];
-const accessPatchFields=accessFields.slice(3);
+const accessPatchFields=[...accessFields.slice(3),'hingeSide'];
 const accessKind=(v:unknown)=>{if(!['folding-wood-ladder','folding-metal-ladder','telescopic-ladder','fixed-stair'].includes(v as string))throw new Error('invalid-command');};
 const boolean=(v:unknown)=>{if(typeof v!=='boolean')throw new Error('invalid-command');};
 function openingDetail(key:string,value:unknown){
@@ -41,7 +41,7 @@ function openingDetail(key:string,value:unknown){
   }else throw new Error('invalid-command');
 }
 function accessValue(k:string,v:unknown){
-  if(k==='kind')accessKind(v);else if(k==='dimensionsEstimated')boolean(v);else if(['id','fromRoom','levelId'].includes(k))string(v);else integer(v);
+  if(k==='hingeSide'){if(v!=='north'&&v!=='south')throw new Error('invalid-command');}else if(k==='kind')accessKind(v);else if(k==='dimensionsEstimated')boolean(v);else if(['id','fromRoom','levelId'].includes(k))string(v);else integer(v);
 }
 
 // External clients must not silently submit unknown fields or coerce values.
@@ -128,7 +128,7 @@ export function parseCommand(value: unknown): Command {
     case 'removeLevel':
     case 'removeAtticAccess': exact(x,['type','id']);string(x.id);break;
     case 'addAtticAccess': {
-      exact(x,['type','access']);const a=exact(x.access,accessFields);
+      exact(x,['type','access']);const a=exact(x.access,accessFields,['hingeSide']);
       for(const [k,v] of Object.entries(a))accessValue(k,v);break;
     }
     case 'updateAtticAccess': {

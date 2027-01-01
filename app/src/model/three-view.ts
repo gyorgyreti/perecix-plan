@@ -1,5 +1,6 @@
 import {divisions} from './catalog.ts';
 import * as T from 'three';
+import {sceneMaterial} from './scene-material';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {allLevels,annexAtticLevel,annexLadderGeometry,chimneyView,type AnnexAttic,type Outbuilding,type ChimneyView,externalStairPlans,wallsOf,outerBoundsOf,coreBoundsOf,siteGround,displayRoomOutline,pointAlong,openingFrame,openingLeaves,inwardNormal,type Building,type Opening,type Point,type AtticAccess,type Wall,type Room} from './building';
 import {placedObjects,type PlacedObject} from './placed-objects';
@@ -11,7 +12,7 @@ import {atticPath,stairPath,stairTreads,walkPointAlong,containsPoint,distance,ga
 type Mode='orbit'|'walk';
 type Unit={id:string;kind:'door'|'window'|'ladder';parts:{pivot:T.Group;closed:number;open:number;tilt?:T.Group;passive?:boolean;length:number;collision?:Obstacle;tiltSign:number}[];state:'closed'|'open'|'tilted';obstacle?:Obstacle;fold?:T.Group;ladder?:T.Group;openable:boolean;tiltOnly?:boolean;passiveOpen?:boolean;passiveOpenable?:boolean;canTilt?:boolean};
 const m=(mm:number)=>mm/1000;
-const material=(color:number)=>new T.MeshStandardMaterial({color,roughness:.82});
+const material=sceneMaterial;
 const geometry=(x:number,y:number,z:number)=>new T.BoxGeometry(Math.max(x,.001),Math.max(y,.001),Math.max(z,.001));
 const normalAngle=(a:number)=>Math.atan2(Math.sin(a),Math.cos(a));
 const ceilingHeight=1.7; // camera eye, not a design dimension
@@ -324,7 +325,7 @@ export class ThreePlanView{
       const o=p.outbuildings?.find(o=>o.id===spot.slice(12));if(o?.attic)this.placeWalk(annexAtticPath(o)[0],'ground',Math.PI);
     }else if(spot.startsWith('access:')){
       const a=p.accesses?.find(a=>a.id===spot.slice(7));if(!a)return;
-      const foot={x:a.x+a.width/2,y:a.y+a.depth*.75,z:0};this.placeWalk(foot,'ground',0);this.pitch=1.15;this.applyLook();
+      const reverse=a.hingeSide==='south',foot={x:a.x+a.width/2,y:a.y+a.depth*(reverse?.25:.75),z:0};this.placeWalk(foot,'ground',reverse?Math.PI:0);this.pitch=1.15;this.applyLook();
     }
   }
   private useAccess(){
@@ -367,7 +368,7 @@ export class ThreePlanView{
     return !stairs.some(s=>containsPoint(s.flight,point)||containsPoint(s.landing,point));
   }
   private drawChimneys(root:T.Group,chimneys:ChimneyView[]){
-    for(const c of chimneys)this.box(root,m(c.width),m(c.top-c.bottom),m(c.depth),m(c.x),m((c.top+c.bottom)/2),m(c.y),material(c.material==='metal'?0x777e81:0x9b8071));
+    for(const c of chimneys)this.box(root,m(c.width),m(c.top-c.bottom),m(c.depth),m(c.x),m((c.top+c.bottom)/2),m(c.y),material(c.material==='metal'?0x777e81:0x9b8071,1));
   }
   private drawAnnexLadder(root:T.Group,annex:Outbuilding){
     const a=annex.attic;if(!a)return;
@@ -495,7 +496,7 @@ export class ThreePlanView{
     return {id:o.id,kind:o.kind==='window'?'window':'door',parts,state:'closed',openable:true,obstacle:o.kind==='door'?doorObstacle(w,o):undefined,passiveOpen:false,passiveOpenable:o.operation?.type==='double-casement'||o.operation?.type==='asymmetric-double'&&o.operation.passiveOpenable,canTilt:o.operation?.type==='tilt-turn'};
   }
   private makeHatch(root:T.Group,a:AtticAccess,y:number,dropHeight:number,wood:T.Material,metal:T.Material):Unit{
-    const fold=new T.Group();fold.position.set(m(a.x+a.width/2),y,m(a.y));root.add(fold);
+    const anchor=new T.Group(),reverse=a.hingeSide==='south';anchor.position.set(m(a.x+a.width/2),y,m(a.y+(reverse?a.depth:0)));anchor.rotation.y=reverse?Math.PI:0;root.add(anchor);const fold=new T.Group();anchor.add(fold);
     const w=m(a.width),d=m(a.depth);
     this.box(fold,w,.06,d,0,-.015,d/2,wood,a.id);
     const ladder=new T.Group();fold.add(ladder);

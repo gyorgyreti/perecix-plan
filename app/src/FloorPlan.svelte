@@ -111,6 +111,7 @@
     <g>
       <title>{locale==='hu'?'Padlásfeljáró · méret és lenyitási hely ellenőrizendő':'Attic access · verify size and deployment clearance'}</title>
       <rect x={access.x} y={access.y} width={access.width} height={access.depth} fill="#b8cdbb44" stroke="#719181" stroke-width="28" stroke-dasharray="75 40"/>
+      <line x1={access.x} y1={access.y+(access.hingeSide==='south'?access.depth:0)} x2={access.x+access.width} y2={access.y+(access.hingeSide==='south'?access.depth:0)} stroke="#496c56" stroke-width="40"/>
       {#each [0.2,0.4,0.6,0.8] as fraction}
         <line x1={access.x+access.width*.15} y1={access.y+access.depth*fraction} x2={access.x+access.width*.85} y2={access.y+access.depth*fraction} stroke="#719181" stroke-width="20"/>
       {/each}
