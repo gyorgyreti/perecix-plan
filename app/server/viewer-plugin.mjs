@@ -12,7 +12,7 @@ export function projectViewer(path) {
   function readSnapshot(){
     if(!path||!existsSync(path))return {error:'no-project'};
     let store;
-    try{store=new ProjectStore(path,{readOnly:true});return {project:store.read()};}
+    try{store=new ProjectStore(path,{readOnly:true});const {site,...project}=store.read();return {project};}
     catch{return {error:'project-unavailable'};}
     finally{store?.close();}
   }

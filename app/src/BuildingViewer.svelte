@@ -20,10 +20,12 @@
   let activeAnnex=$derived(building.outbuildings?.find(o=>o.attic?.id===levelId));
   let chimneys=$derived(chimneyView(building,levelId));
   let annexLadders=$derived(annexLadderPlans(building,levelId));
-  let activeObjects=$derived(placedObjects(building,levelId));
+  let activeObjects=$derived(levelId==='ground'
+    ? [ ...placedObjects(building,levelId), ...(building.outbuildings??[]).flatMap(o=>placedObjects(building,o.id)) ]
+    : placedObjects(building,levelId));
   let activeBuilding=$derived(activeLevel?.floor??siteGround(building));
   let stairs=$derived(externalStairPlans(building,levelId));
-  let activeAccesses=$derived((building.accesses??[]).filter(a=>!activeLevel||a.levelId===activeLevel.id));
+  let activeAccesses=$derived((building.accesses??[]).filter(a=>!activeLevel||a.levelId===activeLevel.id||activeLevel.elevation===0&&activeLevel.floor.rooms.some(r=>r.id===a.fromRoom)));
   let schematic=$derived(discipline!=='architecture'||mechanicalOverlay||electricalOverlay);
   let activeServices=$derived.by(()=>{const serviceLevels=[{id:'ground',elevation:0},...levels],systems=building.services??[];if(discipline!=='architecture')return serviceView(systems,serviceLevels,levelId,discipline,serviceFilter);const m=serviceView(systems,serviceLevels,levelId,mechanicalOverlay?'mechanical':'architecture'),e=serviceView(systems,serviceLevels,levelId,electricalOverlay?'electrical':'architecture');return {routes:[...m.routes,...e.routes],devices:[...m.devices,...e.devices]};});
   let legend=$derived([...new Map(activeServices.routes.map(r=>[r.systemKind+':'+r.route.kind,{kind:r.route.kind,system:r.systemKind,color:routeColor(r.systemKind,r.route.kind)}])).values()]);
