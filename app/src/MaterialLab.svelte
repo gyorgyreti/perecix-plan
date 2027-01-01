@@ -17,6 +17,7 @@
       relief:defaultRelief(pattern),roughness:defaultRoughness(pattern)} as Required<Finish>;
   }
   let en=$state(false),base=$state(false);
+  let projection=$state<'perspective'|'orthographic'>('perspective');
   const t=(s:string)=>s.split('|')[en?1:0];
   let pair=$state({wall:preset('brick'),floor:preset('laminate')});
   let target:'wall'|'floor'=$derived(base?'floor':'wall');
@@ -31,6 +32,7 @@
     document.documentElement.lang=en?'en':'hu';
     document.title=t('Anyaglabor|Material Lab')+' · Perecix Plan';
     view?.update(pair.wall,pair.floor,base);
+    view?.setProjection(projection);
   });
   const controls=[
     ['scale','Mintalépték|Pattern scale',.1,5,.1,'×'],
@@ -52,6 +54,10 @@
   <section>
     <div class="row"><h1>{t(presets[f.pattern][0])}</h1>
       <button onclick={()=>view?.reset()}>{t('Nézet visszaállítása|Reset view')}</button></div>
+    <div class="tabs projection" aria-label={t('Kamera|Camera')}>
+      <button aria-pressed={projection==='perspective'} onclick={()=>projection='perspective'}>{t('Perspektíva|Perspective')}</button>
+      <button aria-pressed={projection==='orthographic'} onclick={()=>projection='orthographic'}>{t('Ortografikus|Orthographic')}</button>
+    </div>
     <div class="scene"><canvas bind:this={stage} aria-label={t('3D mintasarok|3D sample corner')}></canvas></div>
     <p>{t('Húzd a mintát a forgatáshoz · Görgővel nagyíthatsz · Rögzített világítás|Drag to rotate · Scroll to zoom · Fixed lighting')}</p>
   </section>
@@ -100,6 +106,7 @@
   button,select{padding:8px 13px;background:#fff;color:inherit;border:1px solid #ccd9d0;border-radius:9px}
   button:hover{background:#edf4ee}
   .tabs button{flex:1}
+  .projection{margin-top:14px;max-width:380px}
   button[aria-pressed=true]{color:white;background:#346651}
   label{margin:14px 0 8px}
   .control{display:grid;grid-template-columns:1fr auto;gap:4px;font-size:14px}

@@ -31,18 +31,23 @@ export function preview(canvas:HTMLCanvasElement,flat:HTMLCanvasElement){
   const renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:true});
   renderer.setPixelRatio(Math.min(2,window.devicePixelRatio));
   renderer.shadowMap.enabled=true;
-  renderer.shadowMap.type=T.PCFShadowMap;
+  renderer.shadowMap.type=T.PCFSoftShadowMap;
+  renderer.toneMapping=T.ACESFilmicToneMapping;
+  renderer.toneMappingExposure=1.15;
   const scene=new T.Scene(),group=new T.Group(),surfaces=new Surfaces();
-  const camera=new T.OrthographicCamera(-2,2,2,-2,.1,30);
-  camera.position.set(0,3.8,7);
-  camera.lookAt(0,0,0);
-  const sun=new T.DirectionalLight(0xfff5e5,2.65);
-  sun.position.set(3,5,5);
+  const ortho=new T.OrthographicCamera(-2,2,2,-2,.1,30);
+  const perspective=new T.PerspectiveCamera(35,1,.1,30);
+  for(const c of [ortho,perspective]){c.position.set(3.2,2.8,6.1);c.lookAt(0,-.12,-.1);}
+  let camera:T.OrthographicCamera|T.PerspectiveCamera=perspective;
+  const sun=new T.DirectionalLight(0xfff3dd,3.2);
+  sun.position.set(-4,6,3);
   sun.castShadow=true;
-  sun.shadow.mapSize.set(1024,1024);
+  sun.shadow.mapSize.set(2048,2048);
+  sun.shadow.radius=3;
   Object.assign(sun.shadow.camera,{left:-2,right:2,top:2,bottom:-2});
   sun.shadow.normalBias=.003;
-  scene.add(group,sun,new T.HemisphereLight(0xf6faff,0xd4cabe,1.55));
+  sun.shadow.bias=-.00015;
+  scene.add(group,sun,new T.HemisphereLight(0xf6faff,0xb0a69a,.52));
   function panel(w:number,h:number,d:number,x:number,y:number,z:number){
     const mesh=new T.Mesh(new T.BoxGeometry(w,h,d),new T.MeshStandardMaterial());
     mesh.position.set(x,y,z);
@@ -54,13 +59,15 @@ export function preview(canvas:HTMLCanvasElement,flat:HTMLCanvasElement){
   const side=panel(.1,1.6,1.5,-1,0,0);
   const floor=panel(2.1,.1,1.6,0,-.85,-.05);
   const draw=()=>renderer.render(scene,camera);
-  function reset(){group.rotation.set(0,-.56,0);camera.zoom=1;camera.updateProjectionMatrix();draw();}
+  function reset(){group.rotation.set(0,-.16,0);for(const c of [ortho,perspective]){c.zoom=1.1;c.updateProjectionMatrix();}draw();}
+  function setProjection(mode:'perspective'|'orthographic'){const next=mode==='perspective'?perspective:ortho;next.zoom=camera.zoom;camera=next;camera.updateProjectionMatrix();draw();}
   const resize=new ResizeObserver(()=>{
     const w=canvas.clientWidth,h=canvas.clientHeight;
     if(!w||!h)return;
     const half=1.65*Math.max(1,h/w);
-    Object.assign(camera,{top:half,bottom:-half,left:-half*w/h,right:half*w/h});
-    camera.updateProjectionMatrix();
+    Object.assign(ortho,{top:half,bottom:-half,left:-half*w/h,right:half*w/h});
+    perspective.aspect=w/h;
+    ortho.updateProjectionMatrix();perspective.updateProjectionMatrix();
     renderer.setSize(w,h,false);
     draw();
   });
@@ -79,7 +86,7 @@ export function preview(canvas:HTMLCanvasElement,flat:HTMLCanvasElement){
     draw();
   };
   reset();
-  return {reset,update(wall:Finish,base:Finish,isFloor:boolean){
+  return {reset,setProjection,update(wall:Finish,base:Finish,isFloor:boolean){
     for(const part of [back,side,floor]){
       const f=part===floor?base:wall;
       const previous=part.material;
