@@ -123,8 +123,24 @@ function drawRegion(parent:T.Group,building:Building,t:Terrain,showObjects:boole
     const material=new T.MeshStandardMaterial({color,side,polygonOffset:index>0,polygonOffsetFactor:-1,polygonOffsetUnits:-index});
     const surface=new T.Mesh(geometry,material);surface.renderOrder=index;root.add(surface);
   }
+  for(const [i,s] of t.surfaces.entries()){
+    if(s.elevation===undefined)continue;
+    const top=s.elevation,poly=positive(s.outline),vertices=layers[i+1].vertices;
+    vertices.length=0;
+    for(let j=2;j<poly.length;j++)for(const p of [poly[0],poly[j],poly[j-1]])vertices.push(p.x,top,p.y);
+    for(const [a,b] of edges(poly)){
+      const low=Math.min(top-100,terrainHeight(faces,a)!,terrainHeight(faces,b)!);
+      skirt.push(a.x,top,a.y,b.x,top,b.y,b.x,low,b.y,a.x,top,a.y,b.x,low,b.y,a.x,low,a.y);
+    }
+  }
   layers.forEach((l,i)=>mesh(l.vertices,l.color,i,T.FrontSide));
   mesh(skirt,'#938b81',0,T.DoubleSide);
   if(showObjects)for(const o of t.objects)furniture(root,o,terrainHeight(faces,o)!);
-  return (p:Point)=>holes.some(h=>edges(h).every(([a,b])=>cross(a,b,p)>=0))?0:terrainHeight(faces,p);
+  const slabs=t.surfaces.filter(s=>s.elevation!==undefined).map(s=>({z:s.elevation!,polygon:positive(s.outline)}));
+  return (p:Point)=>{
+    if(holes.some(h=>edges(h).every(([a,b])=>cross(a,b,p)>=0)))return 0;
+    const ground=terrainHeight(faces,p);
+    if(ground===undefined)return;
+    return slabs.reduce((z,s)=>s.z>z&&edges(s.polygon).every(([a,b])=>cross(a,b,p)>=0)?s.z:z,ground);
+  };
 }

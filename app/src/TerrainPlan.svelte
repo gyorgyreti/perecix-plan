@@ -4,7 +4,7 @@
   import type {Point} from './model/building';
   let {terrain:t,locale,objects}:{terrain:Terrain;locale:string;objects:boolean}=$props();
   const points=(ps:Point[])=>ps.map(p=>p.x+','+p.y).join(' ');
-  const names={asphalt:'Aszfalt',road:'Úttest',car:'Személyautó',van:'Furgon',grass:'Fű',soil:'Talaj',gravel:'Kavics',concrete:'Beton',pavers:'Térkő',walkway:'Járda',driveway:'Bejáró',area:'Terület',tree:'Fa',hedge:'Sövény',gate:'Kapu',fence:'Kerítés',bench:'Pad'};
+  const names={terrace:'Terasz',step:'Lépcsőfok',asphalt:'Aszfalt',road:'Úttest',car:'Személyautó',van:'Furgon',grass:'Fű',soil:'Talaj',gravel:'Kavics',concrete:'Beton',pavers:'Térkő',walkway:'Járda',driveway:'Bejáró',area:'Terület',tree:'Fa',hedge:'Sövény',gate:'Kapu',fence:'Kerítés',bench:'Pad'};
   const label=(k:keyof typeof names)=>locale==='hu'?names[k]:k;
 </script>
 <g class="terrain">

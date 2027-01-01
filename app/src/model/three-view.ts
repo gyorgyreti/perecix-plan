@@ -1,4 +1,4 @@
-import {toSite,roofVertices,type Roof} from './site';
+import {clearance,toSite,roofVertices,type Roof} from './site';
 import {Surfaces,taperArc,boxUV} from './materials/render';
 import {drawTerrain} from './terrain-view';
 import {divisions} from './catalog.ts';
@@ -243,6 +243,10 @@ export class ThreePlanView{
     if(first)this.resetCamera();
     this.schematicLighting=false;this.refreshLighting();
   }
+  private walkRoofs=new Map<string,Roof[]>();
+  private fitsRoof(id:string,p:Point,z:number){
+    return clearance(this.walkRoofs.get(id)??[],p,z,this.walkHeight===1700?160:95)>=this.walkHeight;
+  }
   private eye(_level=this.walkLevel){return this.walkProject?walkerEye(this.walkHeight):ceilingHeight;}
   setWalkerSettings(perspective:'first'|'third',height:1000|1700){
     const changed=this.walkHeight!==height;this.perspective=perspective;this.walkHeight=height;
@@ -269,6 +273,8 @@ export class ThreePlanView{
       distance=Math.min(distance,Math.max(.09,hit.distance-.12));break;
     }
     this.camera.position.copy(this.walker).addScaledVector(delta.normalize(),distance);
+    const cap=clearance(this.walkRoofs.get(this.walkLevel)??[],{x:this.camera.position.x*1000,y:this.camera.position.z*1000},this.walkElevation);
+    this.camera.position.y=Math.min(this.camera.position.y,m(this.walkElevation+cap-60));
     const forward=new T.Vector3(0,0,-1).applyEuler(this.euler);
     this.camera.lookAt(this.walker.clone().addScaledVector(forward,3.5).add(new T.Vector3(0,-.28*scale,0)));
     this.avatar.visible=distance>.45*scale;
@@ -283,9 +289,11 @@ export class ThreePlanView{
     this.walkProject=project;this.walkObjectsVisible=showObjects;this.whole=false;this.isAttic=false;this.ground.visible=false;this.mode='walk';this.orbit.enabled=false;
     this.units.clear();this.walkBarriers.clear();this.unitLevels.clear();
     const site=new T.Group();this.model=site;this.scene.add(site);
+    this.walkRoofs.clear();
     this.drawRoofs(site,project,true);
     for(const structure of toSite(project).buildings){
       for(const {id,floor,elevation,kind} of structure.levels){
+        if(kind==='attic')this.walkRoofs.set(id,structure.roofs);
         this.building=floor;this.obstacles=[];
         const group=new T.Group();group.position.y=m(elevation);site.add(group);
         const annex=project.outbuildings?.find(o=>o.attic?.id===id);
@@ -316,6 +324,11 @@ export class ThreePlanView{
         const b=l.floor.rooms[0];this.placeWalk({x:b.x+b.width/2,y:b.y+b.depth/2,z:l.elevation},l.elevation===0?'ground':l.id,0);
       }else this.resetCamera();
     }
+    if(!first&&!this.travel){
+      const current=allLevels(project).find(l=>l.id===this.walkLevel);
+      if(this.walkLevel!=='ground'&&!current)this.resetCamera();
+      else if(current)this.placeWalk({x:this.walker.x*1000,y:this.walker.z*1000,z:current.elevation},current.id,this.yaw);
+    }
     this.schematicLighting=false;this.refreshLighting();
   }
   private grade?: (point:Point)=>number|undefined;
@@ -341,6 +354,9 @@ export class ThreePlanView{
   private placeWalk(point:WalkPoint,level:string,yaw:number){
     this.walkLevel=level;this.walkElevation=point.z;this.yaw=yaw;this.pitch=0;
     const safe=clearLanding(point,this.walkHeight===1700?220:140,this.walkBarriers.get(level)??this.obstacles,p=>this.floorAllows(p));
+    if(!this.fitsRoof(level,safe,point.z)||this.walkRoofs.has(level)&&!this.floorAllows(safe)){
+      this.resetCamera();this.stateMessage('low-roof');return;
+    }
     this.eyeNow=this.eye(level);this.walker.set(m(safe.x),m(point.z)+this.eyeNow,m(safe.y));this.applyLook();
     this.stateMessage('level:'+level);
   }
@@ -382,6 +398,9 @@ export class ThreePlanView{
     if(this.travel)return;
     const next=this.nearbyAccess();if(!next){this.stateMessage('no-access');return;}
     if(next.hatchId&&this.units.get(next.hatchId)?.state!=='open'){this.stateMessage('open-hatch');return;}
+    if(next.path.some(p=>!this.fitsRoof(next.to,p,p.z)||!this.fitsRoof(this.walkLevel,p,p.z))){
+      this.stateMessage('low-roof');return;
+    }
     const from={x:this.walker.x*1000,y:this.walker.z*1000,z:this.walkElevation},route=[from,...next.path];
     this.travel={path:route,to:next.to,progress:0,duration:Math.max(1.3,route.slice(1).reduce((n,b,i)=>n+Math.hypot(b.x-route[i].x,b.y-route[i].y,b.z-route[i].z),0)/1800),fromEye:this.eye(),toEye:this.eye(next.to),yaw:next.yaw};
     this.keyset.clear();this.stateMessage('travelling');this.refreshHints();
@@ -399,6 +418,7 @@ export class ThreePlanView{
     const p=this.walkProject;if(!p)return true;
     const level=allLevels(p).find(l=>l.id===this.walkLevel);
     if(level?.kind==='attic'){
+      if(!this.fitsRoof(level.id,point,level.elevation))return false;
       const annex=p.outbuildings?.find(o=>o.attic?.id===level.id);
       if(annex?.attic){const b=ladderAnchor(annex),mid=b.x;return floorContains(level.floor,point)||point.y>=b.y-850&&point.y<=b.y&&Math.abs(point.x-mid)<annex.attic.doorWidth/2;}
       return floorContains(level.floor,point,220);
@@ -406,6 +426,7 @@ export class ThreePlanView{
     const stairs=externalStairPlans(p,'ground');
     if(level?.kind==='storey'||level?.kind==='garage')return floorContains(level.floor,point);
     if(level?.kind==='basement')return floorContains(level.floor,point)||stairs.some(s=>s.elevation===level.elevation&&containsPoint(s.landing,point));
+    if(this.walkLevel==='ground'&&this.grade&&Math.abs((this.grade(point)??0)-this.walkElevation)>250)return false;
     // No unsafe jump into an excavated stairwell; use F at the top.
     return !stairs.some(s=>containsPoint(s.flight,point)||containsPoint(s.landing,point));
   }
@@ -456,7 +477,7 @@ export class ThreePlanView{
     const geom=new T.BufferGeometry();
     geom.setAttribute('position',new T.Float32BufferAttribute(roofVertices(roof),3));
     const indices=[0,3,4,0,4,1,1,4,5,1,5,2];
-    if(!hasGableWalls)indices.push(0,1,2,3,5,4);
+    if(!hasGableWalls||roof.kind==='hip')indices.push(0,1,2,3,5,4);
     geom.setIndex(indices);geom.computeVertexNormals();
     root.add(new T.Mesh(geom,new T.MeshStandardMaterial({color:walkInterior?0xc0ad93:0x815545,roughness:.9,side:T.DoubleSide})));
   }

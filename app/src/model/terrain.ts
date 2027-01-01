@@ -11,7 +11,7 @@ type Outdoor=Point & {id:string;estimated:boolean} & (Vehicle | {
 export type Terrain=Region & {publicSpace?:Region};
 export type Region={
   boundary:Spot[]; points:Spot[]; finish:Finish;
-  surfaces:{id:string;kind:'area'|'walkway'|'driveway'|'road';finish:Finish;outline:Point[];estimated:boolean}[];
+  surfaces:{id:string;elevation?:number;kind:'step'|'terrace'|'area'|'walkway'|'driveway'|'road';finish:Finish;outline:Point[];estimated:boolean}[];
   objects:Outdoor[];
 };
 export type Face=[Spot,Spot,Spot];
@@ -95,8 +95,10 @@ function validateRegion(t:Region,ids:Set<string>){
     ids.add(item.id);
   }
   for(const s of t.surfaces){
-    exact(s,'id kind finish outline estimated');
-    check(['area','walkway','driveway','road'].includes(s.kind)&&finishes.includes(s.finish));
+    const slab=s.kind==='step'||s.kind==='terrace';
+    exact(s,'id kind finish outline estimated'+(slab?' elevation':''));
+    if(slab)check(mm(s.elevation!,50000));
+    check(['terrace','step','area','walkway','driveway','road'].includes(s.kind)&&finishes.includes(s.finish));
     ring(s.outline);
     for(const p of s.outline){exact(p,'x y');xy(p);check(contains(b,p));}
   }

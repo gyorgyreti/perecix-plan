@@ -1,7 +1,7 @@
 import {annexAtticLevel,coreBoundsOf,decode,type Building,type Level,type AnnexAttic} from './building.ts';
 
 export type Roof={
-  id:string;kind:'gable';ridgeAxis:'x'|'y';x:number;y:number;width:number;depth:number;
+  id:string;kind:'gable'|'hip';ridgeLength?:number;ridgeAxis:'x'|'y';x:number;y:number;width:number;depth:number;
   eaveElevation:number;overhang:number;rise?:number;pitchDegrees?:number;estimated:boolean;
 };
 type Floor=Pick<Building,'schema'|'rooms'|'openings'|'wallHeight'|'wallThickness'|'exteriorWallThickness'|'bays'|'materials'>;
@@ -15,8 +15,9 @@ export function roofRise(r:Roof){
 }
 export function checkRoof(r:Roof){
   const mm=(n:number,min:number,max:number)=>Number.isInteger(n)&&n>=min&&n<=max;
-  if(!r||Object.keys(r).some(k=>!['id','kind','ridgeAxis','x','y','width','depth','eaveElevation','overhang','rise','pitchDegrees','estimated'].includes(k))||
-    typeof r.id!=='string'||!/^[a-zA-Z0-9_-]{1,80}$/.test(r.id)||r.kind!=='gable'||!['x','y'].includes(r.ridgeAxis)||
+  if(!r||Object.keys(r).some(k=>!['id','kind','ridgeLength','ridgeAxis','x','y','width','depth','eaveElevation','overhang','rise','pitchDegrees','estimated'].includes(k))||
+    typeof r.id!=='string'||!/^[a-zA-Z0-9_-]{1,80}$/.test(r.id)||!['gable','hip'].includes(r.kind)||
+    (r.kind==='hip'?!mm(r.ridgeLength!,1,(r.ridgeAxis==='x'?r.width:r.depth)+2*r.overhang-1):r.ridgeLength!==undefined)||!['x','y'].includes(r.ridgeAxis)||
     ![r.x,r.y,r.width,r.depth].every(Number.isFinite)||!mm(r.x*2,-220000,220000)||!mm(r.y*2,-220000,220000)||!mm(r.width*2,1,420000)||!mm(r.depth*2,1,420000)||
     !mm(r.eaveElevation,-50000,56000)||!mm(r.overhang,0,10000)||typeof r.estimated!=='boolean'||
     (r.rise===undefined)===(r.pitchDegrees===undefined)||
@@ -26,9 +27,30 @@ export function checkRoof(r:Roof){
 export function roofVertices(r:Roof){
   const x=r.x-r.overhang,y=r.y-r.overhang,w=r.width+2*r.overhang,d=r.depth+2*r.overhang;
   const alongX=r.ridgeAxis==='x';
-  return [0,1].flatMap(end=>[0,.5,1].flatMap(t=>[
-    (x+w*(alongX?end:t))/1000,(r.eaveElevation+(t===.5?roofRise(r):0))/1000,(y+d*(alongX?t:end))/1000
-  ]));
+  const length=alongX?w:d;
+  return [0,1].flatMap(side=>[0,.5,1].flatMap(t=>{
+    const end=t===.5&&r.kind==='hip' ? length/2+(side-.5)*r.ridgeLength! : side*length;
+    return [
+    (x+(alongX?end:w*t))/1000,(r.eaveElevation+(t===.5?roofRise(r):0))/1000,(y+(alongX?d*t:end))/1000
+    ];
+  }));
+}
+// Same four planes as the rendered triangles. Coordinates and height in mm.
+export function roofHeight(r:Roof,p:{x:number;y:number}){
+  const x=Math.abs(p.x-r.x-r.width/2),y=Math.abs(p.y-r.y-r.depth/2);
+  const a=r.ridgeAxis==='x',along=a?x:y,across=a?y:x;
+  const length=(a?r.width:r.depth)/2+r.overhang,span=(a?r.depth:r.width)/2+r.overhang;
+  if(along>length||across>span)return Infinity;
+  const end=r.kind==='hip'?(length-along)/(length-r.ridgeLength!/2):1;
+  return r.eaveElevation+roofRise(r)*Math.min(end,1-across/span);
+}
+export function clearance(roofs:Roof[],point:{x:number;y:number},floor:number,radius=0){
+  let limit=Infinity;
+  for(const roof of roofs)for(const dx of [-radius,radius])for(const dy of [-radius,radius]){
+    const z=roofHeight(roof,{x:point.x+dx,y:point.y+dy});
+    if(roof.eaveElevation+roofRise(roof)>=floor)limit=Math.min(limit,z-floor);
+  }
+  return limit;
 }
 function legacyRoof(floor:Building,eaveElevation:number,attic?:AnnexAttic):Roof[]{
   if(!floor.rooms.length)return [];

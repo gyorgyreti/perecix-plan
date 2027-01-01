@@ -14,12 +14,12 @@
   let mode=$state<'orbit'|'walk'|'whole'>('orbit'),showRoof=$state(true),showObjects=$state(true),cameraPerspective=$state<'first'|'third'>('first'),walkerHeight=$state<1000|1700>(1700),startSpot=$state('entry'),message=$state(''),failed=$state(false);
   const roofs=$derived(wholeBuilding?toSite(wholeBuilding).buildings.flatMap(b=>b.roofs):[]);
   const words=$derived(language==='hu'?{
-    orbit:'Körbejárás',walk:'Belső séta',whole:'Teljes épület',roof:'Nyeregtetők',wholeHint:'Minden szint együtt · a tető külön épületelem · csak bemutató',reset:'Kamera visszaállítása',intro:'Forgatás: húzás · nagyítás: görgetés · nyílászáró: kattintás',
+    orbit:'Körbejárás',walk:'Belső séta',whole:'Teljes épület',roof:'Tetők',wholeHint:'Minden szint együtt · a tető külön épületelem · csak bemutató',reset:'Kamera visszaállítása',intro:'Forgatás: húzás · nagyítás: görgetés · nyílászáró: kattintás',
     walkHint:'WASD: járás · Shift: futás · nyilak / húzás: körülnézés · kattintás / E: célzott nyitás-zárás · F: lépcső/feljáró közelében szintváltás · T: bukó állás · Shift+kattintás: passzív ajtószárny',
     note:'Bemutató mód: a nyitás és a kamera nem módosítja a tervet.',attic:'A tetősík ebben a nézetben rejtett.',
     unavailable:'A valódi 3D nem tudott elindulni. A vázlatnézet továbbra is használható.',opened:'Nyitva',closed:'Zárva',tilted:'Bukó állás',noTarget:'Nincs elérhető nyílászáró a célpontban.'
   }:{
-    orbit:'Orbit',walk:'Walk inside',whole:'Whole building',roof:'Gable roofs',wholeHint:'All levels together · independent roof elements · presentation only',reset:'Reset camera',intro:'Drag to orbit · scroll to zoom · click openings',
+    orbit:'Orbit',walk:'Walk inside',whole:'Whole building',roof:'Roofs',wholeHint:'All levels together · independent roof elements · presentation only',reset:'Reset camera',intro:'Drag to orbit · scroll to zoom · click openings',
     walkHint:'WASD: walk · Shift: run · arrows / drag: look · click / E: aimed open-close · F: use stairs/ladder nearby · T: tilt · Shift+click: passive leaf',
     note:'Presentation mode: interactions and camera do not change the plan.',attic:'Roof planes are hidden in this view.',
     unavailable:'True 3D could not start. The sketch view is still available.',opened:'Open',closed:'Closed',tilted:'Tilted',noTarget:'No reachable opening at the target.'
@@ -29,7 +29,7 @@
     if(next==='orbit'&&(mode==='whole'||mode==='walk'))controller?.setModel(building,accesses,attic,services,schematic,showObjects?objects:[],chimneys,annex);
     mode=next;message='';interactionHints={};
     if(next==='whole'&&wholeBuilding)controller?.setWholeModel(wholeBuilding,showRoof,showObjects);
-    else if(next==='walk'&&wholeBuilding){controller?.setWalkSite(wholeBuilding,levelId,showObjects);controller?.setWalkerSettings(cameraPerspective,walkerHeight);}
+    else if(next==='walk'&&wholeBuilding){controller?.setWalkerSettings(cameraPerspective,walkerHeight);controller?.setWalkSite(wholeBuilding,levelId,showObjects);}
     else if(next!=='whole')controller?.setMode(next);
     controller?.renderer.domElement.focus();
   }
@@ -52,7 +52,7 @@
   function startAt(){controller?.setWalkStart(startSpot);controller?.renderer.domElement.focus();}
   let levelName=$derived(message.startsWith('level:')?(message==='level:ground'?(language==='hu'?'Földszint':'Ground floor'):(wholeBuilding?allLevels(wholeBuilding):[]).find(l=>l.id===message.slice(6))?.name??''):'');
   const openingHint=(key:NonNullable<WalkHints['opening']>)=>language==='hu'?({'open-door':'Ajtó nyitása','close-door':'Ajtó zárása','open-window':'Ablak nyitása','close-window':'Ablak zárása','open-hatch':'Padlásfeljáró nyitása','close-hatch':'Padlásfeljáró zárása'}[key]):({'open-door':'Open door','close-door':'Close door','open-window':'Open window','close-window':'Close window','open-hatch':'Open attic hatch','close-hatch':'Close attic hatch'}[key]);
-  let status=$derived(levelName|| (message==='travelling'?(language==='hu'?'Szintváltás…':'Moving between levels…'):message==='open-hatch'?(language==='hu'?'Előbb nyisd ki a feljárót E-vel.':'Open the hatch with E first.'):message==='no-access'?(language==='hu'?'Nincs elérhető lépcső vagy feljáró a közelben.':'No nearby stair or ladder.'):message==='opened'?words.opened:message==='closed'?words.closed:message==='tilted'?words.tilted:message==='no-target'?words.noTarget:''));
+  let status=$derived(levelName|| (message==='low-roof'?(language==='hu'?'Nincs elég fejmagasság. Próbáld 100 cm-rel.':'Insufficient headroom. Try 100 cm.'):message==='travelling'?(language==='hu'?'Szintváltás…':'Moving between levels…'):message==='open-hatch'?(language==='hu'?'Előbb nyisd ki a feljárót E-vel.':'Open the hatch with E first.'):message==='no-access'?(language==='hu'?'Nincs elérhető lépcső vagy feljáró a közelben.':'No nearby stair or ladder.'):message==='opened'?words.opened:message==='closed'?words.closed:message==='tilted'?words.tilted:message==='no-target'?words.noTarget:''));
 </script>
 <div class="three-tools">
   <button class={{active:mode==='orbit'}} aria-pressed={mode==='orbit'} onclick={()=>select('orbit')}>{words.orbit}</button>
