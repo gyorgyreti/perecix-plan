@@ -55,3 +55,13 @@ export function annexAtticPath(annex:Outbuilding):WalkPoint[]{
   const g=annexLadderGeometry(annex);
   return [g.foot,g.top,{...g.top,y:g.top.y-235}];
 }
+
+// Distance-driven gait: no visual stepping when movement is blocked.
+export function walkGait(phase:number,blend:number,distanceMeters:number,dt:number,height:1000|1700){
+  const scale=height/1700,stride=1.15*scale,moving=distanceMeters>.0001;
+  const target=moving?Math.min(1,distanceMeters/Math.max(.001,dt*1.5)):0;
+  const nextBlend=blend+(target-blend)*(1-Math.exp(-dt*13));
+  const nextPhase=moving?(phase+distanceMeters/stride*Math.PI*2)%(Math.PI*2):phase;
+  const swing=Math.sin(nextPhase)*nextBlend;
+  return {phase:nextPhase,blend:nextBlend,leg:.44*swing,arm:-.36*swing};
+}

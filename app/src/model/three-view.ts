@@ -8,7 +8,7 @@ import {model as objectModel} from './object-catalog/preview.mjs';
 import {routeColor,type ServiceView} from './services';
 import {wallPieces,segmentObstacle,doorObstacle,objectObstacles,walkStep,walkControls,type Obstacle} from './scene-geometry';
 
-import {atticPath,stairPath,stairTreads,walkPointAlong,containsPoint,distance,garageStart,floorContains,walkerEye,followCameraOffset,annexAtticPath,type WalkPoint} from './walk-levels';
+import {atticPath,stairPath,stairTreads,walkPointAlong,containsPoint,distance,garageStart,floorContains,walkerEye,walkGait,followCameraOffset,annexAtticPath,type WalkPoint} from './walk-levels';
 type Mode='orbit'|'walk';
 export type WalkHints={opening?:'open-door'|'close-door'|'open-window'|'close-window'|'open-hatch'|'close-hatch';access?:'up'|'down'|'hatch-closed'};
 type Unit={id:string;kind:'door'|'window'|'ladder';parts:{pivot:T.Group;closed:number;open:number;tilt?:T.Group;passive?:boolean;length:number;collision?:Obstacle;tiltSign:number}[];state:'closed'|'open'|'tilted';obstacle?:Obstacle;fold?:T.Group;ladder?:T.Group;openable:boolean;tiltOnly?:boolean;passiveOpen?:boolean;passiveOpenable?:boolean;canTilt?:boolean};
@@ -28,7 +28,7 @@ export class ThreePlanView{
   private readonly daylight=new T.DirectionalLight(0xfff0db,2.8);
   private readonly skylight=new T.HemisphereLight(0xdce9ff,0xa4a093,1.35);
   private walkHeight:1000|1700=1700;private perspective:'first'|'third'='first';private walker=new T.Vector3();
-  private avatar=new T.Group();private cameraRay=new T.Raycaster();private eyeNow=walkerEye(1700);private walkObjectsVisible=true;
+  private avatar=new T.Group();private avatarArms:T.Group[]=[];private avatarLegs:T.Group[]=[];private gaitPhase=0;private gaitBlend=0;private cameraRay=new T.Raycaster();private eyeNow=walkerEye(1700);private walkObjectsVisible=true;
   private walkProject:Building|null=null;private walkLevel='ground';private walkElevation=0;
   private walkBarriers=new Map<string,Obstacle[]>();private unitLevels=new Map<string,string>();
   private travel:{path:WalkPoint[];to:string;progress:number;duration:number;fromEye:number;toEye:number;yaw:number}|null=null;
@@ -58,8 +58,9 @@ export class ThreePlanView{
     const skin=material(0xd0a47d),shirt=material(0x4b7764),pants=material(0x34433f),shoe=material(0x262b29);
     const head=new T.Mesh(new T.SphereGeometry(.17,16,12),skin);head.position.y=1.53;this.avatar.add(head);
     this.box(this.avatar,.34,.58,.22,0,1.08,0,shirt);
-    for(const x of [-.235,.235])this.box(this.avatar,.12,.58,.13,x,1.02,0,shirt);
-    for(const x of [-.09,.09]){this.box(this.avatar,.15,.68,.18,x,.39,0,pants);this.box(this.avatar,.16,.12,.29,x,.06,-.045,shoe);}
+    // Independent pivots at shoulders and hips give the avatar a distance-driven gait.
+    for(const x of [-.235,.235]){const arm=new T.Group();arm.position.set(x,1.31,0);this.avatar.add(arm);this.box(arm,.12,.46,.13,0,-.23,0,shirt);this.box(arm,.105,.12,.12,0,-.52,0,skin);this.avatarArms.push(arm);}
+    for(const x of [-.09,.09]){const leg=new T.Group();leg.position.set(x,.74,0);this.avatar.add(leg);this.box(leg,.15,.68,.18,0,-.34,0,pants);this.box(leg,.16,.12,.29,0,-.68,-.045,shoe);this.avatarLegs.push(leg);}
     this.avatar.visible=false;this.scene.add(this.avatar);
     const ground=new T.Mesh(new T.PlaneGeometry(200,200),material(0xd0d5c8));ground.rotateX(-Math.PI/2);ground.position.y=-.035;this.scene.add(ground);this.ground=ground;
     this.camera.position.set(13,11,15);
@@ -255,7 +256,7 @@ export class ThreePlanView{
     const forward=new T.Vector3(0,0,-1).applyEuler(this.euler);
     this.camera.lookAt(this.walker.clone().addScaledVector(forward,3.5).add(new T.Vector3(0,-.28*scale,0)));
     this.avatar.visible=distance>.45*scale;
-    this.avatar.scale.setScalar(scale);this.avatar.rotation.y=this.yaw;
+    this.avatar.scale.setScalar(scale);
     this.avatar.position.set(this.walker.x,this.walker.y-this.eyeNow,this.walker.z);
   }
   setWalkSite(project:Building,initialLevel='ground',showObjects=true){
@@ -596,7 +597,7 @@ export class ThreePlanView{
   private tick=(now:number)=>{
     if(this.disposed)return;
     const dt=Math.min(.05,Math.max(0,(now-(this.last||now))/1000));this.last=now;
-    const lerp=1-Math.exp(-dt*12);
+    const lerp=1-Math.exp(-dt*12),before=this.walker.clone();
     for(const u of this.units.values()){
       for(const leaf of u.parts){
         const leafOpened=leaf.passive?u.passiveOpen:u.state==='open';
@@ -631,7 +632,14 @@ export class ThreePlanView{
         if(this.floorAllows(next)){this.eyeNow=this.eye();this.walker.set(m(next.x),m(this.walkElevation)+this.eyeNow,m(next.y));}
       }
     }
-    if(this.mode==='walk')this.updateWalkCamera();
+    if(this.mode==='walk'){
+      const delta=this.walker.clone().sub(before),distance=Math.min(.20,delta.length()),gait=walkGait(this.gaitPhase,this.gaitBlend,distance,dt,this.walkHeight);
+      this.gaitPhase=gait.phase;this.gaitBlend=gait.blend;
+      for(let i=0;i<2;i++){const sign=i===0?1:-1;this.avatarLegs[i].rotation.x=sign*gait.leg;this.avatarArms[i].rotation.x=sign*gait.arm;}
+      const heading=Math.hypot(delta.x,delta.z)>.001?Math.atan2(-delta.x,-delta.z):this.yaw;
+      this.avatar.rotation.y+=normalAngle(heading-this.avatar.rotation.y)*lerp;
+      this.updateWalkCamera();
+    }
     if(now-this.hintAt>=120){this.hintAt=now;this.refreshHints();}
     this.renderer.render(this.scene,this.camera);this.frame=requestAnimationFrame(this.tick);
   };
