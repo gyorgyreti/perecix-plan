@@ -1,12 +1,15 @@
+import {validDocuments,type OpeningDocument} from './opening-documents.ts';
+import {fitsOpening,type CatalogOperation} from './catalog.ts';
 import {validateServices, type ServiceSystem} from './services.ts';
 // Canonical plan geometry: integer millimetres, x right, y down, z up.
 // Rectangular and simple orthogonal polygon rooms; shared edges are physical walls.
 export type Room = { id: string; name: string; x: number; y: number; width: number; depth: number; outline?: Point[] };
 export type OpeningOperation =
+  | CatalogOperation
   | {type:'tilt-turn';hingeSide:'left'|'right';direction:'inward';view:'inside'}
   | {type:'double-casement';direction:'inward';view:'inside';handles:'both'}
   | {type:'asymmetric-double';passiveSide:'left'|'right';passiveWidth:number;passiveOpenable:boolean;passiveHandle:boolean;direction:'inward';view:'outside'};
-export type Opening = { id: string; wallId: string; kind: 'door' | 'window' | 'passage'; offset: number; width: number; sill: number; height: number; operation?:OpeningOperation; framePosition?:'exterior-face'|'center' };
+export type Opening = { id: string; wallId: string; kind: 'door' | 'window' | 'passage'; offset: number; width: number; sill: number; height: number; documents?:OpeningDocument[]; operation?:OpeningOperation; framePosition?:'exterior-face'|'center' };
 export type Building = { schema: 1; rooms: Room[]; openings: Opening[]; wallThickness: number; wallHeight: number; exteriorWallThickness?: number; levels?: Level[]; accesses?: AtticAccess[]; bays?: CurvedBay[]; services?:ServiceSystem[] };
 // An attic is a level footprint only; the roof, usable height and slab are not yet specified.
 export type Level = {id:string; name:string; kind:"attic"; elevation:number; floor:Building};
@@ -181,6 +184,7 @@ function rectangleInside(a:Cell,r:Room,walls:Wall[]):boolean{
   });
 }
 function cleanOperation(op:OpeningOperation):OpeningOperation{
+  if('frameDepth' in op)return {...op};
   return op.type==='tilt-turn'?{type:op.type,hingeSide:op.hingeSide,direction:op.direction,view:op.view}:op.type==='double-casement'?{type:op.type,direction:op.direction,view:op.view,handles:op.handles}:
     {type:op.type,passiveSide:op.passiveSide,passiveWidth:op.passiveWidth,passiveOpenable:op.passiveOpenable,passiveHandle:op.passiveHandle,direction:op.direction,view:op.view};
 }
@@ -194,19 +198,25 @@ export function inwardNormal(building:Building,w:Wall):Point{
   return inside?n:{x:-n.x,y:-n.y};
 }
 export function openingFrame(building:Building,w:Wall,o:Opening,frameDepth=0):{a:Point;b:Point}{
+  if(o.operation&&'frameDepth' in o.operation)frameDepth=o.operation.frameDepth;
   const n=inwardNormal(building,w),offset=o.framePosition==='exterior-face'?-w.thickness/2+frameDepth/2:0;
   const shift=(p:Point)=>{const normal=w.curve?{x:(w.curve.center.x-p.x)/w.curve.radius,y:(w.curve.center.y-p.y)/w.curve.radius}:n;return {x:p.x+normal.x*offset,y:p.y+normal.y*offset};};
   return {a:shift(pointAlong(w,o.offset)),b:shift(pointAlong(w,o.offset+o.width))};
 }
 export function openingLeaves(building:Building,w:Wall,o:Opening,frameDepth=0):{hinge:Point;latch:Point;tip:Point;sweep:number;passive:boolean}[]{
-  const op=o.operation;if(!op)return [];
+  const op=o.operation;if(!op||op.type==='fixed'||op.type==='tilt')return [];
   const n=inwardNormal(building,w),{a,b}=openingFrame(building,w,o,frameDepth);
+  if(op.type==='side-hung'){
+    const dx=(b.x-a.x)*op.frameWidth/o.width,dy=(b.y-a.y)*op.frameWidth/o.width;
+    a.x+=dx;a.y+=dy;b.x-=dx;b.y-=dy;
+  }
   const insideLeftAtA=(b.x-a.x)*(-n.y)+(b.y-a.y)*n.x<0;
+  if(op.direction==='outward'){n.x*=-1;n.y*=-1;}
   const leaf=(hinge:Point,latch:Point,passive:boolean)=>{
     const dx=latch.x-hinge.x,dy=latch.y-hinge.y,length=Math.hypot(dx,dy);
     return {hinge,latch,tip:{x:hinge.x+n.x*length,y:hinge.y+n.y*length},sweep:dx*n.y-dy*n.x>0?1:0,passive};
   };
-  if(op.type==='tilt-turn'){
+  if(op.type==='tilt-turn'||op.type==='side-hung'){
     const hingeAtA=op.hingeSide==='left'?insideLeftAtA:!insideLeftAtA;
     return [hingeAtA?leaf(a,b,false):leaf(b,a,false)];
   }
@@ -302,15 +312,21 @@ export function validate(building: Building): void {
     ids.add(o.id);
     const w=walls.get(o.wallId);
     requireValid(w && integer(o.offset,0,MAX) && integer(o.width,200,MAX) && o.offset+o.width<=w.length);
+    if(o.documents!==undefined)requireValid(validDocuments(o.documents));
     if(o.kind==='passage')requireValid(o.operation===undefined&&o.framePosition===undefined&&o.sill===0);
     if(o.framePosition!==undefined)requireValid(o.framePosition==='center'||(o.framePosition==='exterior-face'&&w?.roomIds.length===1));
     if(o.operation!==undefined){
       const op=o.operation;
-      requireValid(op&&w?.roomIds.length===1&&op.direction==='inward');
+      requireValid(op&&typeof op==='object'&&w?.roomIds.length===1);
+      if(op.type==='fixed'||op.type==='side-hung'||op.type==='tilt'){
+        requireValid(fitsOpening(op,o,w!));
+      }else{
+      requireValid(op.direction==='inward'&&!('frameDepth' in op));
       if(op.type==='tilt-turn')requireValid(o.kind==='window'&&op.view==='inside'&&(op.hingeSide==='left'||op.hingeSide==='right'));
       else if(op.type==='double-casement')requireValid(o.kind==='window'&&op.view==='inside'&&op.handles==='both');
       else if(op.type==='asymmetric-double')requireValid(o.kind==='door'&&op.view==='outside'&&(op.passiveSide==='left'||op.passiveSide==='right')&&integer(op.passiveWidth,200,o.width-200)&&typeof op.passiveOpenable==='boolean'&&typeof op.passiveHandle==='boolean');
       else requireValid(false);
+      }
     }
     requireValid(integer(o.sill,0,building.wallHeight) && integer(o.height,200,building.wallHeight) && o.sill+o.height<=building.wallHeight && (o.kind==='window'||o.sill===0));
   }
@@ -439,7 +455,7 @@ export function decode(text: string): Building {
     ...(input.bays===undefined?{}:{bays:input.bays.map(({id,wallId,offset,chord,rise,dimensionsEstimated})=>({id,wallId,offset,chord,rise,dimensionsEstimated}))}),
     ...(input.accesses===undefined?{}:{accesses:input.accesses.map(({id,fromRoom,levelId,kind,x,y,width,depth,dimensionsEstimated})=>({id,fromRoom,levelId,kind,x,y,width,depth,dimensionsEstimated}))}),
     rooms:input.rooms.map(({id,name,x,y,width,depth,outline})=>({id,name,x,y,width,depth,...(outline?{outline:outline.map(({x,y})=>({x,y}))}:{})})),
-    openings:input.openings.map(({id,wallId,kind,offset,width,sill,height,operation,framePosition})=>({id,wallId,kind,offset,width,sill,height,...(operation?{operation:cleanOperation(operation)}:{}),...(framePosition?{framePosition}:{})})) };
+    openings:input.openings.map(({id,wallId,kind,offset,width,sill,height,operation,framePosition,documents})=>({id,wallId,kind,offset,width,sill,height,...(documents?{documents:clone(documents)}:{}),...(operation?{operation:cleanOperation(operation)}:{}),...(framePosition?{framePosition}:{})})) };
 }
 export function sampleBuilding(): Building {
   return {schema:1,wallThickness:200,wallHeight:2700,

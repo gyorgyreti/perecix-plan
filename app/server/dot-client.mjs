@@ -4,8 +4,8 @@ import {fileURLToPath} from 'node:url';
 import {readFileSync} from 'node:fs';
 
 const [path,action,port='14642']=process.argv.slice(2);
-if(!path||!['read','tools','apply','undo'].includes(action)||!/^\d{1,5}$/.test(port)||Number(port)>65535){
-  console.error('Usage: dot-client.mjs PROJECT read|tools|apply|undo [PORT]');process.exit(2);
+if(!path||!['read','tools','openings','apply','undo'].includes(action)||!/^\d{1,5}$/.test(port)||Number(port)>65535){
+  console.error('Usage: dot-client.mjs PROJECT read|tools|openings|apply|undo [PORT]');process.exit(2);
 }
 const endpoint=`http://127.0.0.1:${port}/__plan/project`;
 const server=fileURLToPath(new URL('../mcp-mac.sh',import.meta.url));
@@ -37,6 +37,7 @@ try{
   const model=read(3),view=await viewer();
   if(!equal(model,view))throw new Error('The MCP project does not match the live viewer. No change made.');
   if(action==='read') console.log(JSON.stringify(model));
+  else if(action==='openings')console.log(JSON.stringify(exchange([call(2,'get_opening_catalog')])(2)));
   else if(action==='tools')console.log(JSON.stringify(read(2)));
   else {
     const input=JSON.parse(readFileSync(0,'utf8'));

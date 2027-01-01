@@ -1,3 +1,5 @@
+import {validDocuments} from './opening-documents.ts';
+import {validCatalogShape} from './catalog.ts';
 import {validateServiceShape} from './services.ts';
 import type {Command} from './building';
 
@@ -16,14 +18,16 @@ const string = (v: unknown) => {if (typeof v !== 'string') throw new Error('inva
 const roomFields=['id','name','x','y','width','depth'];
 const patchFields=roomFields.slice(1);
 const openingFields=['id','wallId','kind','offset','width','sill','height'];
-const openingOptional=['operation','framePosition'];
+const openingOptional=['documents','operation','framePosition'];
 const accessFields=['id','fromRoom','levelId','kind','x','y','width','depth','dimensionsEstimated'];
 const accessPatchFields=accessFields.slice(3);
 const accessKind=(v:unknown)=>{if(!['folding-wood-ladder','folding-metal-ladder','telescopic-ladder','fixed-stair'].includes(v as string))throw new Error('invalid-command');};
 const boolean=(v:unknown)=>{if(typeof v!=='boolean')throw new Error('invalid-command');};
 function openingDetail(key:string,value:unknown){
+  if(key==='documents'){if(!validDocuments(value))throw new Error('invalid-command');return;}
   if(key==='framePosition'){if(value!=='center'&&value!=='exterior-face')throw new Error('invalid-command');return;}
   const op=object(value);
+  if(validCatalogShape(op))return;
   if(op.type==='tilt-turn'){
     exact(op,['type','hingeSide','direction','view']);
     if(!['left','right'].includes(op.hingeSide as string)||op.direction!=='inward'||op.view!=='inside')throw new Error('invalid-command');

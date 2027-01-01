@@ -57,11 +57,14 @@ test('chat MCP client verifies active project, edits and undoes, refuses a diffe
     await server.listen();
     const read=await run(path,'read');assert.equal(read.code,0,read.stderr);
     const snapshot=JSON.parse(read.stdout);assert.equal(snapshot.revision,0);assert.equal(snapshot.walls.length,7);
+    const catalog=await run(path,'openings');assert.equal(catalog.code,0,catalog.stderr);
+    const fixed=JSON.parse(catalog.stdout).templates.find(t=>t.operation?.columns===3);
     const wrong=await run(other,'read');assert.equal(wrong.code,1);assert.match(wrong.stderr,/does not match/);
-    const input={expectedProject:snapshot.projectHandle,expectedRevision:0,commands:[{type:'updateRoom',id:'room-2',patch:{name:'Chat study'}}]};
+    const input={expectedProject:snapshot.projectHandle,expectedRevision:0,commands:[{type:'updateRoom',id:'room-2',patch:{name:'Chat study'}},{type:'updateOpening',id:'window-1',patch:fixed}]};
     const edited=await run(path,'apply',input);assert.equal(edited.code,0,edited.stderr);
     const result=JSON.parse(edited.stdout);assert.equal(result.viewerVerified,true);assert.equal(result.project.revision,1);
     assert.equal(result.project.building.rooms[1].name,'Chat study');
+    assert.deepEqual(result.project.building.openings.find(o=>o.id==='window-1').operation,fixed.operation);
     const stale=await run(path,'apply',input);assert.equal(stale.code,1);assert.match(stale.stderr,/revision changed/);
     const undone=await run(path,'undo',{expectedProject:snapshot.projectHandle,expectedRevision:1});assert.equal(undone.code,0,undone.stderr);
     assert.equal(JSON.parse(undone.stdout).project.building.rooms[1].name,'');
