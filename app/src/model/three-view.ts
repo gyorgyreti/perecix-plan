@@ -22,6 +22,9 @@ export class ThreePlanView{
   readonly orbit:OrbitControls;
   private model:T.Group|null=null;
   private whole=false;private ground:T.Mesh;
+  private quality:'fast'|'visual'='visual';private schematicLighting=false;
+  private readonly daylight=new T.DirectionalLight(0xfff0db,2.8);
+  private readonly skylight=new T.HemisphereLight(0xdce9ff,0xa4a093,1.35);
   private walkHeight:1000|1700=1700;private perspective:'first'|'third'='first';private walker=new T.Vector3();
   private avatar=new T.Group();private cameraRay=new T.Raycaster();private eyeNow=walkerEye(1700);private walkObjectsVisible=true;
   private walkProject:Building|null=null;private walkLevel='ground';private walkElevation=0;
@@ -45,8 +48,11 @@ export class ThreePlanView{
     this.renderer.domElement.tabIndex=0;
     this.renderer.domElement.setAttribute('aria-label','3D scene');
     host.appendChild(this.renderer.domElement);
-    this.scene.add(new T.HemisphereLight(0xfffaf0,0x939789,2.4));
-    const sun=new T.DirectionalLight(0xffffff,2.1);sun.position.set(6,14,-4);this.scene.add(sun);
+    this.scene.add(this.skylight,this.daylight,this.daylight.target);
+    this.daylight.shadow.mapSize.set(2048,2048);
+    this.daylight.shadow.bias=-.00015;this.daylight.shadow.normalBias=.025;
+    this.daylight.shadow.radius=2;
+    this.renderer.shadowMap.type=T.PCFShadowMap;
     const skin=material(0xd0a47d),shirt=material(0x4b7764),pants=material(0x34433f),shoe=material(0x262b29);
     const head=new T.Mesh(new T.SphereGeometry(.17,16,12),skin);head.position.y=1.53;this.avatar.add(head);
     this.box(this.avatar,.34,.58,.22,0,1.08,0,shirt);
@@ -63,6 +69,39 @@ export class ThreePlanView{
     canvas.addEventListener('pointerup',this.up);canvas.addEventListener('pointercancel',this.cancel);
     canvas.addEventListener('keydown',this.keyDown);canvas.addEventListener('keyup',this.keyUp);canvas.addEventListener('blur',this.blur);
     this.resize();this.frame=requestAnimationFrame(this.tick);
+  }
+  setQuality(quality:'fast'|'visual'){
+    this.quality=quality;this.refreshLighting();
+  }
+  private refreshLighting(){
+    const visual=this.quality==='visual'&&!this.schematicLighting;
+    this.renderer.shadowMap.enabled=visual;
+    this.renderer.toneMapping=visual?T.ACESFilmicToneMapping:T.NoToneMapping;
+    this.renderer.toneMappingExposure=1.1;
+    this.renderer.setClearColor(visual?0xcbdde9:0xe4e9e9);
+    this.daylight.color.set(visual?0xfff0db:0xffffff);
+    this.daylight.intensity=visual?2.8:2.1;
+    this.skylight.color.set(visual?0xdce9ff:0xfffaf0);
+    this.skylight.groundColor.set(visual?0xa4a093:0x939789);
+    this.skylight.intensity=visual?1.35:2.4;
+    this.daylight.castShadow=visual;
+    const b=this.building?outerBoundsOf(this.building):{x:0,y:0,width:10000,height:10000};
+    const cx=m(b.x+b.width/2),cz=m(b.y+b.height/2),extent=Math.max(9,m(Math.max(b.width,b.height))*.9);
+    this.daylight.target.position.set(cx,0,cz);
+    this.daylight.position.set(cx-extent*.9,extent*1.35,cz+extent*.7);
+    Object.assign(this.daylight.shadow.camera,{left:-extent,right:extent,top:extent,bottom:-extent,near:.1,far:extent*4});
+    this.daylight.shadow.camera.updateProjectionMatrix();
+    const flags=(root:T.Object3D)=>root.traverse(o=>{
+      if(!(o instanceof T.Mesh))return;
+      const mats=Array.isArray(o.material)?o.material:[o.material];
+      const solid=mats.some(mat=>!mat.transparent&&mat.opacity>=.99&&mat.depthWrite);
+      o.castShadow=visual&&solid&&!o.userData.openingTarget;
+      o.receiveShadow=visual&&solid&&!o.userData.openingTarget;
+      // Huge terrain extent should receive shadows but not occlude the whole preview.
+      o.geometry.computeBoundingBox();const bounds=o.geometry.boundingBox;
+      if(bounds&&bounds.getSize(new T.Vector3()).length()>80)o.castShadow=false;
+    });
+    if(this.model)flags(this.model);flags(this.avatar);this.ground.receiveShadow=visual;this.ground.castShadow=false;
   }
   private resize(){
     const w=this.host.clientWidth,h=this.host.clientHeight;if(!w||!h)return;
@@ -93,6 +132,7 @@ export class ThreePlanView{
       else this.resetCamera();
     }
     if(this.mode==='walk'&&attic)this.setMode('orbit');
+    this.schematicLighting=schematic;this.refreshLighting();
   }
   private populateFloor(root:T.Group,building:Building,accesses:AtticAccess[],attic:boolean,services:ServiceView,schematic:boolean,oldStates:Map<string,{state:Unit['state'];passiveOpen?:boolean}>,drawAccesses=true,objects:PlacedObject[]=[]){
     const floor=material(0xb18a61),wallMat=material(0xe1dfd7),white=material(0xf1eee6),wood=material(0x9a6e42),metal=material(0x5e635c);
@@ -185,6 +225,7 @@ export class ThreePlanView{
     }
     this.building=siteGround(building);this.ceiling=null;this.units.clear();this.obstacles=[];
     if(first)this.resetCamera();
+    this.schematicLighting=false;this.refreshLighting();
   }
   private eye(_level=this.walkLevel){return this.walkProject?walkerEye(this.walkHeight):ceilingHeight;}
   setWalkerSettings(perspective:'first'|'third',height:1000|1700){
@@ -264,6 +305,7 @@ export class ThreePlanView{
         const b=outerBoundsOf(l.floor);this.placeWalk({x:b.x+b.width/2,y:b.y+b.height/2,z:l.elevation},l.id,0);
       }else this.resetCamera();
     }
+    this.schematicLighting=false;this.refreshLighting();
   }
   private placeWalk(point:WalkPoint,level:string,yaw:number){
     this.walkLevel=level;this.walkElevation=point.z;this.yaw=yaw;this.pitch=0;

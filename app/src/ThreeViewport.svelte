@@ -41,6 +41,8 @@
     c.setModel(building,accesses,attic,services,schematic,showObjects?objects:[],chimneys,annex);
     if(schematic&&mode==='walk'||mode==='whole'){mode='orbit';c.setMode('orbit');}
   }});
+  let quality=$state<'fast'|'visual'>('visual');
+  $effect(()=>{controller?.setQuality(quality);});
   let spots=$derived(wholeBuilding?walkStartPoints(wholeBuilding):[]);
   const spotName=(name:string)=>language==='hu'?({entry:'Bejárati ajtó',stair:'Pincelejáró teteje',attic:'Padláslétra','annex-attic':'Garázspadlás külső létrája',garage:'Garázskapu előtt'} as Record<string,string>)[name]:({entry:'Entrance',stair:'Top of basement stairs',attic:'Attic ladder','annex-attic':'Garage attic ladder',garage:'Garage entrance'} as Record<string,string>)[name];
   function walkerSettings(){controller?.setWalkerSettings(cameraPerspective,walkerHeight);controller?.renderer.domElement.focus();}
@@ -58,6 +60,7 @@
   {/if}
   {#if mode==='walk'&&spots.length>1}<label class="roof-toggle">{language==='hu'?'Séta kezdőpontja':'Walk starting point'} <select bind:value={startSpot} onchange={startAt}>{#each spots as spot}<option value={spot.id}>{spotName(spot.name)}</option>{/each}</select></label>{/if}
   {#if mode==='whole'}<label class="roof-toggle"><input type="checkbox" bind:checked={showRoof}/>{words.roof}</label>{/if}
+  {#if !schematic}<label class="roof-toggle">{language==='hu'?'Grafika':'Graphics'} <select aria-label={language==='hu'?'Grafikai minőség':'Graphics quality'} bind:value={quality}><option value="fast">{language==='hu'?'Gyors':'Fast'}</option><option value="visual">{language==='hu'?'Látvány':'Visual'}</option></select></label>{/if}
   <label class="roof-toggle"><input type="checkbox" bind:checked={showObjects}/>{language==='hu'?'Objektumok':'Objects'}</label>
   <button onclick={()=>{controller?.resetCamera();controller?.renderer.domElement.focus();}}>{words.reset}</button>
   <span aria-live="polite">{status}</span>
