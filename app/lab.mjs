@@ -221,6 +221,7 @@ function translate() {
   document.documentElement.lang = en ? 'en' : 'hu';
   for (const [id, label] of Object.entries({
     title: 'Objektumlabor|Object Lab',
+    'materials-link': 'Anyaglabor|Material Lab',
     'openings-link': 'Nyílászárók|Openings',
     'doc-form-title':'Dokumentum társítása|Attach document',
     'doc-title-label':'Cím|Title',

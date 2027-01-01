@@ -3,7 +3,7 @@ import type {Building,Wall} from '../building';
 export const patterns=['solid','plaster','stone','brick','wood','tile','subway','laminate','parquet'] as const;
 export type Finish={
   material:string; color:string; pattern:typeof patterns[number];
-  width:number; height:number; angle:number;
+  width:number; height:number; angle:number; scale?:number; grout?:number; relief?:number; roughness?:number;
 };
 export type Patch={finish:Finish; start?:number; end?:number; bottom?:number; top?:number};
 export type Layer={material:string|null; role:string|null; thickness:number|null; status:'known'|'estimated'|'unknown'};
@@ -20,9 +20,12 @@ function fields(x:object,required:string[],optional:string[]=[]){
 }
 const label=(v:unknown)=>typeof v==='string'&&v.trim().length>0&&v.length<=100&&!/[\x00-\x1f]/.test(v);
 const mm=(v:number)=>Number.isSafeInteger(v)&&v>0;
-function validateFinish(f:Finish){
-  fields(f,['material','color','pattern','width','height','angle']);
+export function validateFinish(f:Finish){
+  fields(f,['material','color','pattern','width','height','angle'],['scale','grout','relief','roughness']);
+  const range=(n:number|undefined,min:number,max:number)=>n===undefined||Number.isFinite(n)&&n>=min&&n<=max;
+  check(range(f.scale,.1,10)&&range(f.grout,0,50)&&range(f.relief,0,10)&&range(f.roughness,0,1));
   check(label(f.material)&&typeof f.color==='string'&&/^#[a-fA-F0-9]{6}$/.test(f.color)&&patterns.includes(f.pattern));
+  check((f.grout??0)<Math.min(f.width,f.height));
   check([f.width,f.height].every(n=>mm(n)&&n>=10&&n<=20000)&&Number.isInteger(f.angle)&&f.angle>=0&&f.angle<360);
 }
 function key(t:Treatment){

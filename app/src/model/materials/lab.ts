@@ -1,0 +1,100 @@
+import * as T from 'three';
+import type {Finish} from './model.ts';
+import {Surfaces,boxUV} from './render.ts';
+import {repeat} from './pattern.ts';
+
+// A 1 m wide sample using the very same texels as the lit material.
+function swatch(canvas:HTMLCanvasElement,f:Finish,mat:T.MeshStandardMaterial){
+  const ctx=canvas.getContext('2d')!;
+  const tile=document.createElement('canvas');
+  tile.width=tile.height=256;
+  const source=tile.getContext('2d')!;
+  source.fillStyle=f.color;
+  source.fillRect(0,0,256,256);
+  if(mat.map){
+    const rgba=source.getImageData(0,0,256,256);
+    const data=(mat.map as T.DataTexture).image.data as Uint8Array;
+    for(let i=0;i<rgba.data.length;i+=4){
+      for(let c=0;c<3;c++)rgba.data[i+c]*=data[i]/255;
+    }
+    source.putImageData(rgba,0,0);
+  }
+  const [w,h]=repeat(f);
+  const pattern=ctx.createPattern(tile,'repeat')!;
+  pattern.setTransform(new DOMMatrix().translate(0,canvas.height).rotate(-f.angle)
+    .scale(w*canvas.width/256000,-h*canvas.width/256000));
+  ctx.fillStyle=pattern;
+  ctx.fillRect(0,0,canvas.width,canvas.height);
+}
+
+export function preview(canvas:HTMLCanvasElement,flat:HTMLCanvasElement){
+  const renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:true});
+  renderer.setPixelRatio(Math.min(2,window.devicePixelRatio));
+  renderer.shadowMap.enabled=true;
+  renderer.shadowMap.type=T.PCFShadowMap;
+  const scene=new T.Scene(),group=new T.Group(),surfaces=new Surfaces();
+  const camera=new T.OrthographicCamera(-2,2,2,-2,.1,30);
+  camera.position.set(0,3.8,7);
+  camera.lookAt(0,0,0);
+  const sun=new T.DirectionalLight(0xfff5e5,2.65);
+  sun.position.set(3,5,5);
+  sun.castShadow=true;
+  sun.shadow.mapSize.set(1024,1024);
+  Object.assign(sun.shadow.camera,{left:-2,right:2,top:2,bottom:-2});
+  sun.shadow.normalBias=.003;
+  scene.add(group,sun,new T.HemisphereLight(0xf6faff,0xd4cabe,1.55));
+  function panel(w:number,h:number,d:number,x:number,y:number,z:number){
+    const mesh=new T.Mesh(new T.BoxGeometry(w,h,d),new T.MeshStandardMaterial());
+    mesh.position.set(x,y,z);
+    mesh.castShadow=mesh.receiveShadow=true;
+    group.add(mesh);
+    return mesh;
+  }
+  const back=panel(2.1,1.6,.1,0,0,-.8);
+  const side=panel(.1,1.6,1.5,-1,0,0);
+  const floor=panel(2.1,.1,1.6,0,-.85,-.05);
+  const draw=()=>renderer.render(scene,camera);
+  function reset(){group.rotation.set(0,-.56,0);camera.zoom=1;camera.updateProjectionMatrix();draw();}
+  const resize=new ResizeObserver(()=>{
+    const w=canvas.clientWidth,h=canvas.clientHeight;
+    if(!w||!h)return;
+    const half=1.65*Math.max(1,h/w);
+    Object.assign(camera,{top:half,bottom:-half,left:-half*w/h,right:half*w/h});
+    camera.updateProjectionMatrix();
+    renderer.setSize(w,h,false);
+    draw();
+  });
+  resize.observe(canvas);
+  canvas.onpointerdown=e=>canvas.setPointerCapture(e.pointerId);
+  canvas.onpointermove=e=>{
+    if(!canvas.hasPointerCapture(e.pointerId))return;
+    group.rotation.y+=e.movementX*.01;
+    group.rotation.x=T.MathUtils.clamp(group.rotation.x+e.movementY*.006,-.4,.85);
+    draw();
+  };
+  canvas.onwheel=e=>{
+    e.preventDefault();
+    camera.zoom=T.MathUtils.clamp(camera.zoom*Math.exp(-e.deltaY*.001),.65,3);
+    camera.updateProjectionMatrix();
+    draw();
+  };
+  reset();
+  return {reset,update(wall:Finish,base:Finish,isFloor:boolean){
+    for(const part of [back,side,floor]){
+      const f=part===floor?base:wall;
+      const previous=part.material;
+      part.material=surfaces.material(f);
+      previous.dispose();
+      boxUV(part.geometry,f);
+      part.geometry.attributes.uv.needsUpdate=true;
+    }
+    swatch(flat,isFloor?base:wall,isFloor?floor.material:back.material);
+    draw();
+  },dispose(){
+    resize.disconnect();
+    canvas.onpointerdown=canvas.onpointermove=canvas.onwheel=null;
+    for(const part of [back,side,floor]){part.geometry.dispose();part.material.dispose();}
+    sun.shadow.dispose();
+    renderer.dispose();
+  }};
+}

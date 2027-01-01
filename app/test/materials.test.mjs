@@ -1,13 +1,13 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {Group,BoxGeometry} from 'three';
-import {sample,commands,finish} from './material-sample.mjs';
-import {applyCommand,encode,decode,sampleBuilding,wallsOf} from '../src/model/building.ts';
+import {sample,commands,finish,stack,facing} from './material-sample.mjs';
+import {chimneyView,applyCommand,encode,decode,sampleBuilding,wallsOf} from '../src/model/building.ts';
 import {wallPieces} from '../src/model/scene-geometry.ts';
 import {markings,facePoint} from '../src/model/materials/geometry.ts';
-import {Surfaces,taperArc} from '../src/model/materials/render.ts';
+import {boxUV,Surfaces,taperArc} from '../src/model/materials/render.ts';
 import {patterns} from '../src/model/materials/model.ts';
-import {pixels,uv} from '../src/model/materials/pattern.ts';
+import {maps,uv} from '../src/model/materials/pattern.ts';
 
 test('legacy and scoped round trip, unknown layer, independent clears',()=>{
   assert.deepEqual(decode(encode(sampleBuilding())),sampleBuilding());
@@ -60,7 +60,7 @@ test('actual Three meshes exclude doors and windows, scale continuously on the o
   }
 });
 test('repeatable original patterns and physical board direction',()=>{
-  for(const pattern of patterns)assert.deepEqual(pixels(pattern,32),pixels(pattern,32));
+  for(const pattern of patterns)assert.deepEqual(maps(finish(pattern),32),maps(finish(pattern),32));
   const [u,v]=uv(finish('laminate','#aaaaaa',1200,180,90),0,1200);
   assert.ok(Math.abs(u-1)<1e-9&&Math.abs(v)<1e-9);
 });
@@ -89,10 +89,52 @@ test('stdio materials batch rolls back, persists and undoes as one revision',t=>
   assert.equal(proc.status,0,proc.stderr);
   const responses=proc.stdout.trim().split('\n').map(line=>JSON.parse(line));
   const result=id=>responses.find(x=>x.id===id).result;
-  for(const name of ['setWallFace','setFloorFinish','setWallLayers'])assert.ok(JSON.stringify(result(2)).includes(name));
+  for(const name of ['setWallFace','setFloorFinish','setWallLayers','setChimneyFinish'])assert.ok(JSON.stringify(result(2)).includes(name));
   assert.equal(result(3).isError,true);
   assert.equal(JSON.parse(result(4).content[0].text).revision,1);
   assert.deepEqual(JSON.parse(result(5).content[0].text).building,sample());
   assert.equal(store.read().revision,2);
   assert.deepEqual(store.read().building,sampleBuilding());
+});
+
+test('chimney appearance is independent, persists on structural edits and clears explicitly',()=>{
+  const b=sample(),stackView=chimneyView(b)[0];
+  assert.equal(stackView.material,'concrete');
+  assert.deepEqual(stackView.finish,facing.finish);
+  const updated=applyCommand(b,{...stack,chimney:{...stack.chimney,material:'metal'}});
+  assert.deepEqual(decode(encode(updated)).chimneys[0].finish,facing.finish);
+  const cleared=applyCommand(updated,{...facing,finish:null});
+  assert.equal(cleared.chimneys[0].finish,undefined);
+  assert.equal(cleared.chimneys[0].material,'metal');
+  assert.throws(()=>applyCommand(b,{...facing,id:'absent'}));
+  for(const patch of [{scale:0},{relief:11},{grout:-1},{grout:32,height:32},{roughness:1.1},{roughness:null}]){
+    assert.throws(()=>applyCommand(b,{...facing,finish:{...facing.finish,...patch}}));
+  }
+  const up=applyCommand(b,{type:'addLevel',id:'up',kind:'storey',name:'Up',elevation:3000,room:{...b.rooms[0],id:'upper'}});
+  assert.equal(chimneyView(up,'up')[0].finishOffset,3000);
+});
+test('metric chimney UVs, linear bump map, physical joints and shared texture lifetime',()=>{
+  const f=facing.finish,geo=new BoxGeometry(.5,1.5,.4);
+  boxUV(geo,f,3000);
+  const pos=geo.attributes.position,coords=geo.attributes.uv,normals=geo.attributes.normal;
+  for(let i=0;i<pos.count;i++){
+    if(normals.getY(i))continue;
+    assert.equal(coords.getY(i),pos.getY(i)>0?30:20);
+    assert.ok(coords.getX(i)>=-1e-6&&coords.getX(i)<=2.00001);
+  }
+  assert.deepEqual(uv({...f,scale:2},500,300),[1,1]);
+  const surfaces=new Surfaces(),a=surfaces.material(f),b=surfaces.material({...f,relief:0});
+  assert.equal(a.bumpMap,b.bumpMap);
+  assert.equal(a.bumpScale,.96);
+  assert.equal(b.bumpScale,0);
+  assert.equal(a.roughness,.85);
+  assert.equal(a.bumpMap.colorSpace,'');
+  assert.notDeepEqual(maps(f,64).height,maps({...f,grout:0},64).height);
+  for(const pattern of patterns.filter(x=>x!=='solid'))assert.ok(new Set(maps({...f,pattern},64).height).size>2);
+  let disposed=0;
+  a.bumpMap.addEventListener('dispose',()=>disposed++);
+  a.dispose();
+  assert.equal(disposed,0);
+  b.dispose();
+  assert.equal(disposed,1);
 });

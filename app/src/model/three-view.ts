@@ -1,4 +1,4 @@
-import {Surfaces,taperArc} from './materials/render';
+import {Surfaces,taperArc,boxUV} from './materials/render';
 import {divisions} from './catalog.ts';
 import * as T from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
@@ -331,7 +331,12 @@ export class ThreePlanView{
     return !stairs.some(s=>containsPoint(s.flight,point)||containsPoint(s.landing,point));
   }
   private drawChimneys(root:T.Group,chimneys:ChimneyView[]){
-    for(const c of chimneys)this.box(root,m(c.width),m(c.top-c.bottom),m(c.depth),m(c.x),m((c.top+c.bottom)/2),m(c.y),material(c.material==='metal'?0x777e81:0x9b8071));
+    const surfaces=new Surfaces();
+    for(const c of chimneys){
+      const mat=c.finish?surfaces.material(c.finish):material(c.material==='metal'?0x777e81:0x9b8071);
+      const mesh=this.box(root,m(c.width),m(c.top-c.bottom),m(c.depth),m(c.x),m((c.top+c.bottom)/2),m(c.y),mat);
+      if(c.finish)boxUV(mesh.geometry,c.finish,c.finishOffset??c.bottom);
+    }
   }
   private drawAnnexLadder(root:T.Group,annex:Outbuilding){
     const a=annex.attic;if(!a)return;

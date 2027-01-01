@@ -2,7 +2,7 @@ import * as T from 'three';
 import type {Building,Wall} from '../building';
 import type {WallPiece} from '../scene-geometry';
 import {floorFinish,type Finish} from './model.ts';
-import {pixels,uv} from './pattern.ts';
+import {maps,uv,defaultRelief,defaultRoughness} from './pattern.ts';
 import {clipPatch,facePoint} from './geometry.ts';
 
 // Match both radii exactly at every facet joint instead of overlapping boxes.
@@ -19,24 +19,55 @@ export function taperArc(box:T.BoxGeometry,p:WallPiece){
   box.computeVertexNormals();
 }
 
+// Local box axes are in metres. Align all four vertical faces to the same courses.
+export function boxUV(geo:T.BoxGeometry,f:Finish,base=0){
+  const {position,normal,uv:coords}=geo.attributes;
+  const {width,height,depth}=geo.parameters;
+  for(let i=0;i<position.count;i++){
+    const x=position.getX(i),y=position.getY(i),z=position.getZ(i);
+    const nx=normal.getX(i),nz=normal.getZ(i);
+    const across=nx ? depth/2-nx*z : width/2+(nz||1)*x;
+    const up=normal.getY(i) ? depth/2-z : height/2+y;
+    const [u,v]=uv(f,across*1000,up*1000+base);
+    coords.setXY(i,u,v);
+  }
+}
+function texture(data:Uint8Array,bump=false){
+  const map=new T.DataTexture(data,256,256,bump?T.RedFormat:T.RGBAFormat);
+  map.wrapS=map.wrapT=T.RepeatWrapping;
+  map.colorSpace=bump?T.NoColorSpace:T.SRGBColorSpace;
+  map.generateMipmaps=true;
+  map.minFilter=T.LinearMipmapLinearFilter;
+  map.magFilter=T.LinearFilter;
+  map.needsUpdate=true;
+  return map;
+}
 export class Surfaces {
-  private maps=new Map<string,T.DataTexture>();
-  private material(f:Finish,order=0){
-    let map=this.maps.get(f.pattern);
-    if(!map&&f.pattern!=='solid'){
-      map=new T.DataTexture(pixels(f.pattern,256),256,256);
-      map.wrapS=map.wrapT=T.RepeatWrapping;
-      map.colorSpace=T.SRGBColorSpace;
-      map.generateMipmaps=true;
-      map.minFilter=T.LinearMipMapLinearFilter;
-      map.magFilter=T.LinearFilter;
-      map.needsUpdate=true;
-      this.maps.set(f.pattern,map);
+  private cache=new Map<string,{color:T.DataTexture;height:T.DataTexture;refs:number}>();
+  material(f:Finish,order=0){
+    const key=JSON.stringify([f.pattern,f.width,f.height,f.grout]);
+    let pair=this.cache.get(key);
+    if(!pair&&f.pattern!=='solid'){
+      const data=maps(f);
+      pair={color:texture(data.color),height:texture(data.height,true),refs:0};
+      this.cache.set(key,pair);
     }
-    const mat=new T.MeshStandardMaterial({color:f.color,map:map??null,side:T.DoubleSide,
-      roughness:['tile','subway'].includes(f.pattern)?.35:.86,
+    const mat=new T.MeshStandardMaterial({color:f.color,map:pair?.color??null,side:T.DoubleSide,
+      bumpMap:pair?.height??null,bumpScale:(f.relief??defaultRelief(f.pattern))*.24,
+      roughness:f.roughness??defaultRoughness(f.pattern),
       polygonOffset:order>0,polygonOffsetFactor:order?-1:0,polygonOffsetUnits:-2*order});
-    if(map)mat.addEventListener('dispose',()=>{if(this.maps.delete(f.pattern))map.dispose();});
+    if(pair){
+      pair.refs++;
+      const release=()=>{
+        mat.removeEventListener('dispose',release);
+        if(--pair.refs===0){
+          this.cache.delete(key);
+          pair.color.dispose();
+          pair.height.dispose();
+        }
+      };
+      mat.addEventListener('dispose',release);
+    }
     return mat;
   }
   floor(b:Building,id:string,geo:T.ShapeGeometry){
