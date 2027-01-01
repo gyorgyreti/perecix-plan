@@ -1,3 +1,4 @@
+import {laundry,radiator,fanCoil} from './models/appliances.mjs';
 import {sanitary} from './models/sanitary.mjs';
 import * as T from 'three';
 import { parts } from './geometry.mjs';
@@ -24,8 +25,11 @@ export function coplanarDepthRanks(shapes) {
   }
   return ranks;
 }
-export function model(shapes, {quality='visual'}={}) {
+export function model(shapes, {quality='visual',technical={},doorSide}={}) {
   const {id,p}=shapes.design??{};
+  if(id==='washer'||id==='dryer')return laundry(id,p,quality);
+  if(id==='radiator')return radiator(p,quality,technical,doorSide);
+  if(id==='fan-coil')return fanCoil(p,quality);
   if(['bath','basin','corner-bath','wc','tap','bath-vanity','sink'].includes(id))return sanitary(id,p,quality);
   const group = new T.Group();
   const ranks=coplanarDepthRanks(shapes);
@@ -73,9 +77,9 @@ export function projection(shapes,symbol=null) {
 export const household = {
   categories,
   items: catalog,
-  preview(o, p) {
+  preview(o, p, technical={}) {
     const shapes = parts(o, p);
-    return { group: model(shapes), plan: projection(shapes,planSymbol(o.id,p)) };
+    return { group: model(shapes,{technical}), plan: projection(shapes,planSymbol(o.id,p)) };
   },
 };
 
@@ -91,7 +95,7 @@ export function placedPreview(item, { levels, services = [] }) {
   const level = levels.find((l) => l.id === pos?.levelId);
   if (!level || !pos || !o) throw new Error('placement');
   const shapes = parts(o, item.parameters);
-  const group = model(shapes);
+  const group = model(shapes,{technical:item.technical});
   group.position.set(pos.x, level.elevation + pos.z, pos.y);
   group.rotation.y = (-item.rotation * Math.PI) / 180;
   return {

@@ -91,3 +91,55 @@ test('sanitary shells have recessed surfaces, exact extents and smooth normals i
   assert.equal(obs.length, 1);
   assert.equal(penetrationDepth({ x: 1100, y: 1100 }, 5, obs[0]), 0);
 });
+test('radiator ports only render on supported, unambiguous sides', async () => {
+  const { radiatorDoorSide } = await import('../src/model/object-catalog/door-side.ts');
+  const { wallsOf, emptyBuilding } = await import('../src/model/building.ts');
+  const b = {
+    ...emptyBuilding(),
+    rooms: [{ id: 'room', x: 0, y: 0, width: 5000, depth: 3000, name: 'Room' }],
+  };
+  const walls = wallsOf(b),
+    wall = walls.find((w) => w.a.y === 0 && w.b.y === 0);
+  const value = (value) => ({ value, origin: 'provided' });
+  const technical = {
+    connectionArrangement: value('opposite-sides'),
+    supplySide: value('door-side'),
+    returnSide: value('right'),
+  };
+  const obj = {
+    item: { type: 'radiator', rotation: 0, parameters: { width: 1000, depth: 120 }, technical },
+    position: { x: 2000, y: 300 },
+  };
+  const doors = [{ kind: 'door', wallId: wall.id, offset: 200, width: 800 }];
+  b.openings = doors;
+  const side = radiatorDoorSide(b, walls, obj);
+  assert.equal(side, 'left');
+  const names = (technical, doorSide) => {
+    const group = model(parts(get('radiator')), { technical, doorSide });
+    const ports = new Set(group.children.map((m) => m.name).filter(Boolean));
+    dispose(group);
+    return [...ports];
+  };
+  assert.deepEqual(names(technical, side), ['supply-left', 'return-right']);
+  assert.deepEqual(names(technical), ['return-right']);
+  assert.deepEqual(names({ ...technical, supplySide: value('right') }), []);
+  assert.deepEqual(names({}), []);
+  b.openings.push({ ...doors[0], offset: 4000 });
+  assert.equal(radiatorDoorSide(b, walls, obj), undefined);
+});
+test('smooth front glass, compatible sizes and lower fast tessellation', () => {
+  for (const id of ['washer', 'dryer', 'radiator', 'fan-coil']) {
+    const s = parts(get(id));
+    const counts = ['fast', 'visual'].map((quality) => {
+      const g = model(s, { quality }),
+        p = resolve(get(id).fields);
+      const b = new T.Box3().setFromObject(g);
+      near(b.min.length(), 0);
+      near(b.max.distanceTo(new T.Vector3(p.width, p.height, p.depth)), 0);
+      if (['washer', 'dryer'].includes(id)) assert.ok(g.getObjectByName('porthole').material.transparent);
+      dispose(g);
+      return g.children.reduce((sum, m) => sum + m.geometry.attributes.position.count, 0);
+    });
+    assert.ok(counts[0] < counts[1]);
+  }
+});
