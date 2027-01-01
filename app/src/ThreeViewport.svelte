@@ -9,7 +9,7 @@
   let {building,accesses,attic,language,services={routes:[],devices:[]},schematic=false,wholeBuilding=null,levelId='ground',objects=[]}:{building:Building;accesses:AtticAccess[];attic:boolean;language:Language;services?:ServiceView;schematic?:boolean;wholeBuilding?:Building|null;levelId?:string;objects?:PlacedObject[]}=$props();
   let host:HTMLDivElement;
   let controller=$state.raw<ThreePlanView|null>(null);
-  let mode=$state<'orbit'|'walk'|'whole'>('orbit'),showRoof=$state(true),showObjects=$state(true),startSpot=$state('entry'),message=$state(''),failed=$state(false);
+  let mode=$state<'orbit'|'walk'|'whole'>('orbit'),showRoof=$state(true),showObjects=$state(true),cameraPerspective=$state<'first'|'third'>('first'),walkerHeight=$state<1000|1700>(1700),startSpot=$state('entry'),message=$state(''),failed=$state(false);
   const words=$derived(language==='hu'?{
     orbit:'Körbejárás',walk:'Belső séta',whole:'Teljes épület',roof:'Becsült nyeregtető',wholeHint:'Minden szint együtt · a tető alakja, iránya és magassága becsült · csak bemutató',reset:'Kamera visszaállítása',intro:'Forgatás: húzás · nagyítás: görgetés · nyílászáró: kattintás',
     walkHint:'WASD: járás · nyilak / húzás: körülnézés · kattintás / E: célzott nyitás-zárás · F: lépcső/feljáró közelében szintváltás · T: bukó állás · Shift+kattintás: passzív ajtószárny',
@@ -26,7 +26,7 @@
     if(next==='orbit'&&(mode==='whole'||mode==='walk'))controller?.setModel(building,accesses,attic,services,schematic,showObjects?objects:[]);
     mode=next;message='';
     if(next==='whole'&&wholeBuilding)controller?.setWholeModel(wholeBuilding,showRoof,showObjects);
-    else if(next==='walk'&&wholeBuilding)controller?.setWalkSite(wholeBuilding,levelId,showObjects);
+    else if(next==='walk'&&wholeBuilding){controller?.setWalkSite(wholeBuilding,levelId,showObjects);controller?.setWalkerSettings(cameraPerspective,walkerHeight);}
     else if(next!=='whole')controller?.setMode(next);
     controller?.renderer.domElement.focus();
   }
@@ -43,6 +43,7 @@
   }});
   let spots=$derived(wholeBuilding?walkStartPoints(wholeBuilding):[]);
   const spotName=(name:string)=>language==='hu'?({entry:'Bejárati ajtó',stair:'Pincelejáró teteje',attic:'Padláslétra',garage:'Garázskapu előtt'} as Record<string,string>)[name]:({entry:'Entrance',stair:'Top of basement stairs',attic:'Attic ladder',garage:'Garage entrance'} as Record<string,string>)[name];
+  function walkerSettings(){controller?.setWalkerSettings(cameraPerspective,walkerHeight);controller?.renderer.domElement.focus();}
   function startAt(){controller?.setWalkStart(startSpot);controller?.renderer.domElement.focus();}
   let levelName=$derived(message.startsWith('level:')?(message==='level:ground'?(language==='hu'?'Földszint':'Ground floor'):wholeBuilding?.levels?.find(l=>l.id===message.slice(6))?.name??''):'');
   let status=$derived(levelName|| (message==='travelling'?(language==='hu'?'Szintváltás…':'Moving between levels…'):message==='open-hatch'?(language==='hu'?'Előbb nyisd ki a feljárót E-vel.':'Open the hatch with E first.'):message==='no-access'?(language==='hu'?'Nincs elérhető lépcső vagy feljáró a közelben.':'No nearby stair or ladder.'):message==='opened'?words.opened:message==='closed'?words.closed:message==='tilted'?words.tilted:message==='no-target'?words.noTarget:''));
@@ -51,6 +52,10 @@
   <button class={{active:mode==='orbit'}} aria-pressed={mode==='orbit'} onclick={()=>select('orbit')}>{words.orbit}</button>
   <button class={{active:mode==='walk'}} aria-pressed={mode==='walk'} disabled={schematic} onclick={()=>select('walk')}>{words.walk}</button>
   {#if wholeBuilding&&!schematic}<button class={{active:mode==='whole'}} aria-pressed={mode==='whole'} onclick={()=>select('whole')}>{words.whole}</button>{/if}
+  {#if mode==='walk'}
+    <label class="roof-toggle">{language==='hu'?'Kamera':'Camera'} <select aria-label={language==='hu'?'Kamera':'Camera'} bind:value={cameraPerspective} onchange={walkerSettings} disabled={message==='travelling'}><option value="first">FPS · {language==='hu'?'Belső':'First person'}</option><option value="third">TPS · {language==='hu'?'Külső':'Third person'}</option></select></label>
+    <label class="roof-toggle">{language==='hu'?'Karakter magassága':'Character height'} <select aria-label={language==='hu'?'Karakter magassága':'Character height'} bind:value={walkerHeight} onchange={walkerSettings} disabled={message==='travelling'}><option value={1700}>170 cm</option><option value={1000}>100 cm</option></select></label>
+  {/if}
   {#if mode==='walk'&&spots.length>1}<label class="roof-toggle">{language==='hu'?'Séta kezdőpontja':'Walk starting point'} <select bind:value={startSpot} onchange={startAt}>{#each spots as spot}<option value={spot.id}>{spotName(spot.name)}</option>{/each}</select></label>{/if}
   {#if mode==='whole'}<label class="roof-toggle"><input type="checkbox" bind:checked={showRoof}/>{words.roof}</label>{/if}
   <label class="roof-toggle"><input type="checkbox" bind:checked={showObjects}/>{language==='hu'?'Objektumok':'Objects'}</label>

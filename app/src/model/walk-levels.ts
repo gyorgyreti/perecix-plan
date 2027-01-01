@@ -43,3 +43,10 @@ export function floorContains(building:Building,p:Point,padding=0){
   const b=outerBoundsOf(building);
   return p.x>=b.x+padding&&p.x<=b.x+b.width-padding&&p.y>=b.y+padding&&p.y<=b.y+b.height-padding;
 }
+
+// True visual character height; first-person eyes are slightly below the crown.
+export const walkerEye=(height:1000|1700)=>height*.94/1000;
+export function followCameraOffset(yaw:number,pitch:number,height:1000|1700){
+  const scale=height/1700,back=3.0*scale,side=.45*scale;
+  return {x:Math.sin(yaw)*back+Math.cos(yaw)*side,y:(.4-Math.sin(pitch)*.52)*scale,z:Math.cos(yaw)*back-Math.sin(yaw)*side};
+}

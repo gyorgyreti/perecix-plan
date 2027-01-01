@@ -31,3 +31,10 @@ test('walk arrows look independently of WASD, including combined movement and pi
   assert.deepEqual(walkControls(keys('w','s','a','d','arrowleft','arrowright','arrowup','arrowdown'),0,0,.5),{yaw:0,pitch:0,forward:0,strafe:0});
   assert.deepEqual(walkControls(keys('s','a'),.4,.2,.1),{yaw:.4,pitch:.2,forward:-1,strafe:-1});
 });
+test('walker eye and chase-camera dimensions scale with selected actual character height',async()=>{
+ const {walkerEye,followCameraOffset}=await import('../src/model/walk-levels.ts');
+ assert.equal(walkerEye(1700),1.598);assert.equal(walkerEye(1000),.94);
+ const a=followCameraOffset(0,0,1700),b=followCameraOffset(0,0,1000);
+ assert.ok(a.z>0&&a.x>0&&a.y>0);assert.ok(b.z<a.z&&b.y<a.y);
+ assert.ok(followCameraOffset(Math.PI/2,0,1700).x>2);
+});
