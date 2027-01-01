@@ -13,4 +13,13 @@ if [ ! -x node_modules/.bin/tauri ]; then
   printf '%s\n' 'Plan dependencies are not ready. Install the pinned packages from the approved cache first.' >&2
   exit 1
 fi
+# First run opens a private synthetic sample, never a real house or an existing file.
+if [ -z "${PERECIX_PLAN_PROJECT:-}" ]; then
+    project_dir="$HOME/Library/Application Support/hu.perecix.plan"
+    (umask 077; mkdir -p "$project_dir")
+    export PERECIX_PLAN_PROJECT="$project_dir/sample.sqlite"
+    if [ ! -e "$PERECIX_PLAN_PROJECT" ]; then
+        node --experimental-strip-types server/project-cli.mjs sample "$PERECIX_PLAN_PROJECT" >/dev/null
+    fi
+fi
 exec npm run tauri -- dev

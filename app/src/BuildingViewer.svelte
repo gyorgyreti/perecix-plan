@@ -1,0 +1,102 @@
+<script lang="ts">
+  import {onMount} from 'svelte';
+  import {decode,roomArea,sampleBuilding,type Building} from './model/building';
+  import {copy,type Language} from './i18n';
+  import FloorPlan from './FloorPlan.svelte';
+  import SpatialPreview from './SpatialPreview.svelte';
+  let {language,view}:{language:Language;view:'2d'|'3d'}=$props();
+  let t=$derived(copy[language]);
+  let building=$state<Building>(sampleBuilding());
+  let revision=$state<number|null>(null);
+  let live=$state(false);
+  let failed=$state(false);
+  let selected=$state('');
+  let zoom=$state(1),panX=$state(0),panY=$state(0),yaw=$state(Math.PI/4),pitch=$state(.55);
+  let pointer:{id:number;x:number;y:number;orbit:boolean}|null=null;
+  let inFlight=false;
+  const fmt=(n:number)=>new Intl.NumberFormat(language,{maximumFractionDigits:2}).format(n);
+  const label=(id:string)=>{const i=building.rooms.findIndex(r=>r.id===id);return building.rooms[i]?.name||`${t.room} ${i+1}`;};
+  async function refresh(){
+    if(inFlight)return;inFlight=true;
+    try{
+      const response=await fetch('/__plan/project',{headers:{'X-Perecix-Viewer':'1'},cache:'no-store',signal:AbortSignal.timeout(2500)});
+      if(response.status===404){live=false;failed=revision!==null;return;}
+      if(!response.ok)throw new Error();
+      const result=await response.json();
+      if(result.schema!==1||!Number.isSafeInteger(result.revision)||result.revision<0)throw new Error();
+      if(revision!==result.revision){
+        building=decode(JSON.stringify(result.building));
+        revision=result.revision;
+        if(!building.rooms.some(r=>r.id===selected))selected='';
+      }
+      live=true;failed=false;
+    }catch{live=false;failed=true;}finally{inFlight=false;}
+  }
+  onMount(()=>{void refresh();const timer=setInterval(refresh,750);return()=>clearInterval(timer);});
+  const clamp=(n:number,a:number,b:number)=>Math.max(a,Math.min(b,n));
+  function reset(){zoom=1;panX=0;panY=0;yaw=Math.PI/4;pitch=.55;}
+  function down(e:PointerEvent){
+    if(e.button!==0&&e.button!==1)return;
+    pointer={id:e.pointerId,x:e.clientX,y:e.clientY,orbit:view==='3d'&&!e.shiftKey&&e.button===0};
+  }
+  function move(e:PointerEvent){
+    if(!pointer||pointer.id!==e.pointerId)return;
+    if(!e.buttons){pointer=null;return;}
+    const dx=e.clientX-pointer.x,dy=e.clientY-pointer.y;
+    if(dx===0&&dy===0)return;
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    if(pointer.orbit){yaw=(yaw+dx*.008)%(2*Math.PI);pitch=clamp(pitch+dy*.006,.15,1.35);}
+    else{panX+=dx;panY+=dy;}
+    pointer={...pointer,x:e.clientX,y:e.clientY};
+  }
+  function release(){pointer=null;}
+  function wheel(e:WheelEvent){e.preventDefault();zoom=clamp(zoom*Math.exp(-e.deltaY*.0015),.25,8);}
+  function wheelNavigation(node:HTMLElement){node.addEventListener('wheel',wheel,{passive:false});return ()=>node.removeEventListener('wheel',wheel);}
+  function key(e:KeyboardEvent){
+    if(e.key==='+'||e.key==='=')zoom=clamp(zoom*1.2,.25,8);
+    else if(e.key==='-')zoom=clamp(zoom/1.2,.25,8);
+    else if(e.key==='0')reset();
+    else if(e.key==='ArrowLeft')view==='3d'?yaw-=.15:panX+=25;
+    else if(e.key==='ArrowRight')view==='3d'?yaw+=.15:panX-=25;
+    else if(e.key==='ArrowUp')view==='3d'?pitch=clamp(pitch+.1,.15,1.35):panY+=25;
+    else if(e.key==='ArrowDown')view==='3d'?pitch=clamp(pitch-.1,.15,1.35):panY-=25;
+    else return;
+    e.preventDefault();
+  }
+</script>
+<div class="tools">
+  <span class="project">{revision===null?t.sample:t.project} · {building.rooms.length} {t.room.toLowerCase()} · {t.area}: {fmt(building.rooms.reduce((n,r)=>n+roomArea(r),0))} m²</span>
+  <div class="actions">
+    {#if revision!==null}<span class="revision">{t.revision} {revision}</span>{/if}
+    <button onclick={()=>zoom=clamp(zoom/1.2,.25,8)} aria-label={t.zoomOut}>−</button>
+    <button onclick={reset} title={t.resetView}>{Math.round(zoom*100)}%</button>
+    <button onclick={()=>zoom=clamp(zoom*1.2,.25,8)} aria-label={t.zoomIn}>+</button>
+  </div>
+</div>
+<div class="badges"><span>{live?t.liveProject:failed?t.projectOffline:t.sampleOnly}</span><span>{t.engineeringUnchecked}</span></div>
+<section class="canvas" aria-label={view==='2d'?t.view2d:t.view3d}>
+  <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions (The custom camera application is keyboard and pointer operable.) -->
+  <div class="viewport" role="application" aria-label={view==='2d'?t.navigationHint:t.orbitHint} tabindex="0"
+       onpointerdown={down} onpointermove={move} onpointerup={release} onpointercancel={release} onpointerleave={()=>{if(!pointer)return;release();}}
+       {@attach wheelNavigation} onkeydown={key}>
+    {#if building.rooms.length}
+      <div class="projection" style:transform={`translate(${panX}px,${panY}px) scale(${zoom})`}>
+      {#if view==='2d'}<FloorPlan {building} {selected} roomLabel={label} select={id=>selected=id} locale={language}/>
+      {:else}<SpatialPreview {building} roomLabel={label} {yaw} {pitch}/>{/if}
+      </div>
+    {:else}<p>{t.emptyViewer}</p>{/if}
+  </div>
+  <div class="hint">{view==='2d'?t.planHint:t.spatialHint} · {view==='2d'?t.navigationHint:t.orbitHint}</div>
+</section>
+<p class="hint">{t.aiOnly}</p>
+<style>
+  .tools,.actions,.badges{display:flex;flex-wrap:wrap;gap:8px;align-items:center;}
+  .tools{justify-content:space-between;margin-bottom:8px}.project{font-weight:600;font-size:13px;}
+  button{font:inherit;font-size:12px;color:var(--text);background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:8px;cursor:pointer}
+  .revision,.badges{font-size:12px;color:var(--muted)}
+  .badges{margin-bottom:12px}.badges span{background:var(--surface-2);border-radius:999px;padding:6px 9px;}
+  .canvas{height:clamp(380px,calc(100vh - 240px),800px);background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);display:flex;flex-direction:column;overflow:hidden;padding:8px;min-width:0;}
+  .viewport{flex:1;min-height:0;overflow:hidden;touch-action:none;cursor:grab;display:grid;place-items:center;}
+  .viewport:active{cursor:grabbing}.projection{width:100%;height:100%;transform-origin:center;pointer-events:auto}
+  .hint{font-size:12px;color:var(--muted);padding:4px;}
+</style>

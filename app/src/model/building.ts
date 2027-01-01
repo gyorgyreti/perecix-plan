@@ -91,7 +91,7 @@ export function applyCommand(building: Building, command: Command): Building {
   const before=wallsOf(building),after=wallsOf(next);
   for (const o of next.openings) {
     const old=before.find(w=>w.id===o.wallId), updated=after.find(w=>w.id===o.wallId);
-    if (old && old.roomIds.length>1) requireValid(updated && old.roomIds.every(id=>updated.roomIds.includes(id)));
+    if (old) requireValid(updated && old.roomIds.length===updated.roomIds.length && old.roomIds.every(id=>updated.roomIds.includes(id)));
   }
   return next;
 }

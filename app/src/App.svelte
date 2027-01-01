@@ -1,7 +1,7 @@
 <script lang="ts">
   import AppWindow from 'perecix-common/AppWindow.svelte';
   import NavItem from 'perecix-common/NavItem.svelte';
-  import BuildingEditor from './BuildingEditor.svelte';
+  import BuildingViewer from './BuildingViewer.svelte';
   import { copy, type Language } from './i18n';
 
   type View = '2d' | '3d' | 'settings';
@@ -39,7 +39,7 @@
       <div class="row"><b>{t.theme}</b><div class="choices"><button class={["btn", { on: theme === 'light' }]} aria-pressed={theme === 'light'} onclick={() => (theme = 'light')}>{t.light}</button><button class={["btn", { on: theme === 'dark' }]} aria-pressed={theme === 'dark'} onclick={() => (theme = 'dark')}>{t.dark}</button></div></div>
     </section>
   {/if}
-  <div hidden={view==='settings'}><BuildingEditor {language} view={view==='3d'?'3d':'2d'}/></div>
+  <div hidden={view==='settings'}><BuildingViewer {language} view={view==='3d'?'3d':'2d'}/></div>
 </AppWindow>
 
 <style>

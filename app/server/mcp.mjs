@@ -1,0 +1,69 @@
+// Local stdio server. One explicitly selected project; no filesystem or account tools.
+import { createInterface } from 'node:readline';
+import { ProjectStore } from './project-store.mjs';
+const path=process.argv[2];
+if(!path || process.argv.length!==3){console.error('Usage: node mcp.mjs <project.sqlite>');process.exit(2);}
+let store;
+try {store=new ProjectStore(path);} catch(error){console.error(error.message);process.exit(1);}
+
+const legacy=['2025-11-25','2025-06-18','2025-03-26'];
+const serverInfo={name:'perecix-plan',version:'0.1.0'};
+const capabilities={tools:{}};
+const integer={type:'integer'}, str={type:'string'};
+const obj=(properties,required=Object.keys(properties))=>({type:'object',properties,required,additionalProperties:false});
+const kind=v=>({const:v,type:'string'});
+const room=obj({id:str,name:str,x:integer,y:integer,width:integer,depth:integer});
+const patch=obj({name:str,x:integer,y:integer,width:integer,depth:integer},[]);
+const opening=obj({id:str,wallId:str,kind:{enum:['door','window']},offset:integer,width:integer,sill:integer,height:integer});
+const command={oneOf:[
+  obj({type:kind('addRoom'),room}),
+  obj({type:kind('updateRoom'),id:str,patch}),
+  obj({type:kind('addOpening'),opening}),
+  obj({type:kind('removeOpening'),id:str}),
+  obj({type:kind('wallDimensions'),thickness:integer,height:integer})
+]};
+const revision={type:'integer',minimum:0};
+const tools=[
+  {name:'get_project',description:'Read the selected local project and revision. All dimensions are integer millimetres. Engineering compliance is not verified.',inputSchema:obj({}),annotations:{readOnlyHint:true}},
+  {name:'get_history',description:'Read the most recent 50 revision records.',inputSchema:obj({}),annotations:{readOnlyHint:true}},
+  {name:'apply_commands',description:'Atomically apply 1–50 validated building commands to the exact expected revision. Read the project first. If any command is invalid nothing is saved. Structural and regulatory compliance is not verified.',inputSchema:obj({expectedRevision:revision,commands:{type:'array',minItems:1,maxItems:50,items:command}}),annotations:{readOnlyHint:false,destructiveHint:true,idempotentHint:false,openWorldHint:false}},
+  {name:'undo',description:'Undo one committed change, creating a new revision. Read the project first.',inputSchema:obj({expectedRevision:revision}),annotations:{readOnlyHint:false,destructiveHint:true,idempotentHint:false,openWorldHint:false}}
+];
+const rpc=(id,result)=>({jsonrpc:'2.0',id,result});
+const err=(id,code,message)=>({jsonrpc:'2.0',id,error:{code,message}});
+const content=(value,isError=false)=>({content:[{type:'text',text:JSON.stringify(value)}],isError});
+let initialized=false, negotiated=null;
+function dispatch(m){
+  if(!m || Array.isArray(m)||m.jsonrpc!=='2.0'||typeof m.method!=='string') return err(m?.id??null,-32600,'Invalid Request');
+  if(m.id===undefined){
+    if(m.method==='notifications/initialized' && negotiated) initialized=true;
+    return;
+  }
+  const {id,method,params={}}=m;
+  if(method==='ping')return rpc(id,{});
+  if(method==='initialize'){
+    if(initialized||negotiated) return err(id,-32600,'Already initialized');
+    negotiated=legacy.includes(params.protocolVersion)?params.protocolVersion:legacy[0];
+    return rpc(id,{protocolVersion:negotiated,capabilities,serverInfo});
+  }
+  if(method==='server/discover') return err(id,-32601,'Method not found');
+  if(!initialized)return err(id,-32002,'Initialize the MCP connection first');
+  if(method==='tools/list')return rpc(id,{tools});
+  if(method!=='tools/call')return err(id,-32601,'Method not found');
+  const name=params?.name,args=params?.arguments??{};
+  if(!tools.some(t=>t.name===name))return err(id,-32602,'Unknown tool');
+  try {
+    const keys=name==='apply_commands'?['expectedRevision','commands']:name==='undo'?['expectedRevision']:[];
+    if(!args||typeof args!=='object'||Array.isArray(args)||Object.keys(args).length!==keys.length||keys.some(k=>!Object.hasOwn(args,k)))throw new Error('invalid-arguments');
+    const value=name==='get_project'?store.read():name==='get_history'?store.history():name==='undo'?store.undo(args.expectedRevision):store.apply(args.expectedRevision,args.commands);
+    return rpc(id,content(value));
+  }catch(error){return rpc(id,content({code:error.code??'invalid-request',message:error.message},true));}
+}
+const input=createInterface({input:process.stdin,crlfDelay:Infinity});
+for await(const line of input){
+  let response;
+  if(Buffer.byteLength(line)>1_000_000)response=err(null,-32600,'Request too large');
+  else {try {response=dispatch(JSON.parse(line));}catch{response=err(null,-32700,'Parse error');}}
+  if(response) process.stdout.write(JSON.stringify(response)+'\n');
+}
+store.close();

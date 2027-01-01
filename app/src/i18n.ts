@@ -1,6 +1,8 @@
 export type Language = 'hu' | 'en';
 export const copy = {
   hu: {
+    project: 'Projekt', revision: 'Revízió', liveProject: 'Helyi mentett projekt', sampleOnly: 'Nem mentett minta', projectOffline: 'Projekt nem elérhető · utolsó nézet', engineeringUnchecked: 'Műszaki megfelelőség: nem ellenőrzött',
+    zoomOut: 'Kicsinyítés', zoomIn: 'Nagyítás', resetView: 'Nézet visszaállítása', navigationHint: 'Húzás: mozgatás · görgetés: nagyítás', orbitHint: 'Húzás: forgatás · Shift+húzás: mozgatás · görgetés: nagyítás', emptyViewer: 'Üres terv. Az AI MCP-n keresztül adhat hozzá helyiségeket.', aiOnly: 'A geometria csak AI/MCP-parancsokkal módosítható. A megjelenítő nem CAD-szerkesztő.',
     sample: 'Mintaház', newProject: 'Új terv', open: 'Betöltés', save: 'Mentés JSON-fájlba', undo: 'Visszavonás',
     addRoom: 'Helyiség hozzáadása', room: 'Helyiség', name: 'Név', width: 'Szélesség (m)', depth: 'Mélység (m)',
     apply: 'Alkalmaz', area: 'Összes terület', wall: 'Fal', addOpening: 'Nyílás hozzáadása', door: 'Ajtó', window: 'Ablak',
@@ -9,7 +11,7 @@ export const copy = {
     geometryError: 'A módosítás nem érvényes. Ellenőrizd a méreteket, a falcsatlakozásokat és a nyílások helyét.',
     importError: 'A tervfájl nem érvényes vagy nem támogatott.', empty: 'Adj hozzá egy helyiséget az üres tervhez.',
     planHint: 'Kezdeti téglalap alakú helyiségek. A méretek a falak tengelyére vonatkoznak.',
-    spatialHint: 'Térbeli előnézet ugyanabból a modellből. A forgatható 3D kamera később érkezik.',
+    spatialHint: 'Forgatható térbeli vetület ugyanabból a modellből; nem teljes 3D renderelő.',
     dimensions: 'Falak méretei', selectRoom: 'Helyiség kiválasztása', mcpPending: 'MCP még nincs csatlakoztatva.',
     discard: 'A jelenlegi tervet lecseréled? Előbb mentsd, ha meg szeretnéd tartani.', noWalls: 'Előbb adj hozzá helyiséget.',
     nav: 'Tervező navigáció', workspace: 'Munkaterület', view2d: '2D alaprajz', view3d: '3D nézet',
@@ -21,6 +23,8 @@ export const copy = {
     local: 'Helyi fejlesztői alkalmazás', unimplemented: 'A tervezőmotor és az MCP még nincs csatlakoztatva.',
   },
   en: {
+    project: 'Project', revision: 'Revision', liveProject: 'Local saved project', sampleOnly: 'Unsaved sample', projectOffline: 'Project unavailable · last view', engineeringUnchecked: 'Engineering compliance: not verified',
+    zoomOut: 'Zoom out', zoomIn: 'Zoom in', resetView: 'Reset view', navigationHint: 'Drag: pan · scroll: zoom', orbitHint: 'Drag: orbit · Shift+drag: pan · scroll: zoom', emptyViewer: 'Empty plan. The AI can add rooms through MCP.', aiOnly: 'Geometry can only be changed through AI/MCP commands. The viewer is not a CAD editor.',
     sample: 'Sample house', newProject: 'New plan', open: 'Load', save: 'Save JSON file', undo: 'Undo',
     addRoom: 'Add room', room: 'Room', name: 'Name', width: 'Width (m)', depth: 'Depth (m)',
     apply: 'Apply', area: 'Total area', wall: 'Wall', addOpening: 'Add opening', door: 'Door', window: 'Window',
@@ -29,7 +33,7 @@ export const copy = {
     geometryError: 'Invalid change. Check dimensions, wall joins and opening positions.',
     importError: 'Invalid or unsupported plan file.', empty: 'Add a room to the empty plan.',
     planHint: 'Initial rectangular rooms. Dimensions are measured to wall centre lines.',
-    spatialHint: 'Spatial preview of the same model. An orbitable 3D camera comes later.',
+    spatialHint: 'Orbitable spatial projection of the same model; not a full 3D renderer.',
     dimensions: 'Wall dimensions', selectRoom: 'Select room', mcpPending: 'MCP is not connected yet.',
     discard: 'Replace the current plan? Save it first if you want to keep it.', noWalls: 'Add a room first.',
     nav: 'Planning navigation', workspace: 'Workspace', view2d: '2D floor plan', view3d: '3D view',

@@ -1,13 +1,14 @@
 <script lang="ts">
   import { wallsOf, boundsOf, pointAlong, type Building, type Point } from './model/building';
-  let { building, roomLabel }: {building:Building;roomLabel:(id:string)=>string}=$props();
-  const project=(x:number,y:number,z=0)=>({x:x-y*.68,y:(x+y)*.38-z*.8});
+  let { building, roomLabel, yaw, pitch }: {building:Building;roomLabel:(id:string)=>string;yaw:number;pitch:number}=$props();
+  const depth=(x:number,y:number)=>x*Math.sin(yaw)+y*Math.cos(yaw);
+  const project=(x:number,y:number,z=0)=>({x:x*Math.cos(yaw)-y*Math.sin(yaw),y:depth(x,y)*Math.sin(pitch)-z*Math.cos(pitch)});
   const p=(pt:Point,z=0)=>{const a=project(pt.x,pt.y,z);return `${a.x},${a.y}`;};
   const face=(a:Point,b:Point,low:number,high:number)=>[p(a,low),p(b,low),p(b,high),p(a,high)].join(' ');
   let bounds=$derived(boundsOf(building));
-  let corners=$derived([project(bounds.x,bounds.y,building.wallHeight),project(bounds.x+bounds.width,bounds.y),project(bounds.x,bounds.y+bounds.height),project(bounds.x+bounds.width,bounds.y+bounds.height)]);
+  let corners=$derived([bounds.x,bounds.x+bounds.width].flatMap(x=>[bounds.y,bounds.y+bounds.height].flatMap(y=>[0,building.wallHeight].map(z=>project(x,y,z)))));
   let vb=$derived(`${Math.min(...corners.map(p=>p.x))-500} ${Math.min(...corners.map(p=>p.y))-500} ${Math.max(...corners.map(p=>p.x))-Math.min(...corners.map(p=>p.x))+1000} ${Math.max(...corners.map(p=>p.y))-Math.min(...corners.map(p=>p.y))+1000}`);
-  let walls=$derived(wallsOf(building).sort((a,b)=>(a.a.x+a.a.y+a.b.x+a.b.y)-(b.a.x+b.a.y+b.b.x+b.b.y)));
+  let walls=$derived(wallsOf(building).sort((a,b)=>depth(a.a.x+a.b.x,a.a.y+a.b.y)-depth(b.a.x+b.b.x,b.a.y+b.b.y)));
 </script>
 <svg viewBox={vb} class="spatial" aria-hidden="true">
  {#each building.rooms as room(room.id)}
