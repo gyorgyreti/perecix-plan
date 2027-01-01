@@ -7,7 +7,7 @@
   import FloorPlan from './FloorPlan.svelte';
   import SpatialPreview from './SpatialPreview.svelte';
   import ThreeViewport from './ThreeViewport.svelte';
-  let {language,view,discipline='architecture'}:{language:Language;view:'2d'|'3d'|'real3d';discipline?:Discipline}=$props();
+  let {language,view,discipline='architecture',mechanicalOverlay=false,electricalOverlay=false}:{language:Language;view:'2d'|'3d'|'real3d';discipline?:Discipline;mechanicalOverlay?:boolean;electricalOverlay?:boolean}=$props();
   let serviceFilter=$state<ServiceKind|'all'>('all');
   $effect(()=>{if(serviceFilter!=='all'&&disciplineOf(serviceFilter)!==discipline)serviceFilter='all';});
   let t=$derived(copy[language]);
@@ -16,7 +16,8 @@
   let activeLevel=$derived(building.levels?.find(l=>l.id===levelId));
   let activeBuilding=$derived(activeLevel?.floor??building);
   let activeAccesses=$derived((building.accesses??[]).filter(a=>!activeLevel||a.levelId===activeLevel.id));
-  let activeServices=$derived(serviceView(building.services??[],[{id:'ground',elevation:0},...(building.levels??[])],levelId,discipline,serviceFilter));
+  let schematic=$derived(discipline!=='architecture'||mechanicalOverlay||electricalOverlay);
+  let activeServices=$derived.by(()=>{const levels=[{id:'ground',elevation:0},...(building.levels??[])],systems=building.services??[];if(discipline!=='architecture')return serviceView(systems,levels,levelId,discipline,serviceFilter);const m=serviceView(systems,levels,levelId,mechanicalOverlay?'mechanical':'architecture'),e=serviceView(systems,levels,levelId,electricalOverlay?'electrical':'architecture');return {routes:[...m.routes,...e.routes],devices:[...m.devices,...e.devices]};});
   let legend=$derived([...new Map(activeServices.routes.map(r=>[r.systemKind+':'+r.route.kind,{kind:r.route.kind,system:r.systemKind,color:routeColor(r.systemKind,r.route.kind)}])).values()]);
   let physicalWalls=$derived(wallsOf(activeBuilding));
   let outer=$derived(outerBoundsOf(activeBuilding));
@@ -123,11 +124,11 @@
     {/each}
   </div>
 {/if}
-{#if discipline!=='architecture'}
-  <div class="level-picker" aria-label={language==='hu'?'Szakági rétegek':'Service layers'}>
+{#if schematic}
+  {#if discipline!=='architecture'}<div class="level-picker" aria-label={language==='hu'?'Szakági rétegek':'Service layers'}>
     <button class={{levelActive:serviceFilter==='all'}} aria-pressed={serviceFilter==='all'} onclick={()=>serviceFilter='all'}>{language==='hu'?'Mind':'All'}</button>
     {#each serviceKinds.filter(k=>disciplineOf(k)===discipline) as k}<button class={{levelActive:serviceFilter===k}} aria-pressed={serviceFilter===k} onclick={()=>serviceFilter=k}>{kindLabel(k,language==='hu')}</button>{/each}
-  </div>
+  </div>{/if}
   <p class="hint">{language==='hu'?'Vázlatos szakági modell · folytonos és szaggatott vonalak: rögzített és becsült nyomvonal · a hálózat működése és megfelelősége nincs ellenőrizve.':'Schematic services · solid and dashed lines: recorded and estimated routes · connectivity and compliance not verified.'}</p>
   {#if legend.length}<div class="badges" aria-label={language==='hu'?'Jelmagyarázat':'Legend'}>{#each legend as l}<span><i style:background={l.color}></i>{kindLabel(l.system,language==='hu')} · {kindLabel(l.kind,language==='hu')}</span>{/each}</div>{/if}
   {#if !activeServices.routes.length&&!activeServices.devices.length}<p class="hint">{language==='hu'?'Ezen a szinten még nincs rögzített szakági elem.':'No service elements recorded on this level.'}</p>{/if}
@@ -135,7 +136,7 @@
 {#if activeLevel}<p class="hint">{t.atticHint}</p>{/if}
 <div class="badges">{#if activeBuilding.bays?.some(b=>b.dimensionsEstimated)}<span>{language==='hu'?'Íves kiugrás: becsült méretek':'Curved bay: estimated dimensions'}</span>{/if}<span>{live?t.liveProject:failed?t.projectOffline:t.sampleOnly}</span><span>{t.engineeringUnchecked}</span></div>
 {#if view==='real3d'}
-  <ThreeViewport building={activeBuilding} accesses={activeAccesses} attic={activeLevel?.kind==='attic'} {language} services={activeServices} schematic={discipline!=='architecture'}/>
+  <ThreeViewport building={activeBuilding} accesses={activeAccesses} attic={activeLevel?.kind==='attic'} {language} services={activeServices} {schematic}/>
 {:else}
 <section class="canvas" aria-label={view==='2d'?t.view2d:t.view3d}>
   <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions (The custom camera application is keyboard and pointer operable.) -->
@@ -144,7 +145,7 @@
        {@attach wheelNavigation} onkeydown={key}>
     {#if activeBuilding.rooms.length}
       <div class="projection" style:transform={`translate(${panX}px,${panY}px) scale(${zoom})`}>
-      {#if view==='2d'}<FloorPlan building={activeBuilding} accesses={activeAccesses} {selected} roomLabel={label} select={id=>selected=id} locale={language} services={activeServices} schematic={discipline!=='architecture'}/>
+      {#if view==='2d'}<FloorPlan building={activeBuilding} accesses={activeAccesses} {selected} roomLabel={label} select={id=>selected=id} locale={language} services={activeServices} {schematic}/>
       {:else}<SpatialPreview building={activeBuilding} roomLabel={label} {yaw} {pitch} outlineOnly={!!activeLevel} accesses={activeAccesses} overlayLevels={activeLevel?[]:building.levels??[]}/>{/if}
       </div>
     {:else}<p>{t.emptyViewer}</p>{/if}
