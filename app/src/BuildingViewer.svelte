@@ -1,6 +1,6 @@
 <script lang="ts">
   import {onMount} from 'svelte';
-  import {decode,netRoomArea,wallsOf,outerBoundsOf,sampleBuilding,type Building} from './model/building';
+  import {decode,roomNetArea,wallsOf,outerBoundsOf,coreBoundsOf,sampleBuilding,type Building} from './model/building';
   import {createEventParser} from './model/event-stream';
   import {copy,type Language} from './i18n';
   import FloorPlan from './FloorPlan.svelte';
@@ -15,6 +15,7 @@
   let activeAccesses=$derived((building.accesses??[]).filter(a=>!activeLevel||a.levelId===activeLevel.id));
   let physicalWalls=$derived(wallsOf(activeBuilding));
   let outer=$derived(outerBoundsOf(activeBuilding));
+  let core=$derived(coreBoundsOf(activeBuilding));
   let revision=$state<number|null>(null);
   let projectHandle=$state<string|null>(null);
   let live=$state(false);
@@ -101,7 +102,7 @@
   }
 </script>
 <div class="tools">
-  <span class="project">{revision===null?t.sample:t.project} · {activeBuilding.rooms.length} {t.room.toLowerCase()} · {activeLevel?t.footprintArea:t.area}: {fmt(activeBuilding.rooms.reduce((n,r)=>n+netRoomArea(r,activeBuilding.wallThickness,physicalWalls),0))} m² · {fmt(outer.width/1000)} × {fmt(outer.height/1000)} m</span>
+  <span class="project">{revision===null?t.sample:t.project} · {activeBuilding.rooms.length} {t.room.toLowerCase()} · {activeLevel?t.footprintArea:t.area}: {fmt(activeBuilding.rooms.reduce((n,r)=>n+roomNetArea(activeBuilding,r,physicalWalls),0))} m² · {fmt(core.width/1000)} × {fmt(core.height/1000)} m{#if activeBuilding.bays?.length} ({language==='hu'?'háztest':'core'}) · {fmt(outer.width/1000)} × {fmt(outer.height/1000)} m ({language==='hu'?'teljes befoglalás':'overall'}){/if}</span>
   <div class="actions">
     {#if revision!==null}<span class="revision">{t.revision} {revision}</span>{/if}
     {#if view!=='real3d'}<button onclick={()=>zoom=clamp(zoom/1.2,.25,8)} aria-label={t.zoomOut}>−</button>
@@ -118,7 +119,7 @@
   </div>
 {/if}
 {#if activeLevel}<p class="hint">{t.atticHint}</p>{/if}
-<div class="badges"><span>{live?t.liveProject:failed?t.projectOffline:t.sampleOnly}</span><span>{t.engineeringUnchecked}</span></div>
+<div class="badges">{#if activeBuilding.bays?.some(b=>b.dimensionsEstimated)}<span>{language==='hu'?'Íves kiugrás: becsült méretek':'Curved bay: estimated dimensions'}</span>{/if}<span>{live?t.liveProject:failed?t.projectOffline:t.sampleOnly}</span><span>{t.engineeringUnchecked}</span></div>
 {#if view==='real3d'}
   <ThreeViewport building={activeBuilding} accesses={activeAccesses} attic={!!activeLevel} {language}/>
 {:else}

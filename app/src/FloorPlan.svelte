@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { outerBoundsOf, wallsOf, pointAlong, netRoomArea, netRoomDimensions, roomOutline, roomLabelPoint, openingFrame, openingLeaves, type AtticAccess, type Building } from './model/building';
+  import { outerBoundsOf, wallsOf, pointAlong, wallPath, roomNetArea, netRoomDimensions, displayRoomOutline, roomLabelPoint, openingFrame, openingLeaves, type AtticAccess, type Building } from './model/building';
   let { building, selected, roomLabel, select, locale, accesses=[] }: {building:Building; selected:string; roomLabel:(id:string)=>string;select:(id:string)=>void;locale:string;accesses?:AtticAccess[]}=$props();
   let bounds=$derived(outerBoundsOf(building));
   let walls=$derived(wallsOf(building));
@@ -14,9 +14,9 @@
     {const center=$derived(roomLabelPoint(r))}
     {const net=$derived(netRoomDimensions(r,building.wallThickness,walls))}
     <g role="button" tabindex="0" aria-label={roomLabel(r.id)} aria-pressed={selected===r.id} onclick={()=>select(r.id)} onkeydown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();select(r.id);}}}>
-      <polygon points={roomOutline(r).map(p=>`${p.x},${p.y}`).join(' ')} class={["room",{chosen:selected===r.id}]}/>
+      <polygon points={displayRoomOutline(building,r).map(p=>`${p.x},${p.y}`).join(' ')} class={["room",{chosen:selected===r.id}]}/>
       <text x={center.x} y={center.y-font/2} font-size={font*1.35} font-weight="600" text-anchor="middle">{roomLabel(r.id)}</text>
-      <text x={center.x} y={center.y+font*1.2} font-size={font} text-anchor="middle">{area(netRoomArea(r,building.wallThickness,walls))}</text>
+      <text x={center.x} y={center.y+font*1.2} font-size={font} text-anchor="middle">{area(roomNetArea(building,r,walls))}</text>
     </g>
     {#if net}
     <text class="dimension" x={r.x+r.width/2} y={r.y+font*2.7} font-size={font} text-anchor="middle">↔ {units(net.width)}</text>
@@ -24,11 +24,11 @@
     {/if}
   {/each}
   {#each walls as w(w.id)}
-    <line x1={w.a.x} y1={w.a.y} x2={w.b.x} y2={w.b.y} stroke="var(--text)" stroke-width={w.thickness} stroke-linecap="square" pointer-events="none"/>
+    <path d={wallPath(w)} fill="none" stroke="var(--text)" stroke-width={w.thickness} stroke-linecap="square" stroke-linejoin="round" pointer-events="none"/>
     {#each building.openings.filter(o=>o.wallId===w.id) as o(o.id)}
       {const a=$derived(pointAlong(w,o.offset))}
       {const b=$derived(pointAlong(w,o.offset+o.width))}
-      <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke="var(--surface)" stroke-width={w.thickness+15} pointer-events="none"/>
+      <path d={wallPath(w,o.offset,o.offset+o.width)} fill="none" stroke="var(--surface)" stroke-width={w.thickness+15} stroke-linejoin="round" pointer-events="none"/>
       {#if o.kind==='window'}
         {const frame=$derived(openingFrame(building,w,o,80))}
         <line x1={frame.a.x} y1={frame.a.y} x2={frame.b.x} y2={frame.b.y} stroke="#5d9bb4" stroke-width={Math.min(80,w.thickness*.38)} pointer-events="none"/>

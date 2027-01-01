@@ -5,13 +5,15 @@ export type OpeningOperation =
   | {type:'tilt-turn';hingeSide:'left'|'right';direction:'inward';view:'inside'}
   | {type:'asymmetric-double';passiveSide:'left'|'right';passiveWidth:number;passiveOpenable:boolean;passiveHandle:boolean;direction:'inward';view:'outside'};
 export type Opening = { id: string; wallId: string; kind: 'door' | 'window' | 'passage'; offset: number; width: number; sill: number; height: number; operation?:OpeningOperation; framePosition?:'exterior-face'|'center' };
-export type Building = { schema: 1; rooms: Room[]; openings: Opening[]; wallThickness: number; wallHeight: number; exteriorWallThickness?: number; levels?: Level[]; accesses?: AtticAccess[] };
+export type Building = { schema: 1; rooms: Room[]; openings: Opening[]; wallThickness: number; wallHeight: number; exteriorWallThickness?: number; levels?: Level[]; accesses?: AtticAccess[]; bays?: CurvedBay[] };
 // An attic is a level footprint only; the roof, usable height and slab are not yet specified.
 export type Level = {id:string; name:string; kind:"attic"; elevation:number; floor:Building};
 export type AccessKind='folding-wood-ladder'|'folding-metal-ladder'|'telescopic-ladder'|'fixed-stair';
 export type AtticAccess={id:string;fromRoom:string;levelId:string;kind:AccessKind;x:number;y:number;width:number;depth:number;dimensionsEstimated:boolean};
 export type Point = { x: number; y: number };
-export type Wall = { id: string; a: Point; b: Point; roomIds: string[]; length: number; thickness: number };
+export type CurvedBay={id:string;wallId:string;offset:number;chord:number;rise:number;dimensionsEstimated:boolean};
+export type Arc={center:Point;outward:Point;tangent:Point;radius:number;halfAngle:number};
+export type Wall = { id: string; a: Point; b: Point; roomIds: string[]; length: number; thickness: number; curve?:Arc };
 export type Command =
   | { type: 'addRoom'; room: Room }
   | { type: 'updateRoom'; id: string; patch: Partial<Pick<Room, 'name' | 'x' | 'y' | 'width' | 'depth'>> }
@@ -27,7 +29,9 @@ export type Command =
   | { type: 'removeLevel'; id:string }
   | { type: 'addAtticAccess'; access:AtticAccess }
   | { type: 'updateAtticAccess'; id:string; patch:Partial<Pick<AtticAccess,'kind'|'x'|'y'|'width'|'depth'|'dimensionsEstimated'>> }
-  | { type: 'removeAtticAccess'; id:string };
+  | { type: 'removeAtticAccess'; id:string }
+  | { type:'addBay'; bay:CurvedBay }
+  | { type:'removeBay'; id:string };
 
 const MAX = 100_000;
 const integer = (n: unknown, min: number, max: number): n is number => typeof n === 'number' && Number.isSafeInteger(n) && n >= min && n <= max;
@@ -35,7 +39,7 @@ const idValid = (s: unknown): s is string => typeof s === 'string' && /^[a-zA-Z0
 const requireValid = (condition: unknown): void => { if (!condition) throw new Error('invalid-model'); };
 const clone = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
 const key = (a: Point, b: Point) => `${a.x},${a.y}:${b.x},${b.y}`;
-export function wallsOf(building: Building): Wall[] {
+function baseWallsOf(building: Building): Wall[] {
   type Edge = {id:string;roomId:string;a:Point;b:Point;horizontal:boolean;fixed:number;start:number;end:number};
   const source:Edge[]=[];
   for(const r of building.rooms){
@@ -67,6 +71,48 @@ export function wallsOf(building: Building): Wall[] {
     }
   }
   return [...walls.values()].map(w=>({...w,thickness:w.roomIds.length===1?(building.exteriorWallThickness??building.wallThickness):building.wallThickness}));
+}
+function bayGeometry(building:Building,wall:Wall,bay:CurvedBay):Wall{
+  const a=pointAlong(wall,bay.offset),b=pointAlong(wall,bay.offset+bay.chord);
+  const inward=inwardNormal(building,wall),outward={x:-inward.x,y:-inward.y};
+  const tangent={x:(b.x-a.x)/bay.chord,y:(b.y-a.y)/bay.chord};
+  const radius=(bay.chord*bay.chord/4+bay.rise*bay.rise)/(2*bay.rise);
+  const halfAngle=Math.asin(Math.min(1,bay.chord/(2*radius)));
+  const center={x:(a.x+b.x)/2+outward.x*(bay.rise-radius),y:(a.y+b.y)/2+outward.y*(bay.rise-radius)};
+  return {id:`${bay.id}:arc`,a,b,roomIds:[...wall.roomIds],thickness:wall.thickness,length:2*radius*halfAngle,
+    curve:{center,outward,tangent,radius,halfAngle}};
+}
+export function wallsOf(building:Building):Wall[]{
+  const base=baseWallsOf(building);
+  return base.flatMap(w=>{
+    const bay=building.bays?.find(b=>b.wallId===w.id);if(!bay)return [w];
+    const arc=bayGeometry(building,w,bay),after=bay.offset+bay.chord;
+    return [
+      {...w,b:arc.a,length:bay.offset},
+      arc,
+      {...w,id:`${w.id}:after-${bay.id}`,a:arc.b,length:w.length-after}
+    ].filter(w=>w.length>0);
+  });
+}
+export function wallPolyline(w:Wall,start=0,end=w.length):Point[]{
+  const count=w.curve?Math.max(1,Math.ceil((end-start)/100)):1;
+  return Array.from({length:count+1},(_,i)=>pointAlong(w,start+(end-start)*i/count));
+}
+export function wallPath(w:Wall,start=0,end=w.length):string{
+  return wallPolyline(w,start,end).map((p,i)=>`${i?'L':'M'}${p.x} ${p.y}`).join(' ');
+}
+export function displayRoomOutline(building:Building,r:Room):Point[]{
+  const pts=roomOutline(r),base=baseWallsOf(building);
+  const bays=(building.bays??[]).flatMap(bay=>{
+    const w=base.find(w=>w.id===bay.wallId&&w.roomIds.includes(r.id));
+    return w?[bayGeometry(building,w,bay)]:[];
+  });
+  return pts.flatMap((a,i)=>{
+    const b=pts[(i+1)%pts.length],axis=a.x===b.x?'y':'x',cross=axis==='x'?'y':'x';
+    const arcs=bays.filter(w=>w.a[cross]===a[cross]&&w.b[cross]===a[cross]&&w.a[axis]>=Math.min(a[axis],b[axis])&&w.b[axis]<=Math.max(a[axis],b[axis])).sort((w,v)=>w.a[axis]-v.a[axis]);
+    const forward=a[axis]<b[axis];
+    return [a,...(forward?arcs:[...arcs].reverse()).flatMap(w=>forward?wallPolyline(w):wallPolyline(w).reverse())];
+  });
 }
 const overlap = (a:number,b:number,c:number,d:number) => Math.min(b,d)-Math.max(a,c);
 // Vertices are absolute integer mm, ordered around one simple orthogonal boundary.
@@ -121,6 +167,7 @@ function cleanOperation(op:OpeningOperation):OpeningOperation{
     {type:op.type,passiveSide:op.passiveSide,passiveWidth:op.passiveWidth,passiveOpenable:op.passiveOpenable,passiveHandle:op.passiveHandle,direction:op.direction,view:op.view};
 }
 export function inwardNormal(building:Building,w:Wall):Point{
+  if(w.curve)return {x:-w.curve.outward.x,y:-w.curve.outward.y};
   const r=building.rooms.find(r=>r.id===w.roomIds[0]);
   const m=pointAlong(w,w.length/2),n=w.a.x===w.b.x?{x:1,y:0}:{x:0,y:1};
   if(!r)return n;
@@ -130,7 +177,7 @@ export function inwardNormal(building:Building,w:Wall):Point{
 }
 export function openingFrame(building:Building,w:Wall,o:Opening,frameDepth=0):{a:Point;b:Point}{
   const n=inwardNormal(building,w),offset=o.framePosition==='exterior-face'?-w.thickness/2+frameDepth/2:0;
-  const shift=(p:Point)=>({x:p.x+n.x*offset,y:p.y+n.y*offset});
+  const shift=(p:Point)=>{const normal=w.curve?{x:(w.curve.center.x-p.x)/w.curve.radius,y:(w.curve.center.y-p.y)/w.curve.radius}:n;return {x:p.x+normal.x*offset,y:p.y+normal.y*offset};};
   return {a:shift(pointAlong(w,o.offset)),b:shift(pointAlong(w,o.offset+o.width))};
 }
 export function openingLeaves(building:Building,w:Wall,o:Opening,frameDepth=0):{hinge:Point;latch:Point;tip:Point;sweep:number;passive:boolean}[]{
@@ -168,7 +215,7 @@ export function validate(building: Building): void {
         typeof level.name==='string'&&level.name.length<=120&&level.kind==='attic'&&
         integer(level.elevation,building.wallHeight,50000)&&!elevations.has(level.elevation));
       levelIds.add(level.id);elevations.add(level.elevation);
-      requireValid(level.floor&&level.floor.levels===undefined&&level.floor.accesses===undefined);
+      requireValid(level.floor&&level.floor.levels===undefined&&level.floor.accesses===undefined&&level.floor.bays===undefined);
       validate(level.floor);
       requireValid(level.floor.rooms.length===1&&level.floor.openings.length===0);
     }
@@ -188,6 +235,30 @@ export function validate(building: Building): void {
   for(let i=0;i<cells.length;i++)for(let j=i+1;j<cells.length;j++){
     for(const a of cells[i])for(const b of cells[j]){
       requireValid(!(overlap(a.x,a.x+a.width,b.x,b.x+b.width)>0&&overlap(a.y,a.y+a.depth,b.y,b.y+b.depth)>0));
+    }
+  }
+  if(building.bays!==undefined){
+    requireValid(Array.isArray(building.bays)&&building.bays.length<=12);
+    const occupied=new Set<string>(),base=baseWallsOf(building);
+    for(const bay of building.bays){
+      requireValid(bay&&idValid(bay.id)&&!ids.has(bay.id)&&typeof bay.dimensionsEstimated==='boolean'&&!occupied.has(bay.wallId));
+      ids.add(bay.id);occupied.add(bay.wallId);
+      const w=base.find(w=>w.id===bay.wallId),r=building.rooms.find(r=>r.id===w?.roomIds[0]);
+      requireValid(w&&w.roomIds.length===1&&r&&roomOutline(r!).length===4&&
+        integer(bay.offset,Math.ceil(w!.thickness/2),MAX)&&integer(bay.chord,1000,MAX)&&integer(bay.rise,100,bay.chord/2)&&
+        bay.offset+bay.chord<=w!.length-w!.thickness/2);
+      const arc=bayGeometry(building,w!,bay),p=pointAlong(arc,arc.length/2);
+      const x=Math.min(arc.a.x,arc.b.x,p.x),y=Math.min(arc.a.y,arc.b.y,p.y);
+      const right=Math.max(arc.a.x,arc.b.x,p.x),bottom=Math.max(arc.a.y,arc.b.y,p.y);
+      requireValid(x>=-MAX&&y>=-MAX&&right<=MAX&&bottom<=MAX);
+      for(const other of building.rooms.filter(q=>q.id!==r!.id))
+        for(const c of roomCells(other))requireValid(!(overlap(x,right,c.x,c.x+c.width)>0&&overlap(y,bottom,c.y,c.y+c.depth)>0));
+      // One supported circular bay per host wall; curved protrusions cannot overlap.
+      for(const prev of building.bays.filter(b=>b!==bay&&occupied.has(b.wallId))){
+        const host=base.find(w=>w.id===prev.wallId)!;
+        const old=bayGeometry(building,host,prev),q=pointAlong(old,old.length/2);
+        requireValid(!(overlap(x,right,Math.min(old.a.x,old.b.x,q.x),Math.max(old.a.x,old.b.x,q.x))>0&&overlap(y,bottom,Math.min(old.a.y,old.b.y,q.y),Math.max(old.a.y,old.b.y,q.y))>0));
+      }
     }
   }
   const wallList=wallsOf(building);
@@ -235,6 +306,7 @@ export function applyCommand(building: Building, command: Command): Building {
       const index=next.rooms.findIndex(r=>r.id===command.id);
       requireValid(index>=0);
       const previous=next.rooms[index];
+      if(next.bays?.some(b=>baseWallsOf(next).find(w=>w.id===b.wallId)?.roomIds.includes(previous.id))&&Object.keys(command.patch).some(k=>k!=='name'))throw new Error('edit-bay-host-explicitly');
       const patch=command.patch;
       if(previous.outline && Object.keys(patch).some(k=>k!=='name'))throw new Error('use-setRoomOutline');
       next.rooms[index]={ ...previous, id:previous.id, name:patch.name??previous.name, x:patch.x??previous.x,y:patch.y??previous.y,width:patch.width??previous.width,depth:patch.depth??previous.depth };
@@ -251,7 +323,7 @@ export function applyCommand(building: Building, command: Command): Building {
       const room=next.rooms.find(r=>r.id===command.id);
       requireValid(room && idValid(command.newId) && !next.rooms.some(r=>r.id===command.newId) && !next.openings.some(o=>o.id===command.newId));
       requireValid(command.axis==='x'||command.axis==='y');
-      requireValid(!room!.outline); // Polygon partition requires an explicit future operation.
+      requireValid(!room!.outline&&!next.bays?.some(b=>baseWallsOf(next).find(w=>w.id===b.wallId)?.roomIds.includes(room!.id))); // Polygon partition requires an explicit future operation.
       const extent=command.axis==='x'?room!.width:room!.depth;
       requireValid(integer(command.offset,1000,extent-1000));
       const newRoom={...room!,id:command.newId,name:''};
@@ -299,6 +371,8 @@ export function applyCommand(building: Building, command: Command): Building {
       next.levels=[...(next.levels??[]),{id:command.id,name:command.name,kind:command.kind,elevation:command.elevation,floor}].sort((a,b)=>a.elevation-b.elevation);
       break;
     }
+    case 'addBay':next.bays=[...(next.bays??[]),clone(command.bay)];break;
+    case 'removeBay':requireValid(next.bays?.some(b=>b.id===command.id));next.bays=next.bays!.filter(b=>b.id!==command.id);if(!next.bays.length)delete next.bays;break;
     case 'addAtticAccess':next.accesses=[...(next.accesses??[]),clone(command.access)];break;
     case 'updateAtticAccess': {
       const index=next.accesses?.findIndex(a=>a.id===command.id)??-1;requireValid(index>=0);
@@ -338,6 +412,7 @@ export function decode(text: string): Building {
   // Reconstruct only fields in the documented schema, never carry untrusted extra properties.
   return { schema:1, wallThickness:input.wallThickness, wallHeight:input.wallHeight, ...(input.exteriorWallThickness===undefined?{}:{exteriorWallThickness:input.exteriorWallThickness}),
     ...(input.levels===undefined?{}:{levels:input.levels.map(({id,name,kind,elevation,floor})=>({id,name,kind,elevation,floor:decode(JSON.stringify(floor))}))}),
+    ...(input.bays===undefined?{}:{bays:input.bays.map(({id,wallId,offset,chord,rise,dimensionsEstimated})=>({id,wallId,offset,chord,rise,dimensionsEstimated}))}),
     ...(input.accesses===undefined?{}:{accesses:input.accesses.map(({id,fromRoom,levelId,kind,x,y,width,depth,dimensionsEstimated})=>({id,fromRoom,levelId,kind,x,y,width,depth,dimensionsEstimated}))}),
     rooms:input.rooms.map(({id,name,x,y,width,depth,outline})=>({id,name,x,y,width,depth,...(outline?{outline:outline.map(({x,y})=>({x,y}))}:{})})),
     openings:input.openings.map(({id,wallId,kind,offset,width,sill,height,operation,framePosition})=>({id,wallId,kind,offset,width,sill,height,...(operation?{operation:cleanOperation(operation)}:{}),...(framePosition?{framePosition}:{})})) };
@@ -354,6 +429,11 @@ export function sampleBuilding(): Building {
 }
 export function emptyBuilding(): Building { return {schema:1,rooms:[],openings:[],wallThickness:200,wallHeight:2700}; }
 export function pointAlong(wall: Wall, distance: number): Point {
+  if(wall.curve){
+    if(distance<=0)return wall.a;if(distance>=wall.length)return wall.b;
+    const c=wall.curve,angle=-c.halfAngle+distance/c.radius;
+    return {x:c.center.x+c.radius*(c.outward.x*Math.cos(angle)+c.tangent.x*Math.sin(angle)),y:c.center.y+c.radius*(c.outward.y*Math.cos(angle)+c.tangent.y*Math.sin(angle))};
+  }
   return {x:wall.a.x+(wall.b.x-wall.a.x)*distance/wall.length,y:wall.a.y+(wall.b.y-wall.a.y)*distance/wall.length};
 }
 export function roomArea(room: Room): number { return roomCells(room).reduce((area,c)=>area+c.width*c.depth,0)/1_000_000; }
@@ -383,7 +463,7 @@ export function netRoomArea(room:Room,wallThickness:number,walls?:Wall[]):number
   return cells.reduce((n,c)=>n+c.width*c.depth,0)/1_000_000;
 }
 export function netRoomDimensions(room:Room,wallThickness:number,walls?:Wall[]):{width:number;depth:number}|null{
-  if(roomOutline(room).length!==4)return null;
+  if(roomOutline(room).length!==4||walls?.some(w=>w.curve&&w.roomIds.includes(room.id)))return null;
   if(!walls)return {width:Math.max(0,room.width-wallThickness),depth:Math.max(0,room.depth-wallThickness)};
   const edges=walls.filter(w=>w.roomIds.includes(room.id));
   const half=(axis:'x'|'y',v:number)=>{
@@ -395,14 +475,26 @@ export function netRoomDimensions(room:Room,wallThickness:number,walls?:Wall[]):
   const depth=room.depth-half('y',room.y)-half('y',room.y+room.depth);
   return Number.isFinite(width)&&Number.isFinite(depth)?{width:Math.max(0,width),depth:Math.max(0,depth)}:null;
 }
-export function outerBoundsOf(building:Building){
-  const walls=wallsOf(building).filter(w=>w.roomIds.length===1);
-  if(!walls.length)return boundsOf(building);
-  const x=Math.min(...walls.map(w=>Math.min(w.a.x,w.b.x)-w.thickness/2));
-  const y=Math.min(...walls.map(w=>Math.min(w.a.y,w.b.y)-w.thickness/2));
-  return {x,y,width:Math.max(...walls.map(w=>Math.max(w.a.x,w.b.x)+w.thickness/2))-x,
-    height:Math.max(...walls.map(w=>Math.max(w.a.y,w.b.y)+w.thickness/2))-y};
+export function roomNetArea(building:Building,r:Room,walls=wallsOf(building)):number{
+  const arcs=walls.filter(w=>w.curve&&w.roomIds.includes(r.id));
+  if(!arcs.length)return netRoomArea(r,building.wallThickness,walls);
+  let area=netRoomArea(r,building.wallThickness,baseWallsOf(building));
+  for(const w of arcs){
+    const c=w.curve!,radius=c.radius-w.thickness/2;
+    const d=c.radius*Math.cos(c.halfAngle)-w.thickness/2;
+    if(radius>0&&Math.abs(d)<radius)area+=(radius*radius*Math.acos(d/radius)-d*Math.sqrt(radius*radius-d*d))/1_000_000;
+  }
+  return area;
 }
+function envelope(building:Building,walls:Wall[]){
+  const exterior=walls.filter(w=>w.roomIds.length===1);
+  if(!exterior.length)return boundsOf(building);
+  const points=exterior.flatMap(w=>[w.a,w.b,pointAlong(w,w.length/2)].map(p=>({p,t:w.thickness/2})));
+  const x=Math.min(...points.map(({p,t})=>p.x-t)),y=Math.min(...points.map(({p,t})=>p.y-t));
+  return {x,y,width:Math.max(...points.map(({p,t})=>p.x+t))-x,height:Math.max(...points.map(({p,t})=>p.y+t))-y};
+}
+export function outerBoundsOf(building:Building){return envelope(building,wallsOf(building));}
+export function coreBoundsOf(building:Building){return envelope(building,baseWallsOf(building));}
 export function boundsOf(building: Building) {
   if(!building.rooms.length) return {x:0,y:0,width:5000,height:4000};
   const x=Math.min(...building.rooms.map(r=>r.x)),y=Math.min(...building.rooms.map(r=>r.y));

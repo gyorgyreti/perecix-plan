@@ -1,11 +1,11 @@
-import {pointAlong,type Building,type Opening,type Point,type Wall} from './building.ts';
+import {pointAlong,wallPolyline,type Building,type Opening,type Point,type Wall} from './building.ts';
 export type WallPiece={wall:Wall;a:Point;b:Point;low:number;high:number};
 export type Obstacle={minX:number;maxX:number;minY:number;maxY:number};
 export function wallPieces(building:Building,wall:Wall):WallPiece[]{
   const openings=building.openings.filter(o=>o.wallId===wall.id).sort((a,b)=>a.offset-b.offset);
   const pieces:WallPiece[]=[];
   const add=(start:number,end:number,low:number,high:number)=>{
-    if(end>start&&high>low)pieces.push({wall,a:pointAlong(wall,start),b:pointAlong(wall,end),low,high});
+    if(end>start&&high>low){const points=wallPolyline(wall,start,end);for(let i=0;i<points.length-1;i++)pieces.push({wall,a:points[i],b:points[i+1],low,high});}
   };
   let at=0;
   for(const o of openings){
@@ -18,9 +18,9 @@ export function wallPieces(building:Building,wall:Wall):WallPiece[]{
   return pieces;
 }
 export function segmentObstacle(a:Point,b:Point,thickness:number):Obstacle{
-  const t=thickness/2;
-  return {minX:Math.min(a.x,b.x)-(a.x===b.x?t:0),maxX:Math.max(a.x,b.x)+(a.x===b.x?t:0),
-    minY:Math.min(a.y,b.y)-(a.y===b.y?t:0),maxY:Math.max(a.y,b.y)+(a.y===b.y?t:0)};
+  const t=thickness/2,diagonal=a.x!==b.x&&a.y!==b.y;
+  return {minX:Math.min(a.x,b.x)-(a.x===b.x||diagonal?t:0),maxX:Math.max(a.x,b.x)+(a.x===b.x||diagonal?t:0),
+    minY:Math.min(a.y,b.y)-(a.y===b.y||diagonal?t:0),maxY:Math.max(a.y,b.y)+(a.y===b.y||diagonal?t:0)};
 }
 export function doorObstacle(wall:Wall,opening:Opening):Obstacle{
   return segmentObstacle(pointAlong(wall,opening.offset),pointAlong(wall,opening.offset+opening.width),wall.thickness);

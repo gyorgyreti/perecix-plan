@@ -1,6 +1,6 @@
 import * as T from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
-import {wallsOf,outerBoundsOf,roomOutline,pointAlong,openingFrame,openingLeaves,inwardNormal,type Building,type Opening,type Point,type AtticAccess,type Wall,type Room} from './building';
+import {wallsOf,outerBoundsOf,displayRoomOutline,pointAlong,openingFrame,openingLeaves,inwardNormal,type Building,type Opening,type Point,type AtticAccess,type Wall,type Room} from './building';
 import {wallPieces,segmentObstacle,doorObstacle,walkStep,type Obstacle} from './scene-geometry';
 
 type Mode='orbit'|'walk';
@@ -56,7 +56,7 @@ export class ThreePlanView{
     const object=new T.Mesh(geometry(w,h,d),mat);object.position.set(x,y,z);if(id)object.userData.unit=id;parent.add(object);return object;
   }
   private shape(room:Room,holes:AtticAccess[]=[]){
-    const shape=new T.Shape();roomOutline(room).forEach((p,i)=>i?shape.lineTo(m(p.x),-m(p.y)):shape.moveTo(m(p.x),-m(p.y)));shape.closePath();
+    const shape=new T.Shape();displayRoomOutline(this.building!,room).forEach((p,i)=>i?shape.lineTo(m(p.x),-m(p.y)):shape.moveTo(m(p.x),-m(p.y)));shape.closePath();
     for(const a of holes){
       const path=new T.Path();path.moveTo(m(a.x),-m(a.y));path.lineTo(m(a.x),-m(a.y+a.depth));path.lineTo(m(a.x+a.width),-m(a.y+a.depth));path.lineTo(m(a.x+a.width),-m(a.y));path.closePath();shape.holes.push(path);
     }return shape;
@@ -83,13 +83,13 @@ export class ThreePlanView{
     if(!attic){
       for(const w of walls){
         for(const piece of wallPieces(building,w)){
-          const isHorizontal=w.a.y===w.b.y;
-          const startCap=piece.a.x===w.a.x&&piece.a.y===w.a.y?w.thickness/2:0;
-          const endCap=piece.b.x===w.b.x&&piece.b.y===w.b.y?w.thickness/2:0;
-          const len=Math.hypot(piece.b.x-piece.a.x,piece.b.y-piece.a.y)+startCap+endCap;
+          const dx=piece.b.x-piece.a.x,dz=piece.b.y-piece.a.y,d=Math.hypot(dx,dz);
+          const startCap=piece.a.x===w.a.x&&piece.a.y===w.a.y?w.thickness/2:w.curve?12:0;
+          const endCap=piece.b.x===w.b.x&&piece.b.y===w.b.y?w.thickness/2:w.curve?12:0;
           const shift=(endCap-startCap)/2;
-          this.box(root,m(isHorizontal?len:w.thickness),m(piece.high-piece.low),m(isHorizontal?w.thickness:len),
-            m((piece.a.x+piece.b.x)/2+(isHorizontal?shift:0)),m((piece.low+piece.high)/2),m((piece.a.y+piece.b.y)/2+(isHorizontal?0:shift)),wallMat);
+          const mesh=this.box(root,m(d+startCap+endCap),m(piece.high-piece.low),m(w.thickness),
+            m((piece.a.x+piece.b.x)/2+dx/d*shift),m((piece.low+piece.high)/2),m((piece.a.y+piece.b.y)/2+dz/d*shift),wallMat);
+          mesh.rotation.y=Math.atan2(-dz,dx);
           if(piece.low<ceilingHeight*1000&&piece.high>100)this.obstacles.push(segmentObstacle(piece.a,piece.b,w.thickness));
         }
         for(const o of building.openings.filter(o=>o.wallId===w.id&&o.kind!=='passage')){
@@ -106,17 +106,20 @@ export class ThreePlanView{
     if(this.mode==='walk'&&attic)this.setMode('orbit');
   }
   private makeOpening(root:T.Group,building:Building,w:Wall,o:Opening,frameMat:T.Material,wood:T.Material,glass:T.Material,metal:T.Material):Unit{
-    const n=inwardNormal(building,w),frame=openingFrame(building,w,o,80);
+    const frame=openingFrame(building,w,o,80);
+    const center={x:(frame.a.x+frame.b.x)/2,y:(frame.a.y+frame.b.y)/2};
+    const distance=w.curve?Math.hypot(w.curve.center.x-center.x,w.curve.center.y-center.y):1;
+    const n=w.curve?{x:(w.curve.center.x-center.x)/distance,y:(w.curve.center.y-center.y)/distance}:inwardNormal(building,w);
     const turn=(from:Point,to:Point)=>Math.atan2(-(to.y-from.y),to.x-from.x);
     const closedAngle=turn(frame.a,frame.b);
     const fixture=new T.Group();fixture.position.set(m(frame.a.x),m(o.sill),m(frame.a.y));fixture.rotation.y=closedAngle;root.add(fixture);
-    const width=m(o.width),height=m(o.height),trim=.045;
+    const width=m(Math.hypot(frame.b.x-frame.a.x,frame.b.y-frame.a.y)),height=m(o.height),trim=.045;
     this.box(fixture,trim,height,.08,trim/2,height/2,0,frameMat,o.id);
     this.box(fixture,trim,height,.08,width-trim/2,height/2,0,frameMat,o.id);
     this.box(fixture,width,trim,.08,width/2,height-trim/2,0,frameMat,o.id);
     if(o.kind==='window')this.box(fixture,width,trim,.08,width/2,trim/2,0,frameMat,o.id);
     const defined=openingLeaves(building,w,o,80);
-    const leaves=defined.length?defined:[{hinge:frame.a,latch:frame.b,tip:{x:frame.a.x+n.x*o.width,y:frame.a.y+n.y*o.width},passive:false,sweep:0}];
+    const leaves=defined.length?defined:[{hinge:frame.a,latch:frame.b,tip:{x:frame.a.x+n.x*width*1000,y:frame.a.y+n.y*width*1000},passive:false,sweep:0}];
     const parts:Unit['parts']=[];
     for(const leaf of leaves){
       const len=m(Math.hypot(leaf.latch.x-leaf.hinge.x,leaf.latch.y-leaf.hinge.y));

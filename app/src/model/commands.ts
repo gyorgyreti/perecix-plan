@@ -95,6 +95,11 @@ export function parseCommand(value: unknown): Command {
       for(const field of roomFields.slice(2))integer(r[field]);
       break;
     }
+    case 'addBay': {
+      exact(x,['type','bay']);const b=exact(x.bay,['id','wallId','offset','chord','rise','dimensionsEstimated']);
+      string(b.id);string(b.wallId);integer(b.offset);integer(b.chord);integer(b.rise);boolean(b.dimensionsEstimated);break;
+    }
+    case 'removeBay':
     case 'removeLevel':
     case 'removeAtticAccess': exact(x,['type','id']);string(x.id);break;
     case 'addAtticAccess': {

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { wallsOf, outerBoundsOf, pointAlong, roomOutline, roomLabelPoint, openingFrame, type AtticAccess, type Building, type Point, type Level } from './model/building';
+  import { wallsOf, outerBoundsOf, pointAlong, displayRoomOutline, wallPolyline, roomLabelPoint, openingFrame, type AtticAccess, type Building, type Point, type Level } from './model/building';
   let { building, roomLabel, yaw, pitch, outlineOnly=false, overlayLevels=[], accesses=[] }: {building:Building;roomLabel:(id:string)=>string;yaw:number;pitch:number;outlineOnly?:boolean;overlayLevels?:Level[];accesses?:AtticAccess[]}=$props();
   const depth=(x:number,y:number)=>x*Math.sin(yaw)+y*Math.cos(yaw);
   const project=(x:number,y:number,z=0)=>({x:x*Math.cos(yaw)-y*Math.sin(yaw),y:depth(x,y)*Math.sin(pitch)-z*Math.cos(pitch)});
@@ -7,10 +7,12 @@
   const face=(a:Point,b:Point,low:number,high:number)=>[p(a,low),p(b,low),p(b,high),p(a,high)].join(' ');
   const prism=(a:Point,b:Point,low:number,high:number,t:number)=>{
     if(high<=low)return [];
-    const n=a.x===b.x?{x:t/2,y:0}:{x:0,y:t/2};
+    const len=Math.hypot(b.x-a.x,b.y-a.y);
+    const n={x:-(b.y-a.y)/len*t/2,y:(b.x-a.x)/len*t/2};
     const c={x:a.x-n.x,y:a.y-n.y},d={x:b.x-n.x,y:b.y-n.y},e={x:b.x+n.x,y:b.y+n.y},f={x:a.x+n.x,y:a.y+n.y};
     return [face(c,d,low,high),face(d,e,low,high),face(e,f,low,high),face(f,c,low,high),[c,d,e,f].map(pt=>p(pt,high)).join(' ')];
   };
+  const curvedPrism=(w:import('./model/building').Wall,start:number,end:number,low:number,high:number)=>{const pts=wallPolyline(w,start,end);return pts.slice(0,-1).flatMap((a,i)=>prism(a,pts[i+1],low,high,w.thickness));};
   let bounds=$derived(outerBoundsOf(building));
   let maxZ=$derived(outlineOnly?0:Math.max(building.wallHeight,...overlayLevels.map(l=>l.elevation)));
   let corners=$derived([bounds.x,bounds.x+bounds.width].flatMap(x=>[bounds.y,bounds.y+bounds.height].flatMap(y=>[0,maxZ].map(z=>project(x,y,z)))));
@@ -19,7 +21,7 @@
 </script>
 <svg viewBox={vb} class="spatial" aria-hidden="true">
  {#each building.rooms as room(room.id)}
-   <polygon points={roomOutline(room).map(pt=>p(pt)).join(' ')} class="floor"/>
+   <polygon points={displayRoomOutline(building,room).map(pt=>p(pt)).join(' ')} class="floor"/>
  {/each}
  {#if !outlineOnly}
  {#each walls as wall(wall.id)}
@@ -32,14 +34,14 @@
        {const a=$derived(pointAlong(wall,start))}
        {const b=$derived(pointAlong(wall,end))}
        {#if opening}
-         {#each prism(a,b,0,opening.sill,wall.thickness) as shape}<polygon points={shape} class="wall"/>{/each}
-         {#each prism(a,b,opening.sill+opening.height,building.wallHeight,wall.thickness) as shape}<polygon points={shape} class="wall"/>{/each}
+         {#each curvedPrism(wall,start,end,0,opening.sill) as shape}<polygon points={shape} class="wall"/>{/each}
+         {#each curvedPrism(wall,start,end,opening.sill+opening.height,building.wallHeight) as shape}<polygon points={shape} class="wall"/>{/each}
          {#if opening.kind==='window'}
           {const frame=$derived(openingFrame(building,wall,opening))}
           <polygon points={face(frame.a,frame.b,opening.sill,opening.sill+opening.height)} class="glass"/>
          {/if}
        {:else}
-         {#each prism(a,b,0,building.wallHeight,wall.thickness) as shape}<polygon points={shape} class="wall"/>{/each}
+         {#each curvedPrism(wall,start,end,0,building.wallHeight) as shape}<polygon points={shape} class="wall"/>{/each}
        {/if}
      {/if}
    {/each}
@@ -47,7 +49,7 @@
  {/if}
  {#each overlayLevels as level(level.id)}
    {#each level.floor.rooms as room(room.id)}
-     <polygon points={roomOutline(room).map(pt=>p(pt,level.elevation)).join(' ')} class="attic-floor"/>
+     <polygon points={displayRoomOutline(level.floor,room).map(pt=>p(pt,level.elevation)).join(' ')} class="attic-floor"/>
    {/each}
  {/each}
  {#each accesses as access(access.id)}
