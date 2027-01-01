@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {sampleBuilding,wallsOf,applyCommand,pointAlong} from '../src/model/building.ts';
-import {wallPieces,segmentObstacle,doorObstacle,walkStep,circleHits} from '../src/model/scene-geometry.ts';
+import {wallPieces,segmentObstacle,doorObstacle,walkStep,circleHits,walkControls} from '../src/model/scene-geometry.ts';
 test('thick physical wall blocks preserve a walkable door opening and a window sill',()=>{
   const b=applyCommand(sampleBuilding(),{type:'exteriorWallThickness',thickness:600});
   const walls=wallsOf(b);
@@ -15,4 +15,19 @@ test('thick physical wall blocks preserve a walkable door opening and a window s
   assert.equal(circleHits({x:500,y:400},220,box),true);
   const windowWall=walls.find(w=>w.id==='room-1:north');
   assert.ok(wallPieces(b,windowWall).some(p=>p.low===0&&p.high===900));
+});
+
+test('walk arrows look independently of WASD, including combined movement and pitch limits',()=>{
+  const keys=(...values)=>new Set(values);
+  const left=walkControls(keys('arrowleft'),0,0,.5);
+  assert.ok(left.yaw>0);assert.equal(left.pitch,0);assert.equal(left.forward,0);assert.equal(left.strafe,0);
+  assert.ok(walkControls(keys('arrowright'),0,0,.5).yaw<0);
+  assert.ok(walkControls(keys('arrowup'),0,0,.5).pitch>0);
+  assert.ok(walkControls(keys('arrowdown'),0,0,.5).pitch<0);
+  const combined=walkControls(keys('w','d','arrowright','arrowup'),0,1.4,.5);
+  assert.equal(combined.forward,1);assert.equal(combined.strafe,1);
+  assert.equal(combined.pitch,1.45);assert.ok(combined.yaw<0);
+  assert.equal(walkControls(keys('arrowdown'),0,-1.4,.5).pitch,-1.45);
+  assert.deepEqual(walkControls(keys('w','s','a','d','arrowleft','arrowright','arrowup','arrowdown'),0,0,.5),{yaw:0,pitch:0,forward:0,strafe:0});
+  assert.deepEqual(walkControls(keys('s','a'),.4,.2,.1),{yaw:.4,pitch:.2,forward:-1,strafe:-1});
 });

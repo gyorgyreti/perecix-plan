@@ -160,7 +160,7 @@
   {#if selectedRoom}<div class="details"><strong>{label(selectedRoom.id)}</strong><span>{fmt(roomNetArea(activeBuilding,selectedRoom,physicalWalls))} m²</span>{#if selectedDimensions}<span>{fmt(selectedDimensions.width/1000)} × {fmt(selectedDimensions.depth/1000)} m</span>{/if}<span>{language==='hu'?'Falszakaszok (belméret):':'Wall segments (clear face):'} {selectedWalls.map(w=>`${w.curve?(language==='hu'?'ív ':'arc '):''}${fmt(w.length/1000)} m`).join(' · ')}</span><button aria-label={language==='hu'?'Kijelölés törlése':'Clear selection'} onclick={()=>selected=''}>×</button></div>{/if}
 {/if}
 {#if view==='real3d'}
-  {#key levelId}<ThreeViewport building={activeBuilding} accesses={activeAccesses} attic={isAttic} {language} services={activeServices} {schematic}/>{/key}
+  {#key levelId}<ThreeViewport building={activeBuilding} accesses={activeAccesses} attic={isAttic} {language} services={activeServices} {schematic} wholeBuilding={building}/>{/key}
 {:else}
 <section class="canvas" aria-label={view==='2d'?t.view2d:t.view3d}>
   <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions (The custom camera application is keyboard and pointer operable.) -->

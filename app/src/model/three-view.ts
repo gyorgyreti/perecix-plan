@@ -1,8 +1,8 @@
 import * as T from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
-import {wallsOf,outerBoundsOf,displayRoomOutline,pointAlong,openingFrame,openingLeaves,inwardNormal,type Building,type Opening,type Point,type AtticAccess,type Wall,type Room} from './building';
+import {wallsOf,outerBoundsOf,coreBoundsOf,siteGround,displayRoomOutline,pointAlong,openingFrame,openingLeaves,inwardNormal,type Building,type Opening,type Point,type AtticAccess,type Wall,type Room} from './building';
 import {routeColor,type ServiceView} from './services';
-import {wallPieces,segmentObstacle,doorObstacle,walkStep,type Obstacle} from './scene-geometry';
+import {wallPieces,segmentObstacle,doorObstacle,walkStep,walkControls,type Obstacle} from './scene-geometry';
 
 type Mode='orbit'|'walk';
 type Unit={id:string;kind:'door'|'window'|'ladder';parts:{pivot:T.Group;closed:number;open:number;tilt?:T.Group;passive?:boolean;length:number;collision?:Obstacle;tiltSign:number}[];state:'closed'|'open'|'tilted';obstacle?:Obstacle;fold?:T.Group;ladder?:T.Group;openable:boolean;passiveOpen?:boolean;passiveOpenable?:boolean;canTilt?:boolean};
@@ -17,6 +17,7 @@ export class ThreePlanView{
   readonly camera=new T.PerspectiveCamera(60,1,.04,150);
   readonly orbit:OrbitControls;
   private model:T.Group|null=null;
+  private whole=false;private ground:T.Mesh;
   private ceiling:T.Group|null=null;
   private readonly ray=new T.Raycaster();
   private units=new Map<string,Unit>();private obstacles:Obstacle[]=[];
@@ -37,7 +38,7 @@ export class ThreePlanView{
     host.appendChild(this.renderer.domElement);
     this.scene.add(new T.HemisphereLight(0xfffaf0,0x939789,2.4));
     const sun=new T.DirectionalLight(0xffffff,2.1);sun.position.set(6,14,-4);this.scene.add(sun);
-    const ground=new T.Mesh(new T.PlaneGeometry(200,200),material(0xd0d5c8));ground.rotateX(-Math.PI/2);ground.position.y=-.035;this.scene.add(ground);
+    const ground=new T.Mesh(new T.PlaneGeometry(200,200),material(0xd0d5c8));ground.rotateX(-Math.PI/2);ground.position.y=-.035;this.scene.add(ground);this.ground=ground;
     this.camera.position.set(13,11,15);
     this.orbit=new OrbitControls(this.camera,this.renderer.domElement);
     this.orbit.enableDamping=true;this.orbit.minDistance=.5;this.orbit.maxDistance=60;this.orbit.maxPolarAngle=Math.PI*.48;
@@ -64,11 +65,19 @@ export class ThreePlanView{
   }
   setModel(building:Building,accesses:AtticAccess[],attic:boolean,services:ServiceView={routes:[],devices:[]},schematic=false){
     if(this.disposed)return;
-    const first=!this.model||this.isAttic!==attic;
+    const first=!this.model||this.isAttic!==attic||this.whole;this.whole=false;this.ground.visible=true;
     const oldStates=new Map([...this.units].map(([id,u])=>[id,{state:u.state,passiveOpen:u.passiveOpen}]));
     if(this.model){this.scene.remove(this.model);this.disposeObject(this.model);}
     this.units.clear();this.obstacles=[];this.building=building;this.access=accesses;this.isAttic=attic;
     const root=new T.Group();this.model=root;this.scene.add(root);
+    this.populateFloor(root,building,accesses,attic,services,schematic,oldStates);
+    if(first){
+      if(attic)this.setMode('orbit');
+      else this.resetCamera();
+    }
+    if(this.mode==='walk'&&attic)this.setMode('orbit');
+  }
+  private populateFloor(root:T.Group,building:Building,accesses:AtticAccess[],attic:boolean,services:ServiceView,schematic:boolean,oldStates:Map<string,{state:Unit['state'];passiveOpen?:boolean}>){
     const floor=material(0xb18a61),wallMat=material(0xe1dfd7),white=material(0xf1eee6),wood=material(0x9a6e42),metal=material(0x5e635c);
     const glass=new T.MeshStandardMaterial({color:0x9dcedd,transparent:true,opacity:.38,roughness:.25,side:T.DoubleSide});
     this.ceiling=new T.Group();root.add(this.ceiling);this.ceiling.visible=this.mode==='walk'&&!attic;
@@ -105,17 +114,53 @@ export class ThreePlanView{
     for(const a of accesses){const unit=this.makeHatch(root,a,attic?0:m(building.wallHeight),m(building.wallHeight),wood,metal);unit.state=oldStates.get(unit.id)?.state??'closed';this.units.set(unit.id,unit);}
     if(schematic){
       // X-ray schematic: buried routes remain visible without pretending to be actual diameters.
-      root.traverse(o=>{if(o instanceof T.Mesh){for(const mat of Array.isArray(o.material)?o.material:[o.material]){mat.transparent=true;mat.opacity=.18;mat.depthWrite=false;}}});
+      root.traverse(o=>{if(o instanceof T.Mesh&&!o.userData.openingTarget){for(const mat of Array.isArray(o.material)?o.material:[o.material]){mat.transparent=true;mat.opacity=.18;mat.depthWrite=false;}}});
       const pos=(p:{x:number;y:number;z:number})=>new T.Vector3(m(p.x),m(p.z),m(p.y));
       const line=(a:T.Vector3,b:T.Vector3,radius:number,color:string)=>{const axis=b.clone().sub(a);if(axis.length()<.0001)return;const mesh=new T.Mesh(new T.CylinderGeometry(radius,radius,axis.length(),8),new T.MeshBasicMaterial({color,depthTest:false,depthWrite:false,transparent:true}));mesh.position.copy(a.clone().add(b).multiplyScalar(.5));mesh.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),axis.normalize());mesh.renderOrder=10;root.add(mesh);};
       for(const r of services.routes){const a=pos(r.a),b=pos(r.b),radius=m(r.route.diameter??40)/2,color=routeColor(r.systemKind,r.route.kind);if(r.route.estimated){const count=Math.max(1,Math.ceil(a.distanceTo(b)/.2));for(let i=0;i<count;i++)line(a.clone().lerp(b,i/count),a.clone().lerp(b,(i+.65)/count),radius,color);}else line(a,b,radius,color);}
       for(const d of services.devices){const point=pos(d.position),mat=new T.MeshBasicMaterial({color:['power','lighting','data'].includes(d.systemKind)?0x7752c2:0xbd5937,depthTest:false,depthWrite:false,transparent:true,opacity:d.device.estimated?.6:1});const box=this.box(root,.22,.22,.22,point.x,point.y,point.z,mat);box.renderOrder=11;}
     }
-    if(first){
-      if(attic)this.setMode('orbit');
-      else this.resetCamera();
+  }
+  setWholeModel(building:Building,showRoof=true){
+    if(this.disposed)return;
+    const first=!this.whole;
+    if(this.model){this.scene.remove(this.model);this.disposeObject(this.model);}
+    this.whole=true;this.ground.visible=false;this.mode='orbit';this.orbit.enabled=true;this.keyset.clear();
+    this.units.clear();this.obstacles=[];this.isAttic=false;
+    const site=new T.Group();this.model=site;this.scene.add(site);
+    const add=(floor:Building,elevation:number,attic=false)=>{
+      this.building=floor;
+      const group=new T.Group();group.position.y=m(elevation);site.add(group);
+      this.populateFloor(group,floor,[],attic,{routes:[],devices:[]},false,new Map());
+      if(this.ceiling)this.ceiling.visible=false;
+    };
+    add(building,0);
+    for(const outbuilding of building.outbuildings??[])add(outbuilding.floor,0);
+    for(const level of building.levels??[])add(level.floor,level.elevation,level.kind==='attic');
+    // Estimated roof: rectangular gable follows the main attic/core footprint, never the annex.
+    const attic=(building.levels??[]).find(l=>l.kind==='attic');
+    const top=attic??(building.levels??[]).filter(l=>l.elevation>0).sort((a,b)=>b.elevation-a.elevation)[0];
+    const base=top?(top.kind==='attic'?top.elevation:top.elevation+top.floor.wallHeight):building.wallHeight;
+    if(showRoof){
+      this.addGable(site,top?.floor??building,base);
+      // The exact bay roof is unknown; at least cover its outward projection with a schematic cap.
+      this.building=building;
+      for(const room of building.rooms.filter(r=>(building.bays??[]).some(b=>b.wallId.startsWith(r.id+':')))){
+        const cover=new T.Mesh(new T.ShapeGeometry(this.shape(room)),new T.MeshStandardMaterial({color:0x815545,roughness:.9,side:T.DoubleSide}));
+        cover.rotateX(-Math.PI/2);cover.position.y=m(building.wallHeight)+.014;site.add(cover);
+      }
+      for(const annex of building.outbuildings??[])this.addGable(site,annex.floor,annex.floor.wallHeight);
     }
-    if(this.mode==='walk'&&attic)this.setMode('orbit');
+    this.building=siteGround(building);this.ceiling=null;this.units.clear();this.obstacles=[];
+    if(first)this.resetCamera();
+  }
+  private addGable(root:T.Group,building:Building,elevation:number){
+    const b=coreBoundsOf(building),x0=m(b.x)-.2,x1=m(b.x+b.width)+.2,z0=m(b.y)-.2,z1=m(b.y+b.height)+.2;
+    const h=m(elevation),ridge=h+Math.min(3,Math.max(1.2,(x1-x0)*.24)),mid=(x0+x1)/2;
+    const vertices=[x0,h,z0,mid,ridge,z0,x1,h,z0,x0,h,z1,mid,ridge,z1,x1,h,z1];
+    const geom=new T.BufferGeometry();geom.setAttribute('position',new T.Float32BufferAttribute(vertices,3));
+    geom.setIndex([0,3,4,0,4,1,1,4,5,1,5,2,0,1,2,3,5,4]);geom.computeVertexNormals();
+    root.add(new T.Mesh(geom,new T.MeshStandardMaterial({color:0x815545,roughness:.9,side:T.DoubleSide})));
   }
   private makeOpening(root:T.Group,building:Building,w:Wall,o:Opening,frameMat:T.Material,wood:T.Material,glass:T.Material,metal:T.Material):Unit{
     const frame=openingFrame(building,w,o,80);
@@ -133,6 +178,13 @@ export class ThreePlanView{
     const defined=openingLeaves(building,w,o,80);
     const leaves=defined.length?defined:[{hinge:frame.a,latch:frame.b,tip:{x:frame.a.x+n.x*width*1000,y:frame.a.y+n.y*width*1000},passive:false,sweep:0}];
     const parts:Unit['parts']=[];
+    const targetMat=new T.MeshBasicMaterial({transparent:true,opacity:0,depthWrite:false,colorWrite:false});
+    // The opening itself remains targetable after its movable leaf swings away.
+    for(const leaf of leaves){
+      const len=m(Math.hypot(leaf.latch.x-leaf.hinge.x,leaf.latch.y-leaf.hinge.y));
+      const target=this.box(root,len,m(o.height),.006,m((leaf.hinge.x+leaf.latch.x)/2),m(o.sill+o.height/2),m((leaf.hinge.y+leaf.latch.y)/2),targetMat,o.id);
+      target.rotation.y=turn(leaf.hinge,leaf.latch);target.userData.passive=leaf.passive;target.userData.openingTarget=true;
+    }
     for(const leaf of leaves){
       const len=m(Math.hypot(leaf.latch.x-leaf.hinge.x,leaf.latch.y-leaf.hinge.y));
       const hinge=new T.Group();hinge.position.set(m(leaf.hinge.x),m(o.sill),m(leaf.hinge.y));root.add(hinge);
@@ -176,14 +228,15 @@ export class ThreePlanView{
       }else{this.camera.position.set(x,ceilingHeight,z+size/2+2);this.yaw=0;this.pitch=0;}
       this.applyLook();
     }else{
-      this.orbit.target.set(x,.7,z);this.camera.position.set(x+size*.8,size*.80,z+size*.85);this.orbit.update();
+      this.orbit.target.set(x,this.whole?1.5:.7,z);this.camera.position.set(x+size*(this.whole?.63:.8),size*(this.whole?.62:.80),z+size*(this.whole?.67:.85));this.orbit.update();
     }
   }
-  setMode(mode:Mode){this.mode=this.isAttic?'orbit':mode;this.orbit.enabled=this.mode==='orbit';if(this.ceiling)this.ceiling.visible=this.mode==='walk';this.keyset.clear();this.resetCamera();}
+  setMode(mode:Mode){this.mode=this.isAttic||this.whole?'orbit':mode;this.orbit.enabled=this.mode==='orbit';if(this.ceiling)this.ceiling.visible=this.mode==='walk';this.keyset.clear();this.resetCamera();}
   private applyLook(){this.euler.set(this.pitch,this.yaw,0,'YXZ');this.camera.quaternion.setFromEuler(this.euler);}
   private hit(x?:number,y?:number){
-    if(!this.model)return undefined;
+    if(!this.model||this.whole)return undefined;
     const rect=this.renderer.domElement.getBoundingClientRect();
+    this.camera.updateMatrixWorld();
     this.ray.setFromCamera(new T.Vector2(x===undefined?0:((x-rect.left)/rect.width)*2-1,y===undefined?0:1-((y-rect.top)/rect.height)*2),this.camera);
     const hits=this.ray.intersectObject(this.model,true);
     for(const hit of hits){
@@ -191,6 +244,7 @@ export class ThreePlanView{
       let object:T.Object3D|null=hit.object,visible=true;
       while(object){if(!object.visible){visible=false;break;}object=object.parent;}
       if(!visible)continue;
+      if(hit.object.userData.openingTarget&&this.mode!=='walk')continue;
       const id=hit.object.userData.unit as string|undefined;
       if(id){const unit=this.units.get(id);if(unit)return {unit,passive:hit.object.userData.passive===true};}
       // A wall in front of a leaf is not clickable through.
@@ -244,7 +298,8 @@ export class ThreePlanView{
     }
     if(this.mode==='orbit')this.orbit.update();
     else{
-      const k=this.keyset,f=Number(k.has('w')||k.has('arrowup'))-Number(k.has('s')||k.has('arrowdown')),s=Number(k.has('d')||k.has('arrowright'))-Number(k.has('a')||k.has('arrowleft'));
+      const input=walkControls(this.keyset,this.yaw,this.pitch,dt),f=input.forward,s=input.strafe;
+      if(input.yaw!==this.yaw||input.pitch!==this.pitch){this.yaw=input.yaw;this.pitch=input.pitch;this.applyLook();}
       if(f||s){
         const v=new T.Vector3(-Math.sin(this.yaw)*f+Math.cos(this.yaw)*s,0,-Math.cos(this.yaw)*f-Math.sin(this.yaw)*s).normalize().multiplyScalar(dt*1500);
         const barriers=[...this.obstacles];

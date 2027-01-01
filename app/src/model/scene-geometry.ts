@@ -40,3 +40,11 @@ export function walkStep(p:Point,delta:Point,r:number,obstacles:Obstacle[]):Poin
   }
   return out;
 }
+
+// Movement and looking are independent; holding a key integrates in seconds.
+export function walkControls(keys:ReadonlySet<string>,yaw:number,pitch:number,dt:number){
+  const axis=(positive:string,negative:string)=>Number(keys.has(positive))-Number(keys.has(negative));
+  return {yaw:yaw+axis('arrowleft','arrowright')*1.6*dt,
+    pitch:Math.max(-1.45,Math.min(1.45,pitch+axis('arrowup','arrowdown')*1.6*dt)),
+    forward:axis('w','s'),strafe:axis('d','a')};
+}
