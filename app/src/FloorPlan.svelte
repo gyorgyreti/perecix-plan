@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { boundsOf, wallsOf, pointAlong, roomArea, type Building } from './model/building';
+  import { boundsOf, wallsOf, pointAlong, roomArea, roomOutline, roomLabelPoint, type Building } from './model/building';
   let { building, selected, roomLabel, select, locale }: {building:Building; selected:string; roomLabel:(id:string)=>string;select:(id:string)=>void;locale:string}=$props();
   let bounds=$derived(boundsOf(building));
   let walls=$derived(wallsOf(building));
@@ -11,13 +11,16 @@
   <defs><pattern id="grid" width="500" height="500" patternUnits="userSpaceOnUse"><path d="M500 0H0V500" fill="none" stroke="var(--border)" stroke-width="8"/></pattern></defs>
   <rect x={bounds.x-650} y={bounds.y-650} width={bounds.width+1300} height={bounds.height+1300} fill="url(#grid)"/>
   {#each building.rooms as r(r.id)}
+    {const center=$derived(roomLabelPoint(r))}
     <g role="button" tabindex="0" aria-label={roomLabel(r.id)} aria-pressed={selected===r.id} onclick={()=>select(r.id)} onkeydown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();select(r.id);}}}>
-      <rect x={r.x} y={r.y} width={r.width} height={r.depth} class={["room",{chosen:selected===r.id}]}/>
-      <text x={r.x+r.width/2} y={r.y+r.depth/2-font/2} font-size={font*1.35} font-weight="600" text-anchor="middle">{roomLabel(r.id)}</text>
-      <text x={r.x+r.width/2} y={r.y+r.depth/2+font*1.2} font-size={font} text-anchor="middle">{area(roomArea(r))}</text>
+      <polygon points={roomOutline(r).map(p=>`${p.x},${p.y}`).join(' ')} class={["room",{chosen:selected===r.id}]}/>
+      <text x={center.x} y={center.y-font/2} font-size={font*1.35} font-weight="600" text-anchor="middle">{roomLabel(r.id)}</text>
+      <text x={center.x} y={center.y+font*1.2} font-size={font} text-anchor="middle">{area(roomArea(r))}</text>
     </g>
+    {#if !r.outline}
     <text class="dimension" x={r.x+r.width/2} y={r.y+font*2.7} font-size={font} text-anchor="middle">↔ {units(r.width)}</text>
     <text class="dimension" x={r.x+font*2.9} y={r.y+r.depth/2} font-size={font} text-anchor="middle" transform={`rotate(-90 ${r.x+font*2.9} ${r.y+r.depth/2})`}>↔ {units(r.depth)}</text>
+    {/if}
   {/each}
   {#each walls as w(w.id)}
     <line x1={w.a.x} y1={w.a.y} x2={w.b.x} y2={w.b.y} stroke="var(--text)" stroke-width={building.wallThickness} stroke-linecap="square" pointer-events="none"/>

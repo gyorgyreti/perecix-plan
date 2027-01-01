@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { wallsOf, boundsOf, pointAlong, type Building, type Point } from './model/building';
+  import { wallsOf, boundsOf, pointAlong, roomOutline, roomLabelPoint, type Building, type Point } from './model/building';
   let { building, roomLabel, yaw, pitch }: {building:Building;roomLabel:(id:string)=>string;yaw:number;pitch:number}=$props();
   const depth=(x:number,y:number)=>x*Math.sin(yaw)+y*Math.cos(yaw);
   const project=(x:number,y:number,z=0)=>({x:x*Math.cos(yaw)-y*Math.sin(yaw),y:depth(x,y)*Math.sin(pitch)-z*Math.cos(pitch)});
@@ -12,11 +12,7 @@
 </script>
 <svg viewBox={vb} class="spatial" aria-hidden="true">
  {#each building.rooms as room(room.id)}
-   {const a=$derived({x:room.x,y:room.y})}
-   {const b=$derived({x:room.x+room.width,y:room.y})}
-   {const c=$derived({x:room.x+room.width,y:room.y+room.depth})}
-   {const d=$derived({x:room.x,y:room.y+room.depth})}
-   <polygon points={[p(a),p(b),p(c),p(d)].join(' ')} class="floor"/>
+   <polygon points={roomOutline(room).map(pt=>p(pt)).join(' ')} class="floor"/>
  {/each}
  {#each walls as wall(wall.id)}
    {const openings=$derived(building.openings.filter(o=>o.wallId===wall.id).sort((a,b)=>a.offset-b.offset))}
@@ -38,7 +34,7 @@
    {/each}
  {/each}
  {#each building.rooms as r(r.id)}
-   {const center=$derived(project(r.x+r.width/2,r.y+r.depth/2))}
+   {const center=$derived(project(roomLabelPoint(r).x,roomLabelPoint(r).y))}
    <text x={center.x} y={center.y} font-size={Math.max(100,Math.max(bounds.width,bounds.height)/60)} text-anchor="middle">{roomLabel(r.id)}</text>
  {/each}
 </svg>

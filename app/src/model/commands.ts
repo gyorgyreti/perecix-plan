@@ -53,6 +53,12 @@ export function parseCommand(value: unknown): Command {
       }
       break;
     }
+    case 'setRoomOutline': {
+      exact(x,['type','id','outline']);string(x.id);
+      if(!Array.isArray(x.outline)||x.outline.length<4||x.outline.length>32)throw new Error('invalid-command');
+      for(const v of x.outline){const p=exact(v,['x','y']);integer(p.x);integer(p.y);}
+      break;
+    }
     case 'splitRoom': {
       exact(x,['type','id','newId','axis','offset']);string(x.id);string(x.newId);
       if(x.axis!=='x'&&x.axis!=='y')throw new Error('invalid-command');

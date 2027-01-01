@@ -1,6 +1,6 @@
 // Canonical plan geometry: integer millimetres, x right, y down, z up.
-// Rectangular rooms; shared complete and partial collinear edges are split into physical walls.
-export type Room = { id: string; name: string; x: number; y: number; width: number; depth: number };
+// Rectangular and simple orthogonal polygon rooms; shared edges are physical walls.
+export type Room = { id: string; name: string; x: number; y: number; width: number; depth: number; outline?: Point[] };
 export type Opening = { id: string; wallId: string; kind: 'door' | 'window'; offset: number; width: number; sill: number; height: number };
 export type Building = { schema: 1; rooms: Room[]; openings: Opening[]; wallThickness: number; wallHeight: number };
 export type Point = { x: number; y: number };
@@ -8,6 +8,7 @@ export type Wall = { id: string; a: Point; b: Point; roomIds: string[]; length: 
 export type Command =
   | { type: 'addRoom'; room: Room }
   | { type: 'updateRoom'; id: string; patch: Partial<Pick<Room, 'name' | 'x' | 'y' | 'width' | 'depth'>> }
+  | { type: 'setRoomOutline'; id: string; outline: Point[] }
   | { type: 'removeRoom'; id: string }
   | { type: 'splitRoom'; id: string; newId: string; axis: 'x' | 'y'; offset: number }
   | { type: 'addOpening'; opening: Opening }
@@ -25,13 +26,13 @@ export function wallsOf(building: Building): Wall[] {
   type Edge = {id:string;roomId:string;a:Point;b:Point;horizontal:boolean;fixed:number;start:number;end:number};
   const source:Edge[]=[];
   for(const r of building.rooms){
-    const x2=r.x+r.width,y2=r.y+r.depth;
-    const points=[
-      ['north',{x:r.x,y:r.y},{x:x2,y:r.y}],
-      ['east',{x:x2,y:r.y},{x:x2,y:y2}],
-      ['south',{x:r.x,y:y2},{x:x2,y:y2}],
-      ['west',{x:r.x,y:r.y},{x:r.x,y:y2}],
-    ] as const;
+    const outline=roomOutline(r);
+    const points=outline.map((a,i)=>{
+      const b=outline[(i+1)%outline.length];
+      const side=r.outline?`edge-${i}`:['north','east','south','west'][i];
+      const forward=a.x===b.x?a.y<b.y:a.x<b.x;
+      return [side,forward?a:b,forward?b:a] as const;
+    });
     for(const [side,a,b] of points){
       const horizontal=a.y===b.y;
       source.push({id:`${r.id}:${side}`,roomId:r.id,a,b,horizontal,fixed:horizontal?a.y:a.x,start:horizontal?a.x:a.y,end:horizontal?b.x:b.y});
@@ -55,6 +56,47 @@ export function wallsOf(building: Building): Wall[] {
   return [...walls.values()];
 }
 const overlap = (a:number,b:number,c:number,d:number) => Math.min(b,d)-Math.max(a,c);
+// Vertices are absolute integer mm, ordered around one simple orthogonal boundary.
+export function roomOutline(r:Room):Point[]{
+  return r.outline??[{x:r.x,y:r.y},{x:r.x+r.width,y:r.y},{x:r.x+r.width,y:r.y+r.depth},{x:r.x,y:r.y+r.depth}];
+}
+function outlineBounds(points:Point[]){
+  const x=Math.min(...points.map(p=>p.x)),y=Math.min(...points.map(p=>p.y));
+  return {x,y,width:Math.max(...points.map(p=>p.x))-x,depth:Math.max(...points.map(p=>p.y))-y};
+}
+function outlineValid(points:Point[]):void{
+  requireValid(Array.isArray(points)&&points.length>=4&&points.length<=32);
+  for(const p of points) requireValid(p&&integer(p.x,-MAX,MAX)&&integer(p.y,-MAX,MAX));
+  const edges=points.map((a,i)=>({a,b:points[(i+1)%points.length]}));
+  for(let i=0;i<edges.length;i++){
+    const {a,b}=edges[i],prev=edges[(i+edges.length-1)%edges.length];
+    requireValid((a.x===b.x)!==(a.y===b.y));
+    requireValid((a.x===b.x)!==(prev.a.x===prev.b.x));
+    for(let j=i+1;j<edges.length;j++){
+      if(j===i+1||(i===0&&j===edges.length-1))continue;
+      const c=edges[j].a,d=edges[j].b;
+      // Bounding boxes of orthogonal segments intersect iff the segments intersect.
+      requireValid(Math.max(Math.min(a.x,b.x),Math.min(c.x,d.x))>Math.min(Math.max(a.x,b.x),Math.max(c.x,d.x))||
+        Math.max(Math.min(a.y,b.y),Math.min(c.y,d.y))>Math.min(Math.max(a.y,b.y),Math.max(c.y,d.y)));
+    }
+  }
+}
+type Cell={x:number;y:number;width:number;depth:number};
+// Exact disjoint rectangle decomposition, used for overlap and area (not walls).
+function roomCells(r:Room):Cell[]{
+  if(!r.outline)return [{x:r.x,y:r.y,width:r.width,depth:r.depth}];
+  const points=r.outline,ys=[...new Set(points.map(p=>p.y))].sort((a,b)=>a-b),cells:Cell[]=[];
+  for(let i=0;i<ys.length-1;i++){
+    const y=ys[i],depth=ys[i+1]-y,mid=y+depth/2;
+    const xs=points.flatMap((a,j)=>{const b=points[(j+1)%points.length];return a.x===b.x&&Math.min(a.y,b.y)<mid&&Math.max(a.y,b.y)>mid?[a.x]:[];}).sort((a,b)=>a-b);
+    for(let j=0;j<xs.length;j+=2)cells.push({x:xs[j],y,width:xs[j+1]-xs[j],depth});
+  }
+  return cells;
+}
+export function roomLabelPoint(r:Room):Point{
+  const c=roomCells(r).sort((a,b)=>b.width*b.depth-a.width*a.depth)[0];
+  return {x:c.x+c.width/2,y:c.y+c.depth/2};
+}
 export function validate(building: Building): void {
   requireValid(building && building.schema === 1 && Array.isArray(building.rooms) && Array.isArray(building.openings));
   requireValid(building.rooms.length <= 100 && building.openings.length <= 500);
@@ -63,12 +105,18 @@ export function validate(building: Building): void {
   for (const r of building.rooms) {
     requireValid(r && idValid(r.id) && !ids.has(r.id) && typeof r.name === 'string' && r.name.length <= 120);
     ids.add(r.id);
+    if(r.outline!==undefined){
+      outlineValid(r.outline);
+      const b=outlineBounds(r.outline);
+      requireValid(b.x===r.x&&b.y===r.y&&b.width===r.width&&b.depth===r.depth);
+    }
     requireValid(integer(r.x,-MAX,MAX) && integer(r.y,-MAX,MAX) && integer(r.width,1000,MAX) && integer(r.depth,1000,MAX) && r.x+r.width<=MAX && r.y+r.depth<=MAX);
   }
-  for (let i=0;i<building.rooms.length;i++) for(let j=i+1;j<building.rooms.length;j++){
-    const a=building.rooms[i],b=building.rooms[j];
-    const x=overlap(a.x,a.x+a.width,b.x,b.x+b.width), y=overlap(a.y,a.y+a.depth,b.y,b.y+b.depth);
-    requireValid(!(x>0 && y>0));
+  const cells=building.rooms.map(roomCells);
+  for(let i=0;i<cells.length;i++)for(let j=i+1;j<cells.length;j++){
+    for(const a of cells[i])for(const b of cells[j]){
+      requireValid(!(overlap(a.x,a.x+a.width,b.x,b.x+b.width)>0&&overlap(a.y,a.y+a.depth,b.y,b.y+b.depth)>0));
+    }
   }
   const walls = new Map(wallsOf(building).map(w=>[w.id,w]));
   for (const o of building.openings) {
@@ -92,13 +140,22 @@ export function applyCommand(building: Building, command: Command): Building {
       requireValid(index>=0);
       const previous=next.rooms[index];
       const patch=command.patch;
-      next.rooms[index]={ id:previous.id, name:patch.name??previous.name, x:patch.x??previous.x,y:patch.y??previous.y,width:patch.width??previous.width,depth:patch.depth??previous.depth };
+      if(previous.outline && Object.keys(patch).some(k=>k!=='name'))throw new Error('use-setRoomOutline');
+      next.rooms[index]={ ...previous, id:previous.id, name:patch.name??previous.name, x:patch.x??previous.x,y:patch.y??previous.y,width:patch.width??previous.width,depth:patch.depth??previous.depth };
+      break;
+    }
+    case 'setRoomOutline': {
+      const room=next.rooms.find(r=>r.id===command.id);
+      requireValid(room);
+      outlineValid(command.outline);
+      Object.assign(room!,outlineBounds(command.outline),{outline:clone(command.outline)});
       break;
     }
     case 'splitRoom': {
       const room=next.rooms.find(r=>r.id===command.id);
       requireValid(room && idValid(command.newId) && !next.rooms.some(r=>r.id===command.newId) && !next.openings.some(o=>o.id===command.newId));
       requireValid(command.axis==='x'||command.axis==='y');
+      requireValid(!room!.outline); // Polygon partition requires an explicit future operation.
       const extent=command.axis==='x'?room!.width:room!.depth;
       requireValid(integer(command.offset,1000,extent-1000));
       const newRoom={...room!,id:command.newId,name:''};
@@ -147,7 +204,10 @@ export function applyCommand(building: Building, command: Command): Building {
   const before=wallsOf(building),after=wallsOf(next);
   for (const o of next.openings) {
     const old=before.find(w=>w.id===o.wallId), updated=after.find(w=>w.id===o.wallId);
-    if (old) requireValid(updated && old.roomIds.length===updated.roomIds.length && old.roomIds.every(id=>updated.roomIds.includes(id)));
+    if (old) {
+      requireValid(updated && old.roomIds.length===updated.roomIds.length && old.roomIds.every(id=>updated.roomIds.includes(id)));
+      if(command.type==='setRoomOutline')requireValid(updated && old.a.x===updated.a.x&&old.a.y===updated.a.y&&old.b.x===updated.b.x&&old.b.y===updated.b.y);
+    }
   }
   return next;
 }
@@ -158,7 +218,7 @@ export function decode(text: string): Building {
   validate(input);
   // Reconstruct only fields in the documented schema, never carry untrusted extra properties.
   return { schema:1, wallThickness:input.wallThickness, wallHeight:input.wallHeight,
-    rooms:input.rooms.map(({id,name,x,y,width,depth})=>({id,name,x,y,width,depth})),
+    rooms:input.rooms.map(({id,name,x,y,width,depth,outline})=>({id,name,x,y,width,depth,...(outline?{outline:outline.map(({x,y})=>({x,y}))}:{})})),
     openings:input.openings.map(({id,wallId,kind,offset,width,sill,height})=>({id,wallId,kind,offset,width,sill,height})) };
 }
 export function sampleBuilding(): Building {
@@ -175,7 +235,7 @@ export function emptyBuilding(): Building { return {schema:1,rooms:[],openings:[
 export function pointAlong(wall: Wall, distance: number): Point {
   return {x:wall.a.x+(wall.b.x-wall.a.x)*distance/wall.length,y:wall.a.y+(wall.b.y-wall.a.y)*distance/wall.length};
 }
-export function roomArea(room: Room): number { return room.width*room.depth/1_000_000; }
+export function roomArea(room: Room): number { return roomCells(room).reduce((area,c)=>area+c.width*c.depth,0)/1_000_000; }
 export function boundsOf(building: Building) {
   if(!building.rooms.length) return {x:0,y:0,width:5000,height:4000};
   const x=Math.min(...building.rooms.map(r=>r.x)),y=Math.min(...building.rooms.map(r=>r.y));

@@ -124,7 +124,7 @@
   .revision,.badges{font-size:12px;color:var(--muted)}
   .badges{margin-bottom:12px}.badges span{background:var(--surface-2);border-radius:999px;padding:6px 9px;}
   .canvas{height:clamp(380px,calc(100vh - 240px),800px);background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);display:flex;flex-direction:column;overflow:hidden;padding:8px;min-width:0;}
-  .viewport{flex:1;min-height:0;overflow:hidden;touch-action:none;cursor:grab;display:grid;place-items:center;}
-  .viewport:active{cursor:grabbing}.projection{width:100%;height:100%;transform-origin:center;pointer-events:auto}
+  .viewport{flex:1;min-height:0;overflow:hidden;touch-action:none;cursor:grab;display:grid;grid-template: minmax(0,1fr) / minmax(0,1fr);place-items:center;}
+  .viewport:active{cursor:grabbing}.projection{width:100%;height:100%;min-width:0;min-height:0;transform-origin:center;pointer-events:auto}
   .hint{font-size:12px;color:var(--muted);padding:4px;}
 </style>

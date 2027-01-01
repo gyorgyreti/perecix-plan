@@ -61,3 +61,23 @@ test('equal split preserves the footprint, neighbor and absolute opening positio
   assert.throws(()=>applyCommand(b,{type:'splitRoom',id:'room-1',newId:'room-2',axis:'y',offset:4900}));
   assert.deepEqual(decode(encode(result)),result);
 });
+
+test('orthogonal room outline preserves concave floor, shared walls and exact area',()=>{
+  let model=emptyBuilding();
+  model=applyCommand(model,{type:'addRoom',room:{id:'hall',name:'Hall',x:0,y:0,width:4000,depth:6000}});
+  const outline=[{x:1000,y:0},{x:4000,y:0},{x:4000,y:6000},{x:0,y:6000},{x:0,y:3000},{x:1000,y:3000}];
+  const shaped=applyCommand(model,{type:'setRoomOutline',id:'hall',outline});
+  assert.equal(roomArea(shaped.rooms[0]),21);
+  assert.deepEqual(decode(encode(shaped)),shaped);
+  const adjacent=applyCommand(shaped,{type:'addRoom',room:{id:'alcove',name:'',x:0,y:0,width:1000,depth:3000}});
+  assert.equal(adjacent.rooms.reduce((n,r)=>n+roomArea(r),0),24);
+  assert.equal(wallsOf(adjacent).filter(w=>w.roomIds.length===2).length,2);
+  assert.equal(wallsOf(adjacent).filter(w=>w.roomIds.length===1).length,6);
+  assert.throws(()=>applyCommand(shaped,{type:'addRoom',room:{id:'overlap',name:'',x:0,y:2000,width:2000,depth:3000}}));
+  assert.throws(()=>applyCommand(shaped,{type:'updateRoom',id:'hall',patch:{width:5000}}));
+  assert.throws(()=>applyCommand(shaped,{type:'splitRoom',id:'hall',newId:'part',axis:'x',offset:2000}));
+  assert.throws(()=>applyCommand(model,{type:'setRoomOutline',id:'hall',outline:[{x:0,y:0},{x:4000,y:0},{x:4000,y:4000},{x:1000,y:4000},{x:1000,y:-1000},{x:0,y:-1000}]}));
+  assert.throws(()=>applyCommand(model,{type:'setRoomOutline',id:'hall',outline:[{x:0,y:0},{x:4000,y:0},{x:3000,y:4000},{x:0,y:4000}]}));
+  const door=applyCommand(model,{type:'addOpening',opening:{id:'door',wallId:'hall:south',kind:'door',offset:1500,width:900,sill:0,height:2100}});
+  assert.throws(()=>applyCommand(door,{type:'setRoomOutline',id:'hall',outline}));
+});
