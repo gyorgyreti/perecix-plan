@@ -25,7 +25,8 @@ const command={oneOf:[
   obj({type:kind('addOpening'),opening}),
   obj({type:kind('updateOpening'),id:str,patch:openingPatch}),
   obj({type:kind('removeOpening'),id:str}),
-  obj({type:kind('wallDimensions'),thickness:integer,height:integer})
+  obj({type:kind('wallDimensions'),thickness:integer,height:integer}),
+  obj({type:kind('exteriorWallThickness'),thickness:integer})
 ]};
 const revision={type:'integer',minimum:0};
 const handle={type:'string',pattern:'^[a-f0-9]{64}$'};

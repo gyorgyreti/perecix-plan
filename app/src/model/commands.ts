@@ -66,6 +66,7 @@ export function parseCommand(value: unknown): Command {
     }
     case 'removeRoom':
     case 'removeOpening': exact(x,['type','id']);string(x.id);break;
+    case 'exteriorWallThickness': exact(x,['type','thickness']);integer(x.thickness);break;
     case 'wallDimensions': exact(x,['type','thickness','height']);integer(x.thickness);integer(x.height);break;
     default: throw new Error('invalid-command');
   }

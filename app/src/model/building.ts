@@ -2,9 +2,9 @@
 // Rectangular and simple orthogonal polygon rooms; shared edges are physical walls.
 export type Room = { id: string; name: string; x: number; y: number; width: number; depth: number; outline?: Point[] };
 export type Opening = { id: string; wallId: string; kind: 'door' | 'window'; offset: number; width: number; sill: number; height: number };
-export type Building = { schema: 1; rooms: Room[]; openings: Opening[]; wallThickness: number; wallHeight: number };
+export type Building = { schema: 1; rooms: Room[]; openings: Opening[]; wallThickness: number; wallHeight: number; exteriorWallThickness?: number };
 export type Point = { x: number; y: number };
-export type Wall = { id: string; a: Point; b: Point; roomIds: string[]; length: number };
+export type Wall = { id: string; a: Point; b: Point; roomIds: string[]; length: number; thickness: number };
 export type Command =
   | { type: 'addRoom'; room: Room }
   | { type: 'updateRoom'; id: string; patch: Partial<Pick<Room, 'name' | 'x' | 'y' | 'width' | 'depth'>> }
@@ -14,7 +14,8 @@ export type Command =
   | { type: 'addOpening'; opening: Opening }
   | { type: 'updateOpening'; id: string; patch: Partial<Omit<Opening,'id'>> }
   | { type: 'removeOpening'; id: string }
-  | { type: 'wallDimensions'; thickness: number; height: number };
+  | { type: 'wallDimensions'; thickness: number; height: number }
+  | { type: 'exteriorWallThickness'; thickness:number };
 
 const MAX = 100_000;
 const integer = (n: unknown, min: number, max: number): n is number => typeof n === 'number' && Number.isSafeInteger(n) && n >= min && n <= max;
@@ -50,10 +51,10 @@ export function wallsOf(building: Building): Wall[] {
       const b=e.horizontal?{x:hi,y:e.fixed}:{x:e.fixed,y:hi};
       const k=key(a,b),old=walls.get(k);
       if(old){if(!old.roomIds.includes(e.roomId))old.roomIds.push(e.roomId);}
-      else walls.set(k,{id:lo===e.start?e.id:`${e.id}:${lo-e.start}`,a,b,roomIds:[e.roomId],length:hi-lo});
+      else walls.set(k,{id:lo===e.start?e.id:`${e.id}:${lo-e.start}`,a,b,roomIds:[e.roomId],length:hi-lo,thickness:building.wallThickness});
     }
   }
-  return [...walls.values()];
+  return [...walls.values()].map(w=>({...w,thickness:w.roomIds.length===1?(building.exteriorWallThickness??building.wallThickness):building.wallThickness}));
 }
 const overlap = (a:number,b:number,c:number,d:number) => Math.min(b,d)-Math.max(a,c);
 // Vertices are absolute integer mm, ordered around one simple orthogonal boundary.
@@ -101,6 +102,7 @@ export function validate(building: Building): void {
   requireValid(building && building.schema === 1 && Array.isArray(building.rooms) && Array.isArray(building.openings));
   requireValid(building.rooms.length <= 100 && building.openings.length <= 500);
   requireValid(integer(building.wallThickness,50,1000) && integer(building.wallHeight,1800,6000));
+  requireValid(building.exteriorWallThickness===undefined||integer(building.exteriorWallThickness,50,1000));
   const ids = new Set<string>();
   for (const r of building.rooms) {
     requireValid(r && idValid(r.id) && !ids.has(r.id) && typeof r.name === 'string' && r.name.length <= 120);
@@ -196,6 +198,7 @@ export function applyCommand(building: Building, command: Command): Building {
       break;
     }
     case 'removeOpening': requireValid(next.openings.some(o=>o.id===command.id)); next.openings=next.openings.filter(o=>o.id!==command.id); break;
+    case 'exteriorWallThickness':next.exteriorWallThickness=command.thickness;break;
     case 'wallDimensions': next.wallThickness=command.thickness; next.wallHeight=command.height; break;
     default: throw new Error('invalid-command');
   }
@@ -217,7 +220,7 @@ export function decode(text: string): Building {
   const input=JSON.parse(text) as Building;
   validate(input);
   // Reconstruct only fields in the documented schema, never carry untrusted extra properties.
-  return { schema:1, wallThickness:input.wallThickness, wallHeight:input.wallHeight,
+  return { schema:1, wallThickness:input.wallThickness, wallHeight:input.wallHeight, ...(input.exteriorWallThickness===undefined?{}:{exteriorWallThickness:input.exteriorWallThickness}),
     rooms:input.rooms.map(({id,name,x,y,width,depth,outline})=>({id,name,x,y,width,depth,...(outline?{outline:outline.map(({x,y})=>({x,y}))}:{})})),
     openings:input.openings.map(({id,wallId,kind,offset,width,sill,height})=>({id,wallId,kind,offset,width,sill,height})) };
 }
@@ -239,11 +242,12 @@ export function roomArea(room: Room): number { return roomCells(room).reduce((ar
 // Half of every surrounding wall lies inside its centre-line room polygon.
 // Subtract the union of the square-capped wall strips from the disjoint
 // rectangular floor cells; corner overlaps are removed only once.
-export function netRoomArea(room:Room,wallThickness:number):number{
+export function netRoomArea(room:Room,wallThickness:number,walls?:Wall[]):number{
   let cells=roomCells(room);
-  const pts=roomOutline(room),half=wallThickness/2;
-  for(let i=0;i<pts.length;i++){
-    const a=pts[i],b=pts[(i+1)%pts.length];
+  const pts=roomOutline(room);
+  const edges=walls?walls.filter(w=>w.roomIds.includes(room.id)):pts.map((a,i)=>({a,b:pts[(i+1)%pts.length],thickness:wallThickness}));
+  for(const {a,b,thickness} of edges){
+    const half=thickness/2;
     const left=Math.min(a.x,b.x)-half,right=Math.max(a.x,b.x)+half;
     const top=Math.min(a.y,b.y)-half,bottom=Math.max(a.y,b.y)+half;
     cells=cells.flatMap(c=>{
@@ -260,9 +264,26 @@ export function netRoomArea(room:Room,wallThickness:number):number{
   }
   return cells.reduce((n,c)=>n+c.width*c.depth,0)/1_000_000;
 }
-export function netRoomDimensions(room:Room,wallThickness:number):{width:number;depth:number}|null{
+export function netRoomDimensions(room:Room,wallThickness:number,walls?:Wall[]):{width:number;depth:number}|null{
   if(roomOutline(room).length!==4)return null;
-  return {width:Math.max(0,room.width-wallThickness),depth:Math.max(0,room.depth-wallThickness)};
+  if(!walls)return {width:Math.max(0,room.width-wallThickness),depth:Math.max(0,room.depth-wallThickness)};
+  const edges=walls.filter(w=>w.roomIds.includes(room.id));
+  const half=(axis:'x'|'y',v:number)=>{
+    const matching=edges.filter(w=>w.a[axis]===v&&w.b[axis]===v);
+    const values=[...new Set(matching.map(w=>w.thickness/2))];
+    return values.length===1?values[0]:NaN;
+  };
+  const width=room.width-half('x',room.x)-half('x',room.x+room.width);
+  const depth=room.depth-half('y',room.y)-half('y',room.y+room.depth);
+  return Number.isFinite(width)&&Number.isFinite(depth)?{width:Math.max(0,width),depth:Math.max(0,depth)}:null;
+}
+export function outerBoundsOf(building:Building){
+  const walls=wallsOf(building).filter(w=>w.roomIds.length===1);
+  if(!walls.length)return boundsOf(building);
+  const x=Math.min(...walls.map(w=>Math.min(w.a.x,w.b.x)-w.thickness/2));
+  const y=Math.min(...walls.map(w=>Math.min(w.a.y,w.b.y)-w.thickness/2));
+  return {x,y,width:Math.max(...walls.map(w=>Math.max(w.a.x,w.b.x)+w.thickness/2))-x,
+    height:Math.max(...walls.map(w=>Math.max(w.a.y,w.b.y)+w.thickness/2))-y};
 }
 export function boundsOf(building: Building) {
   if(!building.rooms.length) return {x:0,y:0,width:5000,height:4000};

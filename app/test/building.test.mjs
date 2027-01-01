@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {sampleBuilding,emptyBuilding,validate,applyCommand,wallsOf,encode,decode,roomArea,netRoomArea,netRoomDimensions,pointAlong} from '../src/model/building.ts';
+import {sampleBuilding,emptyBuilding,validate,applyCommand,wallsOf,encode,decode,roomArea,netRoomArea,netRoomDimensions,outerBoundsOf,pointAlong} from '../src/model/building.ts';
 test('sample is valid, shared edge is a single wall, area is metric',()=>{
   const b=sampleBuilding(); validate(b); assert.equal(wallsOf(b).length,7);
   const shared=wallsOf(b).find(w=>w.roomIds.length===2);
@@ -94,4 +94,16 @@ test('clear dimensions and net areas subtract wall faces, including concave room
   assert.equal(netRoomDimensions(shaped,200),null);
   assert.equal(netRoomArea(shaped,200),19.04);
   assert.equal(netRoomArea({...rect,width:1000},1000),0);
+});
+
+test('exterior walls have independent thickness; interior shared walls retain thickness',()=>{
+  const b=applyCommand(sampleBuilding(),{type:'exteriorWallThickness',thickness:600});
+  const walls=wallsOf(b);
+  assert.equal(walls.find(w=>w.roomIds.length===2).thickness,200);
+  assert.ok(walls.filter(w=>w.roomIds.length===1).every(w=>w.thickness===600));
+  assert.deepEqual(netRoomDimensions(b.rooms[0],200,walls),{width:3800,depth:3400});
+  assert.equal(netRoomArea(b.rooms[0],200,walls),12.92);
+  assert.deepEqual(outerBoundsOf(b),{x:-300,y:-300,width:8100,height:4600});
+  assert.deepEqual(decode(encode(b)),b);
+  assert.throws(()=>applyCommand(b,{type:'exteriorWallThickness',thickness:0}));
 });

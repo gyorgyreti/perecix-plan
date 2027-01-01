@@ -1,6 +1,6 @@
 <script lang="ts">
   import {onMount} from 'svelte';
-  import {decode,netRoomArea,sampleBuilding,type Building} from './model/building';
+  import {decode,netRoomArea,wallsOf,outerBoundsOf,sampleBuilding,type Building} from './model/building';
   import {createEventParser} from './model/event-stream';
   import {copy,type Language} from './i18n';
   import FloorPlan from './FloorPlan.svelte';
@@ -8,6 +8,8 @@
   let {language,view}:{language:Language;view:'2d'|'3d'}=$props();
   let t=$derived(copy[language]);
   let building=$state<Building>(sampleBuilding());
+  let physicalWalls=$derived(wallsOf(building));
+  let outer=$derived(outerBoundsOf(building));
   let revision=$state<number|null>(null);
   let projectHandle=$state<string|null>(null);
   let live=$state(false);
@@ -93,7 +95,7 @@
   }
 </script>
 <div class="tools">
-  <span class="project">{revision===null?t.sample:t.project} · {building.rooms.length} {t.room.toLowerCase()} · {t.area}: {fmt(building.rooms.reduce((n,r)=>n+netRoomArea(r,building.wallThickness),0))} m²</span>
+  <span class="project">{revision===null?t.sample:t.project} · {building.rooms.length} {t.room.toLowerCase()} · {t.area}: {fmt(building.rooms.reduce((n,r)=>n+netRoomArea(r,building.wallThickness,physicalWalls),0))} m² · {fmt(outer.width/1000)} × {fmt(outer.height/1000)} m</span>
   <div class="actions">
     {#if revision!==null}<span class="revision">{t.revision} {revision}</span>{/if}
     <button onclick={()=>zoom=clamp(zoom/1.2,.25,8)} aria-label={t.zoomOut}>−</button>
