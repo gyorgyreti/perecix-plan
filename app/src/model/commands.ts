@@ -100,6 +100,9 @@ export function parseCommand(value: unknown): Command {
       break;
     }
     case 'addOutbuilding':{exact(x,['type','id','name','room','dimensionsEstimated'],['exteriorWallThickness']);if(Object.hasOwn(x,'exteriorWallThickness'))integer(x.exteriorWallThickness);string(x.id);string(x.name);boolean(x.dimensionsEstimated);const r=exact(x.room,roomFields);string(r.id);string(r.name);for(const field of roomFields.slice(2))integer(r[field]);break;}
+    case 'addOutbuildingOpening':exact(x,['type','outbuildingId','opening']);string(x.outbuildingId);parseCommand({type:'addOpening',opening:x.opening});break;
+    case 'updateOutbuildingOpening':exact(x,['type','outbuildingId','id','patch']);string(x.outbuildingId);parseCommand({type:'updateOpening',id:x.id,patch:x.patch});break;
+    case 'removeOutbuildingOpening':exact(x,['type','outbuildingId','id']);string(x.outbuildingId);string(x.id);break;
     case 'addLevelOpening':{exact(x,['type','levelId','opening']);string(x.levelId);parseCommand({type:'addOpening',opening:x.opening});break;}
     case 'removeLevelOpening':exact(x,['type','levelId','id']);string(x.levelId);string(x.id);break;
     case 'removeExternalStair':exact(x,['type','id']);string(x.id);break;

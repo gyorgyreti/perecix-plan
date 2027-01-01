@@ -3,27 +3,29 @@
   import type {ThreePlanView} from './model/three-view';
   import type {Building,AtticAccess} from './model/building';
   import type {Language} from './i18n';
+  import {walkStartPoints} from './model/walk-levels';
   import type {ServiceView} from './model/services';
-  let {building,accesses,attic,language,services={routes:[],devices:[]},schematic=false,wholeBuilding=null}:{building:Building;accesses:AtticAccess[];attic:boolean;language:Language;services?:ServiceView;schematic?:boolean;wholeBuilding?:Building|null}=$props();
+  let {building,accesses,attic,language,services={routes:[],devices:[]},schematic=false,wholeBuilding=null,levelId='ground'}:{building:Building;accesses:AtticAccess[];attic:boolean;language:Language;services?:ServiceView;schematic?:boolean;wholeBuilding?:Building|null;levelId?:string}=$props();
   let host:HTMLDivElement;
   let controller=$state.raw<ThreePlanView|null>(null);
-  let mode=$state<'orbit'|'walk'|'whole'>('orbit'),showRoof=$state(true),message=$state(''),failed=$state(false);
+  let mode=$state<'orbit'|'walk'|'whole'>('orbit'),showRoof=$state(true),startSpot=$state('entry'),message=$state(''),failed=$state(false);
   const words=$derived(language==='hu'?{
     orbit:'Körbejárás',walk:'Belső séta',whole:'Teljes épület',roof:'Becsült nyeregtető',wholeHint:'Minden szint együtt · a tető alakja, iránya és magassága becsült · csak bemutató',reset:'Kamera visszaállítása',intro:'Forgatás: húzás · nagyítás: görgetés · nyílászáró: kattintás',
-    walkHint:'WASD: járás · nyilak / húzás: körülnézés · kattintás / E: célzott nyitás-zárás · T: bukó állás · Shift+kattintás: passzív ajtószárny',
-    note:'Bemutató mód: a nyitás és a kamera nem módosítja a tervet.',attic:'A padlás egyelőre csak kontúr, belső séta nem érhető el.',
+    walkHint:'WASD: járás · nyilak / húzás: körülnézés · kattintás / E: célzott nyitás-zárás · F: lépcső/feljáró közelében szintváltás · T: bukó állás · Shift+kattintás: passzív ajtószárny',
+    note:'Bemutató mód: a nyitás és a kamera nem módosítja a tervet.',attic:'A padlás tetőgeometriája becsült.',
     unavailable:'A valódi 3D nem tudott elindulni. A vázlatnézet továbbra is használható.',opened:'Nyitva',closed:'Zárva',tilted:'Bukó állás',noTarget:'Nincs elérhető nyílászáró a célpontban.'
   }:{
     orbit:'Orbit',walk:'Walk inside',whole:'Whole building',roof:'Estimated gable roof',wholeHint:'All levels together · estimated roof form, orientation and height · presentation only',reset:'Reset camera',intro:'Drag to orbit · scroll to zoom · click openings',
-    walkHint:'WASD: walk · arrows / drag: look · click / E: aimed open-close · T: tilt · Shift+click: passive leaf',
-    note:'Presentation mode: interactions and camera do not change the plan.',attic:'Attic footprint only; walking is not yet available.',
+    walkHint:'WASD: walk · arrows / drag: look · click / E: aimed open-close · F: use stairs/ladder nearby · T: tilt · Shift+click: passive leaf',
+    note:'Presentation mode: interactions and camera do not change the plan.',attic:'Attic roof geometry is estimated.',
     unavailable:'True 3D could not start. The sketch view is still available.',opened:'Open',closed:'Closed',tilted:'Tilted',noTarget:'No reachable opening at the target.'
   });
   function select(next:'orbit'|'walk'|'whole'){
-    if((attic||schematic)&&next==='walk'||next==='whole'&&(!wholeBuilding||schematic))return;
-    if(next!=='whole'&&mode==='whole')controller?.setModel(building,accesses,attic,services,schematic);
+    if(schematic&&next==='walk'||next==='whole'&&(!wholeBuilding||schematic))return;
+    if(next==='orbit'&&(mode==='whole'||mode==='walk'))controller?.setModel(building,accesses,attic,services,schematic);
     mode=next;message='';
     if(next==='whole'&&wholeBuilding)controller?.setWholeModel(wholeBuilding,showRoof);
+    else if(next==='walk'&&wholeBuilding)controller?.setWalkSite(wholeBuilding,levelId);
     else if(next!=='whole')controller?.setMode(next);
     controller?.renderer.domElement.focus();
   }
@@ -34,17 +36,23 @@
   });
   $effect(()=>{const c=controller;if(c){
     if(mode==='whole'&&wholeBuilding&&!schematic){c.setWholeModel(wholeBuilding,showRoof);return;}
+    if(mode==='walk'&&wholeBuilding&&!schematic){c.setWalkSite(wholeBuilding,levelId);return;}
     c.setModel(building,accesses,attic,services,schematic);
-    if((attic||schematic)&&mode==='walk'||mode==='whole'){mode='orbit';c.setMode('orbit');}
+    if(schematic&&mode==='walk'||mode==='whole'){mode='orbit';c.setMode('orbit');}
   }});
-  let status=$derived(message==='opened'?words.opened:message==='closed'?words.closed:message==='tilted'?words.tilted:message==='no-target'?words.noTarget:'');
+  let spots=$derived(wholeBuilding?walkStartPoints(wholeBuilding):[]);
+  const spotName=(name:string)=>language==='hu'?({entry:'Bejárati ajtó',stair:'Pincelejáró teteje',attic:'Padláslétra',garage:'Garázskapu előtt'} as Record<string,string>)[name]:({entry:'Entrance',stair:'Top of basement stairs',attic:'Attic ladder',garage:'Garage entrance'} as Record<string,string>)[name];
+  function startAt(){controller?.setWalkStart(startSpot);controller?.renderer.domElement.focus();}
+  let levelName=$derived(message.startsWith('level:')?(message==='level:ground'?(language==='hu'?'Földszint':'Ground floor'):wholeBuilding?.levels?.find(l=>l.id===message.slice(6))?.name??''):'');
+  let status=$derived(levelName|| (message==='travelling'?(language==='hu'?'Szintváltás…':'Moving between levels…'):message==='open-hatch'?(language==='hu'?'Előbb nyisd ki a feljárót E-vel.':'Open the hatch with E first.'):message==='no-access'?(language==='hu'?'Nincs elérhető lépcső vagy feljáró a közelben.':'No nearby stair or ladder.'):message==='opened'?words.opened:message==='closed'?words.closed:message==='tilted'?words.tilted:message==='no-target'?words.noTarget:''));
 </script>
 <div class="three-tools">
   <button class={{active:mode==='orbit'}} aria-pressed={mode==='orbit'} onclick={()=>select('orbit')}>{words.orbit}</button>
-  <button class={{active:mode==='walk'}} aria-pressed={mode==='walk'} disabled={attic||schematic} onclick={()=>select('walk')}>{words.walk}</button>
+  <button class={{active:mode==='walk'}} aria-pressed={mode==='walk'} disabled={schematic} onclick={()=>select('walk')}>{words.walk}</button>
   {#if wholeBuilding&&!schematic}<button class={{active:mode==='whole'}} aria-pressed={mode==='whole'} onclick={()=>select('whole')}>{words.whole}</button>{/if}
+  {#if mode==='walk'&&spots.length>1}<label class="roof-toggle">{language==='hu'?'Séta kezdőpontja':'Walk starting point'} <select bind:value={startSpot} onchange={startAt}>{#each spots as spot}<option value={spot.id}>{spotName(spot.name)}</option>{/each}</select></label>{/if}
   {#if mode==='whole'}<label class="roof-toggle"><input type="checkbox" bind:checked={showRoof}/>{words.roof}</label>{/if}
-  <button onclick={()=>controller?.resetCamera()}>{words.reset}</button>
+  <button onclick={()=>{controller?.resetCamera();controller?.renderer.domElement.focus();}}>{words.reset}</button>
   <span aria-live="polite">{status}</span>
 </div>
 {#if failed}<p class="hint">{words.unavailable}</p>{/if}
@@ -52,7 +60,7 @@
   <div class="three-host" bind:this={host}></div>
   {#if mode==='walk'}<span class="walk-reticle" aria-hidden="true"></span>{/if}
 </div>
-<p class="hint">{mode==='whole'?words.wholeHint:attic?words.attic:mode==='walk'?words.walkHint:words.intro} · {words.note}</p>
+<p class="hint">{mode==='whole'?words.wholeHint:mode==='walk'?words.walkHint:attic?words.attic:words.intro} · {words.note}</p>
 <style>
   .three-stage{position:relative}
   .walk-reticle{position:absolute;left:50%;top:50%;width:13px;height:13px;transform:translate(-50%,-50%);border:1.5px solid white;border-radius:50%;box-shadow:0 0 0 1px #141414;pointer-events:none}
@@ -61,6 +69,7 @@
   .three-tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px}
   button{font:inherit;font-size:12px;border:1px solid var(--border);border-radius:8px;color:var(--text);background:var(--surface);padding:8px;cursor:pointer}
   button.active{background:var(--surface-2);font-weight:600}button:disabled{opacity:.5;cursor:default}
+  select{font:inherit;max-width:180px;padding:4px;background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:5px}
   .roof-toggle{display:flex;align-items:center;gap:4px;font-size:12px}
   .hint,.three-tools span{font-size:12px;color:var(--muted)}
 </style>

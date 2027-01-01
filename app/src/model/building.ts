@@ -35,6 +35,9 @@ export type Command =
   | { type: 'removeLevel'; id:string }
   | {type:'addOutbuilding';id:string;name:string;room:Room;dimensionsEstimated:boolean;exteriorWallThickness?:number}
   | {type:'removeOutbuilding';id:string}
+  | {type:'addOutbuildingOpening';outbuildingId:string;opening:Opening}
+  | {type:'updateOutbuildingOpening';outbuildingId:string;id:string;patch:Partial<Omit<Opening,'id'>>}
+  | {type:'removeOutbuildingOpening';outbuildingId:string;id:string}
   | {type:'addLevelOpening';levelId:string;opening:Opening}
   | {type:'addExternalStair';stair:ExternalStair}
   | {type:'removeExternalStair';id:string}
@@ -306,7 +309,8 @@ export function validate(building: Building,minimumHeight=1800): void {
     for(const o of building.outbuildings){
       requireValid(o&&idValid(o.id)&&!ids.has(o.id)&&typeof o.name==='string'&&o.name.length<=120&&typeof o.dimensionsEstimated==='boolean');ids.add(o.id);
       requireValid(o.floor&&o.floor.levels===undefined&&o.floor.outbuildings===undefined&&o.floor.services===undefined&&o.floor.accesses===undefined&&o.floor.bays===undefined&&o.floor.externalStairs===undefined);
-      validate(o.floor);requireValid(o.floor.rooms.length===1&&o.floor.openings.length===0);
+      validate(o.floor);requireValid(o.floor.rooms.length===1);
+      for(const opening of o.floor.openings){requireValid(!ids.has(opening.id));ids.add(opening.id);}
 
       for(const room of o.floor.rooms){requireValid(!ids.has(room.id));ids.add(room.id);}
       const b=outerBoundsOf(o.floor);for(const q of occupied)requireValid(!(overlap(b.x,b.x+b.width,q.x,q.x+q.width)>0&&overlap(b.y,b.y+b.height,q.y,q.y+q.height)>0));occupied.push(b);
@@ -435,6 +439,13 @@ export function applyCommand(building: Building, command: Command): Building {
       requireValid(!next.outbuildings?.some(o=>o.id===command.id));
       const floor:Building={schema:1,rooms:[clone(command.room)],openings:[],wallThickness:next.wallThickness,wallHeight:next.wallHeight,...(command.exteriorWallThickness!==undefined?{exteriorWallThickness:command.exteriorWallThickness}:next.exteriorWallThickness===undefined?{}:{exteriorWallThickness:next.exteriorWallThickness})};
       next.outbuildings=[...(next.outbuildings??[]),{id:command.id,name:command.name,floor,dimensionsEstimated:command.dimensionsEstimated}];break;
+    }
+    case 'addOutbuildingOpening':
+    case 'updateOutbuildingOpening':
+    case 'removeOutbuildingOpening':{
+      const outbuilding=next.outbuildings?.find(o=>o.id===command.outbuildingId);requireValid(outbuilding);
+      const inner=command.type==='addOutbuildingOpening'?{type:'addOpening' as const,opening:command.opening}:command.type==='updateOutbuildingOpening'?{type:'updateOpening' as const,id:command.id,patch:command.patch}:{type:'removeOpening' as const,id:command.id};
+      outbuilding!.floor=applyCommand(outbuilding!.floor,inner);break;
     }
     case 'addLevelOpening':{const level=next.levels?.find(l=>l.id===command.levelId);requireValid(level&&level.kind!=='attic');level!.floor.openings.push(clone(command.opening));break;}
     case 'addExternalStair':next.externalStairs=[...(next.externalStairs??[]),clone(command.stair)];break;

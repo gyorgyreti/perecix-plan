@@ -9,3 +9,28 @@ const stair={type:'addExternalStair',stair:{id:'stairs-cellar',levelId:'cellar',
 const annex={type:'addOutbuilding',id:'annex',name:'Detached',room:{id:'annex-room',name:'Detached',x:12000,y:0,width:4700,depth:4700},exteriorWallThickness:300,dimensionsEstimated:true};
 test('partial basement, exterior access, detached building preserve root geometry and independent exterior thickness',()=>{let b=base;for(const c of [basement,door,stair,annex])b=applyCommand(b,parseCommand(c));assert.deepEqual(decode(encode(b)),b);assert.deepEqual(coreBoundsOf(b),coreBoundsOf(base));assert.equal(b.levels[0].floor.wallHeight,1700);assert.equal(b.levels[0].floor.openings.length,1);const scene=siteGround(b);assert.equal(scene.rooms.length,base.rooms.length+1);assert.equal(outerBoundsOf(b.outbuildings[0].floor).width,5000);assert.equal(wallsOf(scene).find(w=>w.roomIds.includes('annex-room')).thickness,300);assert.equal(externalStairPlans(b,'ground').length,1);const steps=externalStairPlans(b,'cellar')[0];assert.equal(steps.steps.length,8);assert.ok(steps.landing.every(p=>p.x>=7300));assert.equal(externalStairPlans(b,'attic').length,0);assert.throws(()=>applyCommand(b,{type:'removeLevel',id:'cellar'}));});
 test('reject overlap, non-basement low ceiling, invalid staircase references',()=>{assert.throws(()=>applyCommand(base,{...annex,room:{...annex.room,x:0}}));assert.throws(()=>applyCommand(base,{...basement,kind:'attic',elevation:2700}));assert.throws(()=>applyCommand(base,stair));assert.throws(()=>applyCommand(base,{...basement,elevation:1500}));});
+
+test('detached garage openings are editable only within the chosen annex',()=>{
+  let b=applyCommand(base,annex);
+  const opening={id:'garage-door',wallId:'annex-room:south',kind:'door',offset:850,width:3000,sill:0,height:2200};
+  b=applyCommand(b,parseCommand({type:'addOutbuildingOpening',outbuildingId:'annex',opening}));
+  assert.deepEqual(b.openings,base.openings);assert.deepEqual(siteGround(b).openings.at(-1),opening);
+  b=applyCommand(b,parseCommand({type:'updateOutbuildingOpening',outbuildingId:'annex',id:opening.id,patch:{width:2800}}));
+  assert.equal(b.outbuildings[0].floor.openings[0].width,2800);
+  assert.throws(()=>applyCommand(b,{type:'updateOutbuildingOpening',outbuildingId:'annex',id:opening.id,patch:{width:9000}}));
+  b=applyCommand(b,parseCommand({type:'removeOutbuildingOpening',outbuildingId:'annex',id:opening.id}));assert.equal(b.outbuildings[0].floor.openings.length,0);
+});
+test('stair and attic paths interpolate the actual elevations, including reverse direction',async()=>{
+ const {stairPath,stairTreads,atticPath,walkPointAlong,garageStart}=await import('../src/model/walk-levels.ts');
+ let b=base;for(const c of [basement,door,stair,annex])b=applyCommand(b,parseCommand(c));
+ const s=externalStairPlans(b,'ground')[0],route=stairPath(s);
+ assert.equal(route[0].z,0);assert.equal(route.at(-1).z,-1900);
+ assert.ok(walkPointAlong(route,.5).z<0&&walkPointAlong(route,.5).z>-1900);
+ assert.equal(walkPointAlong([...route].reverse(),1).z,0);
+ const t=stairTreads(s);assert.equal(t.length,9);assert.equal(t.at(-1).z,0);
+ assert.ok(t.every((step,i)=>i===0||step.z>t[i-1].z));
+ const a=atticPath({id:'a',fromRoom:'room-1',levelId:'attic',kind:'folding-wood-ladder',x:200,y:300,width:600,depth:1200,dimensionsEstimated:true},2700);
+ assert.equal(walkPointAlong(a,0).z,0);assert.equal(walkPointAlong(a,1).z,2700);assert.equal(walkPointAlong([...a].reverse(),1).z,0);
+ b=applyCommand(b,{type:'addOutbuildingOpening',outbuildingId:'annex',opening:{id:'gd',wallId:'annex-room:south',kind:'door',offset:850,width:3000,sill:0,height:2200}});
+ const g=garageStart(b,'annex');assert.ok(g.point.y>b.outbuildings[0].floor.rooms[0].y+4700);assert.equal(g.point.z,0);
+});

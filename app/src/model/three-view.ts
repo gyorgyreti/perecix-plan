@@ -1,9 +1,10 @@
 import * as T from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
-import {wallsOf,outerBoundsOf,coreBoundsOf,siteGround,displayRoomOutline,pointAlong,openingFrame,openingLeaves,inwardNormal,type Building,type Opening,type Point,type AtticAccess,type Wall,type Room} from './building';
+import {externalStairPlans,wallsOf,outerBoundsOf,coreBoundsOf,siteGround,displayRoomOutline,pointAlong,openingFrame,openingLeaves,inwardNormal,type Building,type Opening,type Point,type AtticAccess,type Wall,type Room} from './building';
 import {routeColor,type ServiceView} from './services';
 import {wallPieces,segmentObstacle,doorObstacle,walkStep,walkControls,type Obstacle} from './scene-geometry';
 
+import {atticPath,stairPath,stairTreads,walkPointAlong,containsPoint,distance,garageStart,floorContains,type WalkPoint} from './walk-levels';
 type Mode='orbit'|'walk';
 type Unit={id:string;kind:'door'|'window'|'ladder';parts:{pivot:T.Group;closed:number;open:number;tilt?:T.Group;passive?:boolean;length:number;collision?:Obstacle;tiltSign:number}[];state:'closed'|'open'|'tilted';obstacle?:Obstacle;fold?:T.Group;ladder?:T.Group;openable:boolean;passiveOpen?:boolean;passiveOpenable?:boolean;canTilt?:boolean};
 const m=(mm:number)=>mm/1000;
@@ -18,6 +19,9 @@ export class ThreePlanView{
   readonly orbit:OrbitControls;
   private model:T.Group|null=null;
   private whole=false;private ground:T.Mesh;
+  private walkProject:Building|null=null;private walkLevel='ground';private walkElevation=0;
+  private walkBarriers=new Map<string,Obstacle[]>();private unitLevels=new Map<string,string>();
+  private travel:{path:WalkPoint[];to:string;progress:number;duration:number;fromEye:number;toEye:number;yaw:number}|null=null;
   private ceiling:T.Group|null=null;
   private readonly ray=new T.Raycaster();
   private units=new Map<string,Unit>();private obstacles:Obstacle[]=[];
@@ -65,7 +69,7 @@ export class ThreePlanView{
   }
   setModel(building:Building,accesses:AtticAccess[],attic:boolean,services:ServiceView={routes:[],devices:[]},schematic=false){
     if(this.disposed)return;
-    const first=!this.model||this.isAttic!==attic||this.whole;this.whole=false;this.ground.visible=true;
+    const first=!this.model||this.isAttic!==attic||this.whole||!!this.walkProject;this.whole=false;this.walkProject=null;this.travel=null;this.ground.visible=true;
     const oldStates=new Map([...this.units].map(([id,u])=>[id,{state:u.state,passiveOpen:u.passiveOpen}]));
     if(this.model){this.scene.remove(this.model);this.disposeObject(this.model);}
     this.units.clear();this.obstacles=[];this.building=building;this.access=accesses;this.isAttic=attic;
@@ -77,7 +81,7 @@ export class ThreePlanView{
     }
     if(this.mode==='walk'&&attic)this.setMode('orbit');
   }
-  private populateFloor(root:T.Group,building:Building,accesses:AtticAccess[],attic:boolean,services:ServiceView,schematic:boolean,oldStates:Map<string,{state:Unit['state'];passiveOpen?:boolean}>){
+  private populateFloor(root:T.Group,building:Building,accesses:AtticAccess[],attic:boolean,services:ServiceView,schematic:boolean,oldStates:Map<string,{state:Unit['state'];passiveOpen?:boolean}>,drawAccesses=true){
     const floor=material(0xb18a61),wallMat=material(0xe1dfd7),white=material(0xf1eee6),wood=material(0x9a6e42),metal=material(0x5e635c);
     const glass=new T.MeshStandardMaterial({color:0x9dcedd,transparent:true,opacity:.38,roughness:.25,side:T.DoubleSide});
     this.ceiling=new T.Group();root.add(this.ceiling);this.ceiling.visible=this.mode==='walk'&&!attic;
@@ -103,7 +107,7 @@ export class ThreePlanView{
           const mesh=this.box(root,m(d+startCap+endCap),m(piece.high-piece.low),m(w.thickness),
             m((piece.a.x+piece.b.x)/2+dx/d*shift),m((piece.low+piece.high)/2),m((piece.a.y+piece.b.y)/2+dz/d*shift),wallMat);
           mesh.rotation.y=Math.atan2(-dz,dx);
-          if(piece.low<ceilingHeight*1000&&piece.high>100)this.obstacles.push(segmentObstacle(piece.a,piece.b,w.thickness));
+          if(piece.low<Math.min(ceilingHeight*1000,building.wallHeight-220)&&piece.high>100)this.obstacles.push(segmentObstacle(piece.a,piece.b,w.thickness));
         }
         for(const o of building.openings.filter(o=>o.wallId===w.id&&o.kind!=='passage')){
           const u=this.makeOpening(root,building,w,o,white,wood,glass,metal);
@@ -111,7 +115,7 @@ export class ThreePlanView{
         }
       }
     }
-    for(const a of accesses){const unit=this.makeHatch(root,a,attic?0:m(building.wallHeight),m(building.wallHeight),wood,metal);unit.state=oldStates.get(unit.id)?.state??'closed';this.units.set(unit.id,unit);}
+    if(drawAccesses)for(const a of accesses){const unit=this.makeHatch(root,a,attic?0:m(building.wallHeight),m(building.wallHeight),wood,metal);unit.state=oldStates.get(unit.id)?.state??'closed';this.units.set(unit.id,unit);}
     if(schematic){
       // X-ray schematic: buried routes remain visible without pretending to be actual diameters.
       root.traverse(o=>{if(o instanceof T.Mesh&&!o.userData.openingTarget){for(const mat of Array.isArray(o.material)?o.material:[o.material]){mat.transparent=true;mat.opacity=.18;mat.depthWrite=false;}}});
@@ -125,7 +129,7 @@ export class ThreePlanView{
     if(this.disposed)return;
     const first=!this.whole;
     if(this.model){this.scene.remove(this.model);this.disposeObject(this.model);}
-    this.whole=true;this.ground.visible=false;this.mode='orbit';this.orbit.enabled=true;this.keyset.clear();
+    this.whole=true;this.walkProject=null;this.travel=null;this.ground.visible=false;this.mode='orbit';this.orbit.enabled=true;this.keyset.clear();
     this.units.clear();this.obstacles=[];this.isAttic=false;
     const site=new T.Group();this.model=site;this.scene.add(site);
     const add=(floor:Building,elevation:number,attic=false)=>{
@@ -154,13 +158,109 @@ export class ThreePlanView{
     this.building=siteGround(building);this.ceiling=null;this.units.clear();this.obstacles=[];
     if(first)this.resetCamera();
   }
-  private addGable(root:T.Group,building:Building,elevation:number){
+  private eye(level=this.walkLevel){
+    const l=this.walkProject?.levels?.find(x=>x.id===level);
+    return l?.kind==='basement'?Math.min(1.7,m(l.floor.wallHeight)-.22):l?.kind==='attic'?1.0:ceilingHeight;
+  }
+  setWalkSite(project:Building,initialLevel='ground'){
+    if(this.disposed)return;
+    const first=!this.walkProject;
+    const oldStates=new Map([...this.units].map(([id,u])=>[id,{state:u.state,passiveOpen:u.passiveOpen}]));
+    if(this.model){this.scene.remove(this.model);this.disposeObject(this.model);}
+    this.walkProject=project;this.whole=false;this.isAttic=false;this.ground.visible=false;this.mode='walk';this.orbit.enabled=false;
+    this.units.clear();this.walkBarriers.clear();this.unitLevels.clear();
+    const site=new T.Group();this.model=site;this.scene.add(site);
+    const add=(id:string,floor:Building,elevation:number,attic=false)=>{
+      this.building=floor;this.obstacles=[];
+      const group=new T.Group();group.position.y=m(elevation);site.add(group);
+      const oldKeys=new Set(this.units.keys());
+      this.populateFloor(group,floor,(project.accesses??[]).filter(a=>id==='ground'||a.levelId===id),attic,{routes:[],devices:[]},false,oldStates,!attic);
+      this.walkBarriers.set(id,[...this.obstacles]);
+      for(const key of this.units.keys())if(!oldKeys.has(key))this.unitLevels.set(key,id);
+      if(attic)this.addGable(group,floor,0,true);
+    };
+    add('ground',siteGround(project),0);
+    for(const l of project.levels??[])add(l.id,l.floor,l.elevation,l.kind==='attic');
+    const stairs=externalStairPlans(project,'ground');
+    // Terrain opening exposes the actual stairwell, not an imaginary tunnel.
+    const terrain=new T.Shape();terrain.moveTo(-100,-100);terrain.lineTo(100,-100);terrain.lineTo(100,100);terrain.lineTo(-100,100);terrain.closePath();
+    for(const stair of stairs){
+      const ps=[...stair.flight,...stair.landing],x0=m(Math.min(...ps.map(p=>p.x))),x1=m(Math.max(...ps.map(p=>p.x))),z0=-m(Math.max(...ps.map(p=>p.y))),z1=-m(Math.min(...ps.map(p=>p.y)));
+      const hole=new T.Path();hole.moveTo(x0,z0);hole.lineTo(x1,z0);hole.lineTo(x1,z1);hole.lineTo(x0,z1);hole.closePath();terrain.holes.push(hole);
+      const stairMat=material(0x92908a);
+      const slab=(outline:Point[],z:number)=>{
+        const x0=Math.min(...outline.map(p=>p.x)),x1=Math.max(...outline.map(p=>p.x)),y0=Math.min(...outline.map(p=>p.y)),y1=Math.max(...outline.map(p=>p.y));
+        const bottom=stair.elevation-180;
+        this.box(site,m(x1-x0),m(z-bottom),m(y1-y0),m((x0+x1)/2),m((z+bottom)/2),m((y0+y1)/2),stairMat);
+      };
+      slab(stair.landing,stair.elevation);
+      for(const step of stairTreads(stair))slab(step.outline,step.z);
+    }
+    const land=new T.Mesh(new T.ShapeGeometry(terrain),material(0xd0d5c8));land.rotateX(-Math.PI/2);land.position.y=-.035;site.add(land);
+    this.building=siteGround(project);this.ceiling=null;this.obstacles=[];
+    if(first){
+      this.walkLevel='ground';this.walkElevation=0;this.travel=null;this.keyset.clear();
+      if(initialLevel!=='ground'&&project.levels?.some(l=>l.id===initialLevel)){
+        const l=project.levels!.find(l=>l.id===initialLevel)!;
+        const b=outerBoundsOf(l.floor);this.placeWalk({x:b.x+b.width/2,y:b.y+b.height/2,z:l.elevation},l.id,0);
+      }else this.resetCamera();
+    }
+  }
+  private placeWalk(point:WalkPoint,level:string,yaw:number){
+    this.walkLevel=level;this.walkElevation=point.z;this.yaw=yaw;this.pitch=0;
+    this.camera.position.set(m(point.x),m(point.z)+this.eye(level),m(point.y));this.applyLook();
+    this.stateMessage('level:'+level);
+  }
+  setWalkStart(spot:string){
+    const p=this.walkProject;if(!p)return;this.travel=null;this.keyset.clear();
+    if(spot==='entry'){this.resetCamera();return;}
+    if(spot.startsWith('garage:')){
+      const start=garageStart(p,spot.slice(7));if(start)this.placeWalk(start.point,'ground',start.yaw);
+    }else if(spot.startsWith('stair:')){
+      const stair=externalStairPlans(p,'ground').find(s=>s.id===spot.slice(6));if(!stair)return;
+      const path=stairPath(stair),a=path[0],b=path[1];this.placeWalk(a,'ground',Math.atan2(a.x-b.x,a.y-b.y));
+    }else if(spot.startsWith('access:')){
+      const a=p.accesses?.find(a=>a.id===spot.slice(7));if(!a)return;
+      const foot={x:a.x+a.width/2,y:a.y+a.depth*.75,z:0};this.placeWalk(foot,'ground',0);this.pitch=1.15;this.applyLook();
+    }
+  }
+  private useAccess(){
+    const project=this.walkProject;if(!project||this.travel)return;
+    const from={x:this.camera.position.x*1000,y:this.camera.position.z*1000,z:this.walkElevation};
+    const begin=(path:WalkPoint[],to:string,yaw:number)=>{
+      const route=[from,...path];this.travel={path:route,to,progress:0,duration:Math.max(1.3,route.slice(1).reduce((n,b,i)=>n+Math.hypot(b.x-route[i].x,b.y-route[i].y,b.z-route[i].z),0)/1800),fromEye:this.eye(),toEye:this.eye(to),yaw};this.keyset.clear();this.stateMessage('travelling');
+    };
+    for(const stair of externalStairPlans(project,'ground')){
+      const path=stairPath(stair),level=project.externalStairs!.find(s=>s.id===stair.id)!.levelId;
+      if(this.walkLevel==='ground'&&distance(from,path[0])<1300){const landing=path.at(-1)!;const doorCenter={x:stair.landing[0].x+stair.landing[1].x,y:stair.landing[0].y+stair.landing[1].y};begin(path,level,Math.atan2(landing.x-doorCenter.x/2,landing.y-doorCenter.y/2));return;}
+      if(this.walkLevel===level&&containsPoint(stair.landing,from)&&distance(from,path.at(-1)!)<850){begin([...path].reverse(),'ground',Math.atan2(path[1].x-path[0].x,path[1].y-path[0].y));return;}
+    }
+    for(const a of project.accesses??[]){
+      const level=project.levels?.find(l=>l.id===a.levelId);if(!level)continue;
+      const path=atticPath(a,level.elevation),up=this.walkLevel==='ground',down=this.walkLevel===level.id;
+      if((up&&containsPoint([{x:a.x-250,y:a.y-250},{x:a.x+a.width+250,y:a.y+a.depth+250}],from)||down&&distance(from,path.at(-1)!)<1300)){
+        if(this.units.get(a.id)?.state!=='open'){this.stateMessage('open-hatch');return;}
+        begin(up?path:[...path].reverse(),up?level.id:'ground',this.yaw);return;
+      }
+    }
+    this.stateMessage('no-access');
+  }
+  private floorAllows(point:Point){
+    const p=this.walkProject;if(!p)return true;
+    const level=p.levels?.find(l=>l.id===this.walkLevel);
+    if(level?.kind==='attic')return floorContains(level.floor,point,220);
+    const stairs=externalStairPlans(p,'ground');
+    if(level?.kind==='basement')return floorContains(level.floor,point)||stairs.some(s=>s.elevation===level.elevation&&containsPoint(s.landing,point));
+    // No unsafe jump into an excavated stairwell; use F at the top.
+    return !stairs.some(s=>containsPoint(s.flight,point)||containsPoint(s.landing,point));
+  }
+  private addGable(root:T.Group,building:Building,elevation:number,walkInterior=false){
     const b=coreBoundsOf(building),x0=m(b.x)-.2,x1=m(b.x+b.width)+.2,z0=m(b.y)-.2,z1=m(b.y+b.height)+.2;
     const h=m(elevation),ridge=h+Math.min(3,Math.max(1.2,(x1-x0)*.24)),mid=(x0+x1)/2;
     const vertices=[x0,h,z0,mid,ridge,z0,x1,h,z0,x0,h,z1,mid,ridge,z1,x1,h,z1];
     const geom=new T.BufferGeometry();geom.setAttribute('position',new T.Float32BufferAttribute(vertices,3));
     geom.setIndex([0,3,4,0,4,1,1,4,5,1,5,2,0,1,2,3,5,4]);geom.computeVertexNormals();
-    root.add(new T.Mesh(geom,new T.MeshStandardMaterial({color:0x815545,roughness:.9,side:T.DoubleSide})));
+    root.add(new T.Mesh(geom,new T.MeshStandardMaterial({color:walkInterior?0xc0ad93:0x815545,roughness:.9,side:T.DoubleSide})));
   }
   private makeOpening(root:T.Group,building:Building,w:Wall,o:Opening,frameMat:T.Material,wood:T.Material,glass:T.Material,metal:T.Material):Unit{
     const frame=openingFrame(building,w,o,80);
@@ -220,6 +320,7 @@ export class ThreePlanView{
   resetCamera(){
     if(!this.building)return;const b=outerBoundsOf(this.building),x=m(b.x+b.width/2),z=m(b.y+b.height/2),size=m(Math.max(b.width,b.height));
     if(this.mode==='walk'){
+      if(this.walkProject){this.walkLevel='ground';this.walkElevation=0;this.travel=null;this.stateMessage('level:ground');}
       const door=this.building.openings.find(o=>o.kind==='door'&&wallsOf(this.building!).some(w=>w.id===o.wallId&&w.roomIds.length===1));
       const wall=door&&wallsOf(this.building).find(w=>w.id===door.wallId);
       if(door&&wall){const c=pointAlong(wall,door.offset+door.width/2),n=inwardNormal(this.building,wall);
@@ -234,7 +335,7 @@ export class ThreePlanView{
   setMode(mode:Mode){this.mode=this.isAttic||this.whole?'orbit':mode;this.orbit.enabled=this.mode==='orbit';if(this.ceiling)this.ceiling.visible=this.mode==='walk';this.keyset.clear();this.resetCamera();}
   private applyLook(){this.euler.set(this.pitch,this.yaw,0,'YXZ');this.camera.quaternion.setFromEuler(this.euler);}
   private hit(x?:number,y?:number){
-    if(!this.model||this.whole)return undefined;
+    if(!this.model||this.whole||this.travel)return undefined;
     const rect=this.renderer.domElement.getBoundingClientRect();
     this.camera.updateMatrixWorld();
     this.ray.setFromCamera(new T.Vector2(x===undefined?0:((x-rect.left)/rect.width)*2-1,y===undefined?0:1-((y-rect.top)/rect.height)*2),this.camera);
@@ -276,9 +377,10 @@ export class ThreePlanView{
   private keyDown=(e:KeyboardEvent)=>{
     if(this.mode!=='walk')return;
     const key=e.key.toLowerCase();
-    if(['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright','e','t'].includes(key)){
+    if(['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright','e','t','f'].includes(key)){
       e.preventDefault();this.keyset.add(key);
-      if(!e.repeat&&key==='e')this.toggle();
+      if(!e.repeat&&key==='e'&&!this.travel)this.toggle();
+      if(!e.repeat&&key==='f')this.useAccess();
       if(!e.repeat&&key==='t')this.toggle(true);
     }
   };
@@ -297,13 +399,18 @@ export class ThreePlanView{
       if(u.fold){u.fold.rotation.x+=((u.state==='open'?1.1:0)-u.fold.rotation.x)*lerp;if(u.ladder)u.ladder.visible=u.state==='open'||u.fold.rotation.x>.08;}
     }
     if(this.mode==='orbit')this.orbit.update();
-    else{
+    else if(this.travel){
+      const travel=this.travel;travel.progress=Math.min(1,travel.progress+dt/travel.duration);
+      const p=walkPointAlong(travel.path,travel.progress);
+      this.camera.position.set(m(p.x),m(p.z)+travel.fromEye+(travel.toEye-travel.fromEye)*travel.progress,m(p.y));
+      if(travel.progress===1){this.travel=null;this.placeWalk(p,travel.to,travel.yaw);}
+    }else{
       const input=walkControls(this.keyset,this.yaw,this.pitch,dt),f=input.forward,s=input.strafe;
       if(input.yaw!==this.yaw||input.pitch!==this.pitch){this.yaw=input.yaw;this.pitch=input.pitch;this.applyLook();}
       if(f||s){
         const v=new T.Vector3(-Math.sin(this.yaw)*f+Math.cos(this.yaw)*s,0,-Math.cos(this.yaw)*f-Math.sin(this.yaw)*s).normalize().multiplyScalar(dt*1500);
-        const barriers=[...this.obstacles];
-        for(const u of this.units.values())if(u.kind==='door'){
+        const barriers=[...(this.walkProject?this.walkBarriers.get(this.walkLevel)??[]:this.obstacles)];
+        for(const u of this.units.values())if(u.kind==='door'&&(!this.walkProject||this.unitLevels.get(u.id)===this.walkLevel)){
           for(const leaf of u.parts){
             if(!leaf.collision)continue;
             const angle=leaf.pivot.rotation.y;
@@ -313,7 +420,7 @@ export class ThreePlanView{
           }
         }
         const next=walkStep({x:this.camera.position.x*1000,y:this.camera.position.z*1000},{x:v.x,y:v.z},220,barriers);
-        this.camera.position.set(m(next.x),ceilingHeight,m(next.y));
+        if(this.floorAllows(next))this.camera.position.set(m(next.x),m(this.walkElevation)+this.eye(),m(next.y));
       }
     }
     this.renderer.render(this.scene,this.camera);this.frame=requestAnimationFrame(this.tick);

@@ -1,0 +1,45 @@
+import {externalStairPlans,outerBoundsOf,pointAlong,wallsOf,inwardNormal,openingLeaves,type Building,type Point,type AtticAccess} from './building.ts';
+export type WalkPoint=Point&{z:number}; // millimetres, floor/foot elevation
+export type StairPlan=ReturnType<typeof externalStairPlans>[number];
+export const distance=(a:Point,b:Point)=>Math.hypot(a.x-b.x,a.y-b.y);
+export const center=(p:Point[])=>({x:p.reduce((n,q)=>n+q.x,0)/p.length,y:p.reduce((n,q)=>n+q.y,0)/p.length});
+export function stairPath(stair:StairPlan):WalkPoint[]{
+  const [top,bottom]=stair.direction;
+  const length=distance(top,bottom)||1;
+  return [{x:top.x+(top.x-bottom.x)*350/length,y:top.y+(top.y-bottom.y)*350/length,z:0},{...top,z:0},{...bottom,z:stair.elevation},{...center(stair.landing),z:stair.elevation}];
+}
+export function stairTreads(stair:StairPlan){
+  const [a,b,c,d]=stair.flight,n=9;
+  const lerp=(p:Point,q:Point,t:number)=>({x:p.x+(q.x-p.x)*t,y:p.y+(q.y-p.y)*t});
+  return Array.from({length:n},(_,i)=>({outline:[lerp(a,b,i/n),lerp(a,b,(i+1)/n),lerp(d,c,(i+1)/n),lerp(d,c,i/n)],z:stair.elevation+Math.abs(stair.elevation)*(i+1)/n}));
+}
+export function atticPath(access:AtticAccess,elevation:number):WalkPoint[]{
+  const p={x:access.x+access.width/2,y:access.y+access.depth/2};
+  return [{...p,z:0},{...p,z:elevation},{x:p.x,y:access.y-400,z:elevation}];
+}
+export function walkPointAlong(path:WalkPoint[],progress:number):WalkPoint{
+  const lengths=path.slice(1).map((b,i)=>Math.hypot(b.x-path[i].x,b.y-path[i].y,b.z-path[i].z));
+  let at=Math.max(0,Math.min(1,progress))*lengths.reduce((a,b)=>a+b,0);
+  for(let i=0;i<lengths.length;i++){
+    const len=lengths[i];if(at<=len||i===lengths.length-1){const a=path[i],b=path[i+1],t=len?Math.min(1,at/len):1;return{x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t,z:a.z+(b.z-a.z)*t};}at-=len;
+  }
+  return path[0];
+}
+export function containsPoint(outline:Point[],p:Point,padding=0){
+  return p.x>=Math.min(...outline.map(q=>q.x))+padding&&p.x<=Math.max(...outline.map(q=>q.x))-padding&&p.y>=Math.min(...outline.map(q=>q.y))+padding&&p.y<=Math.max(...outline.map(q=>q.y))-padding;
+}
+export function walkStartPoints(building:Building){
+  return [{id:'entry',name:'entry'},...externalStairPlans(building,'ground').map(s=>({id:'stair:'+s.id,name:'stair'})),...(building.accesses??[]).map(a=>({id:'access:'+a.id,name:'attic'})),...(building.outbuildings??[]).filter(o=>o.floor.openings.some(d=>d.kind==='door')).map(o=>({id:'garage:'+o.id,name:'garage'}))];
+}
+export function garageStart(building:Building,id:string){
+  const annex=building.outbuildings?.find(o=>o.id===id),door=annex?.floor.openings.find(o=>o.kind==='door');
+  const wall=annex&&door&&wallsOf(annex.floor).find(w=>w.id===door.wallId);
+  if(!annex||!door||!wall)return undefined;
+  const active=openingLeaves(annex.floor,wall,door,80).find(l=>!l.passive);
+  const c=active?{x:(active.hinge.x+active.latch.x)/2,y:(active.hinge.y+active.latch.y)/2}:pointAlong(wall,door.offset+door.width/2),n=inwardNormal(annex.floor,wall);
+  return {point:{x:c.x-n.x*(wall.thickness/2+1400),y:c.y-n.y*(wall.thickness/2+1400),z:0},yaw:Math.atan2(-n.x,-n.y)};
+}
+export function floorContains(building:Building,p:Point,padding=0){
+  const b=outerBoundsOf(building);
+  return p.x>=b.x+padding&&p.x<=b.x+b.width-padding&&p.y>=b.y+padding&&p.y<=b.y+b.height-padding;
+}
