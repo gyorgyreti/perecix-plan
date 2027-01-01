@@ -1,0 +1,12 @@
+# Perecix Plan
+
+[English](README.md)
+
+A Perecix Plan egy tervezett, helyben működő lakás- és családiház-tervező, összekapcsolt 2D és 3D nézettel, valamint külső AI-vezérléssel MCP-n keresztül. Nem hitelesített mérnöki tervezőprogram.
+
+**Állapot:** repóalap; futtatható alkalmazás és kiadás még nincs.
+
+- [Perecix](https://perecix.hu/) · [Közös felület](https://github.com/gyorgyreti/perecix-common)
+- Jogosult fejlesztőknek: [közös szabályok](https://github.com/gyorgyreti/perecix-internal/blob/main/kozos/szabalyok.md), [Plan projektterv](https://github.com/gyorgyreti/perecix-internal/blob/main/plan/README.md), [fejlesztési napló](https://github.com/gyorgyreti/perecix-internal/blob/main/plan/development-log.md) (privát).
+
+MIT · info@perecix.hu
