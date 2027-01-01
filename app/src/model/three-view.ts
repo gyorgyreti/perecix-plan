@@ -80,7 +80,7 @@ export class ThreePlanView{
   }
   setModel(building:Building,accesses:AtticAccess[],attic:boolean,services:ServiceView={routes:[],devices:[]},schematic=false,objects:PlacedObject[]=[],chimneys:ChimneyView[]=[],annex?:Outbuilding){
     if(this.disposed)return;
-    const first=!this.model||this.isAttic!==attic||this.whole||!!this.walkProject;this.whole=false;this.walkProject=null;this.travel=null;this.avatar.visible=false;this.ground.visible=true;
+    const first=!this.model||this.isAttic!==attic||this.whole||!!this.walkProject;this.whole=false;this.walkProject=null;this.travel=null;this.avatar.visible=false;this.ground.visible=true;this.orbit.maxPolarAngle=Math.PI*.48;
     const oldStates=new Map([...this.units].map(([id,u])=>[id,{state:u.state,passiveOpen:u.passiveOpen}]));
     if(this.model){this.scene.remove(this.model);this.disposeObject(this.model);}
     this.units.clear();this.obstacles=[];this.building=building;this.access=accesses;this.isAttic=attic;
@@ -153,7 +153,7 @@ export class ThreePlanView{
     if(this.disposed)return;
     const first=!this.whole;
     if(this.model){this.scene.remove(this.model);this.disposeObject(this.model);}
-    this.whole=true;this.walkProject=null;this.travel=null;this.avatar.visible=false;this.ground.visible=false;this.mode='orbit';this.orbit.enabled=true;this.keyset.clear();
+    this.whole=true;this.walkProject=null;this.travel=null;this.avatar.visible=false;this.ground.visible=false;this.mode='orbit';this.orbit.enabled=true;this.orbit.maxPolarAngle=Math.PI-.01;this.keyset.clear();
     this.units.clear();this.obstacles=[];this.isAttic=false;
     const site=new T.Group();this.model=site;this.scene.add(site);
     const add=(floor:Building,elevation:number,attic=false,objects:PlacedObject[]=[])=>{
