@@ -167,7 +167,7 @@ add('storage', [
 ]);
 add('hvac', [
   ['radiator', 'Radiátor|Radiator', [1000, 120, 600], 'panel', 'heating'],
-  ['fan-coil', 'Fan-coil|Fan coil', [900, 220, 600], 'fan', 'electric heating drain'],
+  ['fan-coil', 'Fan-coil|Fan coil', [900, 220, 600], 'fan', 'electric heating drain', {mount:choice('Rögzítés|Mount','floor:Álló','wall:Fali')}],
   ['heat-pump', 'Hőszivattyú|Heat pump', [1100, 460, 1050], 'fan', 'electric heating refrigerant'],
   ['pump', 'Szivattyú|Pump', [200, 160, 230], 'pipe', 'electric heating'],
   ['gas-boiler', 'Gázkazán|Gas boiler', [500, 400, 850], 'appliance', 'electric heating gas'],

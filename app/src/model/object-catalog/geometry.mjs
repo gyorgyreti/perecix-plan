@@ -258,6 +258,17 @@ export function parts(def, input = {}) {
         repeat(p.fans, (x, a) => round(x + 0.1 * a, 0.15, 0, 0.8 * a, 0.7, 0.04, dark));
         break;
       }
+      if (id === 'fan-coil' && p.mount === 'wall') {
+        // High-wall indoor hydronic terminal: compact housing and horizontal outlet.
+        box(0,0,0,1,.76,1,p.color);
+        box(.02,.76,.32,.96,.20,.63,p.color);
+        box(0,.76,0,.035,.24,.32,p.color);
+        box(.965,.76,0,.035,.24,.32,p.color);
+        box(.035,.76,.02,.93,.12,.27,dark);
+        repeat(p.fans,(x,a)=>box(.04+.92*x,.88,.12,.90*a,.10,.045,trim));
+        box(.79,.96,.60,.12,.04,.055,'#b3c2c3');
+        break;
+      }
       if (id === 'air-conditioner') {
         box(0, 0, 0, 1, 0.94, 1);
         repeat(p.fans, (x, a) => {
