@@ -1,3 +1,4 @@
+import {setMaterial,validateMaterials,type Treatment,type MaterialCommand} from './materials/model.ts';
 import {applyObjectCommand,normalizeObjects,type ObjectCommand,type ObjectInstance} from './placed-objects.ts';
 import {validDocuments,type OpeningDocument} from './opening-documents.ts';
 import {fitsOpening,type CatalogOperation} from './catalog.ts';
@@ -11,7 +12,7 @@ export type OpeningOperation =
   | {type:'double-casement';direction:'inward';view:'inside';handles:'both'}
   | {type:'asymmetric-double';passiveSide:'left'|'right';passiveWidth:number;passiveOpenable:boolean;passiveHandle:boolean;direction:'inward';view:'outside'};
 export type Opening = { id: string; wallId: string; kind: 'door' | 'window' | 'passage'; offset: number; width: number; sill: number; height: number; documents?:OpeningDocument[]; operation?:OpeningOperation; framePosition?:'exterior-face'|'center' };
-export type Building = { schema: 1; rooms: Room[]; openings: Opening[]; wallThickness: number; wallHeight: number; exteriorWallThickness?: number; levels?: Level[]; accesses?: AtticAccess[]; bays?: CurvedBay[]; services?:ServiceSystem[]; outbuildings?:Outbuilding[]; externalStairs?:ExternalStair[]; objects?:ObjectInstance[];chimneys?:Chimney[] };
+export type Building = { materials?:Treatment[]; schema: 1; rooms: Room[]; openings: Opening[]; wallThickness: number; wallHeight: number; exteriorWallThickness?: number; levels?: Level[]; accesses?: AtticAccess[]; bays?: CurvedBay[]; services?:ServiceSystem[]; outbuildings?:Outbuilding[]; externalStairs?:ExternalStair[]; objects?:ObjectInstance[];chimneys?:Chimney[] };
 // An attic is a level footprint only; the roof, usable height and slab are not yet specified.
 export type LevelKind='attic'|'basement'|'storey'|'garage';
 export type Level = {id:string; name:string; kind:LevelKind; elevation:number; floor:Building; elevationEstimated?:boolean};
@@ -26,7 +27,7 @@ export type Point = { x: number; y: number };
 export type CurvedBay={id:string;wallId:string;offset:number;chord:number;rise:number;dimensionsEstimated:boolean};
 export type Arc={center:Point;outward:Point;tangent:Point;radius:number;halfAngle:number};
 export type Wall = { id: string; a: Point; b: Point; roomIds: string[]; length: number; thickness: number; curve?:Arc };
-export type Command = ObjectCommand
+export type Command = ObjectCommand | MaterialCommand
   | { type: 'addRoom'; room: Room }
   | { type: 'updateRoom'; id: string; patch: Partial<Pick<Room, 'name' | 'x' | 'y' | 'width' | 'depth'>> }
   | { type: 'setRoomOutline'; id: string; outline: Point[] }
@@ -361,6 +362,7 @@ export function validate(building: Building,minimumHeight=1800): void {
     }
   }
   const wallList=wallsOf(building);
+  validateMaterials(building,new Map(wallList.map(w=>[w.id,w])));
   const walls = new Map(wallList.map(w=>[w.id,w]));
   if(building.accesses!==undefined){
     requireValid(Array.isArray(building.accesses)&&building.accesses.length<=30);
@@ -518,6 +520,7 @@ export function applyCommand(building: Building, command: Command): Building {
       if(!next.levels.length)delete next.levels;
       break;
     }
+    case 'setFloorFinish': case 'setWallFace': case 'setWallLayers': setMaterial(next,command);break;
     case 'exteriorWallThickness':next.exteriorWallThickness=command.thickness;break;
     case 'wallDimensions': next.wallThickness=command.thickness; next.wallHeight=command.height;  break;
     default: throw new Error('invalid-command');
@@ -525,7 +528,8 @@ export function applyCommand(building: Building, command: Command): Building {
   validate(next);
   // Never silently move a shared wall's opening to a different wall as the topology changes.
   const before=wallsOf(building),after=wallsOf(next);
-  for (const o of next.openings) {
+  const treated=(next.materials??[]).filter(t=>t.type!=='setFloorFinish');
+  for (const o of [...next.openings,...treated]) {
     const old=before.find(w=>w.id===o.wallId), updated=after.find(w=>w.id===o.wallId);
     if (old) {
       requireValid(updated && old.roomIds.length===updated.roomIds.length && old.roomIds.every(id=>updated.roomIds.includes(id)));
@@ -541,6 +545,7 @@ export function decode(text: string,minimumHeight=1800): Building {
   validate(input,minimumHeight);
   // Reconstruct only fields in the documented schema, never carry untrusted extra properties.
   return { schema:1, wallThickness:input.wallThickness, wallHeight:input.wallHeight, ...(input.exteriorWallThickness===undefined?{}:{exteriorWallThickness:input.exteriorWallThickness}),
+    ...(input.materials===undefined?{}:{materials:clone(input.materials)}),
     ...(input.levels===undefined?{}:{levels:input.levels.map(({id,name,kind,elevation,floor,elevationEstimated})=>({id,name,kind,elevation,floor:decode(JSON.stringify(floor),kind==='basement'?1000:1800),...(elevationEstimated===undefined?{}:{elevationEstimated})}))}),
     ...(input.externalStairs===undefined?{}:{externalStairs:input.externalStairs.map(({id,levelId,doorId,wallId,offset,width,run,direction,estimated})=>({id,levelId,doorId,wallId,offset,width,run,direction,estimated}))}),
     ...(input.outbuildings===undefined?{}:{outbuildings:input.outbuildings.map(({id,name,floor,dimensionsEstimated,attic})=>({id,name,floor:decode(JSON.stringify(floor)),dimensionsEstimated,...(attic?{attic:clone(attic)}:{})}))}),

@@ -61,7 +61,9 @@ export class ProjectStore {
   }
   #snapshot(row){
     const building=decode(row.building);
-    return {schema:SCHEMA,projectHandle:this.#handle,revision:row.revision,building,walls:wallsOf(building),canUndo:row.undo_revision!==null,
+    return {schema:SCHEMA,projectHandle:this.#handle,revision:row.revision,building,walls:wallsOf(building),
+      ...(building.levels?.length?{levelWalls:building.levels.map(l=>({levelId:l.id,walls:wallsOf(l.floor)}))}:{}),
+      canUndo:row.undo_revision!==null,
       engineering:{status:'not-verified',jurisdiction:null,ruleSet:null}};
   }
   read(){return this.#snapshot(this.#row());}

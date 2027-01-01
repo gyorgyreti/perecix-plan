@@ -1,3 +1,4 @@
+import {parseMaterial,type MaterialCommand} from './materials/model.ts';
 import {validDocuments} from './opening-documents.ts';
 import {validCatalogShape} from './catalog.ts';
 import {validateServiceShape} from './services.ts';
@@ -137,6 +138,7 @@ export function parseCommand(value: unknown): Command {
       for(const [k,v] of Object.entries(a))accessValue(k,v);break;
     }
     case 'exteriorWallThickness': exact(x,['type','thickness']);integer(x.thickness);break;
+    case 'setFloorFinish': case 'setWallFace': case 'setWallLayers': return parseMaterial(value as MaterialCommand);
     case 'wallDimensions': exact(x,['type','thickness','height']);integer(x.thickness);integer(x.height);break;
     default: throw new Error('invalid-command');
   }

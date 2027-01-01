@@ -1,4 +1,6 @@
 <script lang="ts">
+  import {markings} from './model/materials/geometry';
+  import {floorFinish} from './model/materials/model';
   import type {PlacedObject} from './model/placed-objects';
   import { divisions } from './model/catalog';
   import { outerBoundsOf, wallsOf, pointAlong, wallPath, wallStrokePaths, roomNetArea, netRoomDimensions, displayRoomOutline, roomLabelBox, openingFrame, openingLeaves, type AtticAccess, type Building,type ChimneyView,annexLadderPlans, externalStairPlans } from './model/building';
@@ -23,10 +25,11 @@
   <rect x={bounds.x-margin} y={bounds.y-margin} width={bounds.width+2*margin} height={bounds.height+2*margin} fill="url(#grid)"/>
   <g opacity={schematic?.38:1}>
   {#each building.rooms as r(r.id)}
+    {const finish=$derived(floorFinish(building,r.id))}
     {const net=$derived(netRoomDimensions(r,building.wallThickness,walls))}
     <g role="button" tabindex="0" aria-label={roomLabel(r.id)} aria-pressed={selected===r.id} onclick={()=>select(r.id)} onkeydown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();select(r.id);}}}>
-      <polygon points={displayRoomOutline(building,r).map(p=>`${p.x},${p.y}`).join(' ')} class={["room",{chosen:selected===r.id}]}/>
-      <title>{roomLabel(r.id)} · {area(roomNetArea(building,r,walls))}{net?` · ${units(net.width)} × ${units(net.depth)}`:''}</title>
+      <polygon style:fill={finish?.color} style:fill-opacity={finish?(selected===r.id ? .6 : .32):undefined} points={displayRoomOutline(building,r).map(p=>`${p.x},${p.y}`).join(' ')} class={["room",{chosen:selected===r.id}]}/>
+      <title>{finish?finish.material+" · ":""}{roomLabel(r.id)} · {area(roomNetArea(building,r,walls))}{net?` · ${units(net.width)} × ${units(net.depth)}`:''}</title>
 
     </g>
 
@@ -46,6 +49,9 @@
     <path d={stroke.path} fill="none" stroke="var(--text)" stroke-width={stroke.thickness} stroke-linecap="square" stroke-linejoin="round" pointer-events="none"/>
   {/each}
   {#each walls as w(w.id)}
+    {#each markings(building,w) as mark}
+      <path d={mark.path} stroke={mark.color} stroke-width={mark.width} fill="none"><title>{mark.label}</title></path>
+    {/each}
     {#each building.openings.filter(o=>o.wallId===w.id) as o(o.id)}
       {const a=$derived(pointAlong(w,o.offset))}
       {const b=$derived(pointAlong(w,o.offset+o.width))}

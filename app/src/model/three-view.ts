@@ -1,3 +1,4 @@
+import {Surfaces,taperArc} from './materials/render';
 import {divisions} from './catalog.ts';
 import * as T from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
@@ -95,11 +96,13 @@ export class ThreePlanView{
     if(this.mode==='walk'&&attic)this.setMode('orbit');
   }
   private populateFloor(root:T.Group,building:Building,accesses:AtticAccess[],attic:boolean,services:ServiceView,schematic:boolean,oldStates:Map<string,{state:Unit['state'];passiveOpen?:boolean}>,drawAccesses=true,objects:PlacedObject[]=[]){
+    const surfaces=new Surfaces();
     const floor=material(0xb18a61),wallMat=material(0xe1dfd7),white=material(0xf1eee6),wood=material(0x9a6e42),metal=material(0x5e635c);
     const glass=new T.MeshStandardMaterial({color:0x9dcedd,transparent:true,opacity:.38,roughness:.25,side:T.DoubleSide});
     this.ceiling=new T.Group();root.add(this.ceiling);this.ceiling.visible=this.mode==='walk'&&!attic;
     for(const r of building.rooms){
-      const holes=attic?accesses:[],mesh=new T.Mesh(new T.ShapeGeometry(this.shape(r,holes)),floor);
+      const holes=attic?accesses:[],geo=new T.ShapeGeometry(this.shape(r,holes));
+      const mesh=new T.Mesh(geo,surfaces.floor(building,r.id,geo)??floor);
       mesh.rotateX(-Math.PI/2);mesh.position.y=.006;root.add(mesh);
       if(!attic){
         const cover=new T.Mesh(new T.ShapeGeometry(this.shape(r,accesses.filter(a=>a.fromRoom===r.id))),new T.MeshStandardMaterial({color:0xe9e5db,roughness:.9,side:T.DoubleSide}));
@@ -112,13 +115,16 @@ export class ThreePlanView{
       const joins=(p:Point)=>junctions.some(j=>j.p.x===p.x&&j.p.y===p.y);
       for(const j of junctions){const column=new T.Mesh(new T.CylinderGeometry(m(j.t/2),m(j.t/2),m(building.wallHeight),24),wallMat);column.position.set(m(j.p.x),m(building.wallHeight/2),m(j.p.y));root.add(column);}
       for(const w of walls){
-        for(const piece of wallPieces(building,w)){
+        const pieces=wallPieces(building,w);
+        surfaces.wall(root,building,w,pieces,walls);
+        for(const piece of pieces){
           const dx=piece.b.x-piece.a.x,dz=piece.b.y-piece.a.y,d=Math.hypot(dx,dz);
-          const startCap=piece.a.x===w.a.x&&piece.a.y===w.a.y?(joins(piece.a)?0:w.thickness/2):w.curve?12:0;
-          const endCap=piece.b.x===w.b.x&&piece.b.y===w.b.y?(joins(piece.b)?0:w.thickness/2):w.curve?12:0;
+          const startCap=piece.a.x===w.a.x&&piece.a.y===w.a.y?(joins(piece.a)?0:w.thickness/2):0;
+          const endCap=piece.b.x===w.b.x&&piece.b.y===w.b.y?(joins(piece.b)?0:w.thickness/2):0;
           const shift=(endCap-startCap)/2;
           const mesh=this.box(root,m(d+startCap+endCap),m(piece.high-piece.low),m(w.thickness),
             m((piece.a.x+piece.b.x)/2+dx/d*shift),m((piece.low+piece.high)/2),m((piece.a.y+piece.b.y)/2+dz/d*shift),wallMat);
+          taperArc(mesh.geometry,piece);
           mesh.rotation.y=Math.atan2(-dz,dx);
           if(piece.low<(this.walkProject?this.walkHeight:Math.min(ceilingHeight*1000,building.wallHeight-220))&&piece.high>100)this.obstacles.push(segmentObstacle(piece.a,piece.b,w.thickness));
         }

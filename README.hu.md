@@ -20,3 +20,17 @@ Az MCP `get_opening_catalog` eszköze és az `app/dot-mac.sh openings` mintákat
 MIT · info@perecix.hu
 
 Az Objektumlabor indítása: `cd app && ./lab-mac.sh`; helyi cím `http://127.0.0.1:14784/lab.html`. Az MCP `get_object_catalog` és `dot-mac.sh objects` katalógusolvasást, az `addObject`, `replaceObject`, `removeObject` revíziózott tervmódosítást biztosít. A labor nem ír a projektre.
+
+### Falak és padlók anyagai MCP-vel
+
+Először olvasd ki a tervet a `get_project` művelettel. A földszint (`ground`) falai a `walls`, a többi tárolt szint falai a `levelWalls` mezőben vannak. Az `apply_commands` művelethez add meg az `expectedProject` és az `expectedRevision` értékét. Egyetlen hiba esetén semmi sem mentődik. Az `undo` az új revízióval az egész köteget visszavonja. A felület csak néző. [Kitalált példa](app/test/material-sample.mjs).
+
+- A `setWallFace` egy szint (`levelId`), fal (`wallId`) és oldal (`side`) teljes felületlistáját (`patches`) cseréli. Kívül `outside`, belül `room:<roomId>` az oldal. Egész falhoz mindkét oldalt küldd egy kötegben. A folt anyagát a `finish` adja meg. A `start/end` a fal kezdőpontjától (wall.a) a középvonalon mért távolság íven is, a `bottom/top` a padló feletti magasság egész mm-ben. A kihagyott határok a fal széléig érnek. A későbbi folt takarja a korábbit, a nyílások szabadon maradnak.
+- A `setFloorFinish` szintenként és helyiségenként (`roomId`) cseréli a padló `finish` értékét. Mindkét felülethez anyagnév, #RRGGBB szín, minta, szélesség és magasság (10–20000 mm), valamint szög (0–359 fok) kell. A méret egy lapra, téglára, deszkára vagy ismétlődő mintára vonatkozik. Saját MIT-minták az egyszínű, vakolat, kő, tégla, fa, csempe, metrócsempe, laminált és parketta.
+- A `setWallLayers` a szint és fal szerkezeti rétegeit (`layers`) cseréli az első felsorolt helyiségtől a túloldal felé. A réteg anyaga (`material`) és szerepe (`role`) szöveg vagy null. A vastagság (`thickness`) pozitív egész mm, állapota (`status`) ismert (known) vagy becsült (estimated). Ismeretlen vastagsághoz null és unknown tartozik. A teljes összegnek egyeznie kell a falvastagsággal, hiányos adatoknál maradnia kell helynek. A program nem feltételez rétegrendet és nem igazol műszaki megfelelést.
+
+Törléshez üres listát, padlóhoz null értéket küldj. Ütköző geometriai változtatás előtt töröld az érintett hozzárendelést. Az alaprajzon színek és csíkok, térben méretarányos minták látszanak. A burkolat nem vastagítja a falat.
+
+```json
+{"type":"setWallFace","levelId":"ground","wallId":"room-1:east","side":"room:room-1","patches":[{"start":2500,"end":3900,"bottom":900,"top":1400,"finish":{"material":"Kerámia","color":"#79b6ac","pattern":"subway","width":200,"height":100,"angle":0}}]}
+```
