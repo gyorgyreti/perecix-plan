@@ -1,17 +1,24 @@
+import {terrainFaces,terrainHeight,type Terrain} from './terrain.ts';
 import {externalStairPlans,outerBoundsOf,pointAlong,wallsOf,inwardNormal,openingLeaves,type Building,type Point,type AtticAccess,type Outbuilding} from './building.ts';
 export type WalkPoint=Point&{z:number}; // millimetres, floor/foot elevation
 export type StairPlan=ReturnType<typeof externalStairPlans>[number];
 export const distance=(a:Point,b:Point)=>Math.hypot(a.x-b.x,a.y-b.y);
 export const center=(p:Point[])=>({x:p.reduce((n,q)=>n+q.x,0)/p.length,y:p.reduce((n,q)=>n+q.y,0)/p.length});
-export function stairPath(stair:StairPlan):WalkPoint[]{
+function stairTop(stair:StairPlan,terrain?:Terrain){
+  const z=terrain&&terrainHeight(terrainFaces(terrain),stair.direction[0]);
+  return z!==undefined&&z>stair.elevation?z:0;
+}
+export function stairPath(stair:StairPlan,terrain?:Terrain):WalkPoint[]{
+  const z=stairTop(stair,terrain);
   const [top,bottom]=stair.direction;
   const length=distance(top,bottom)||1;
-  return [{x:top.x+(top.x-bottom.x)*350/length,y:top.y+(top.y-bottom.y)*350/length,z:0},{...top,z:0},{...bottom,z:stair.elevation},{...center(stair.landing),z:stair.elevation}];
+  return [{x:top.x+(top.x-bottom.x)*350/length,y:top.y+(top.y-bottom.y)*350/length,z},{...top,z},{...bottom,z:stair.elevation},{...center(stair.landing),z:stair.elevation}];
 }
-export function stairTreads(stair:StairPlan){
+export function stairTreads(stair:StairPlan,terrain?:Terrain){
+  const top=stairTop(stair,terrain);
   const [a,b,c,d]=stair.flight,n=9;
   const lerp=(p:Point,q:Point,t:number)=>({x:p.x+(q.x-p.x)*t,y:p.y+(q.y-p.y)*t});
-  return Array.from({length:n},(_,i)=>({outline:[lerp(a,b,i/n),lerp(a,b,(i+1)/n),lerp(d,c,(i+1)/n),lerp(d,c,i/n)],z:stair.elevation+Math.abs(stair.elevation)*(i+1)/n}));
+  return Array.from({length:n},(_,i)=>({outline:[lerp(a,b,i/n),lerp(a,b,(i+1)/n),lerp(d,c,(i+1)/n),lerp(d,c,i/n)],z:stair.elevation+(top-stair.elevation)*(i+1)/n}));
 }
 export function atticPath(access:AtticAccess,elevation:number):WalkPoint[]{
   const p={x:access.x+access.width/2,y:access.y+access.depth/2};

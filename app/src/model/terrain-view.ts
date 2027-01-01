@@ -1,0 +1,115 @@
+import * as T from 'three';
+import {displayRoomOutline,externalStairPlans,wallPolyline,wallsOf,type Building,type Point} from './building.ts';
+import {cross,edges,elevation,positive,terrainColor,terrainFaces,terrainHeight,type FinishAdapter,type Terrain} from './terrain.ts';
+
+const mix=(a:Point,b:Point,t:number)=>({x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t});
+function half(poly:Point[],a:Point,b:Point){
+  const out:Point[]=[];
+  for(const [p,q] of edges(poly)){
+    const u=cross(a,b,p),v=cross(a,b,q);
+    if(u>=0)out.push(p);
+    if(u*v<0)out.push(mix(p,q,u/(u-v)));
+  }
+  return out;
+}
+
+// Peel off disjoint convex fragments so adjacent rooms and stair cuts can touch.
+export function partition(poly:Point[],mask:Point[]){
+  const outside:Point[][]=[];
+  const sides=edges(mask);
+  if(sides.some(([a,b])=>poly.every(p=>cross(a,b,p)<=0)))return {outside:[poly],inside:[]};
+  let inside=poly;
+  for(const [a,b] of sides){
+    if(inside.every(p=>cross(a,b,p)>=0))continue;
+    const part=half(inside,b,a);
+    if(part.length>=3)outside.push(part);
+    inside=half(inside,a,b);
+    if(inside.length<3)break;
+  }
+  return {outside,inside};
+}
+
+function furniture(parent:T.Group,o:Terrain['objects'][number],z:number){
+  const g=new T.Group();parent.add(g);
+  g.position.set(o.x,z,o.y);g.rotation.y=-o.angle*Math.PI/180;
+  g.scale.set(o.width,o.height,o.depth);
+  function part(color:number,x:number,y:number,d:number,w:number,h:number,l:number,round=false){
+    const mesh=new T.Mesh(round?new T.SphereGeometry(.5,16,12):new T.BoxGeometry(),new T.MeshStandardMaterial({color}));
+    mesh.position.set(x,y,d);mesh.scale.set(w,h,l);g.add(mesh);
+  }
+  const wood=0x875b3b;
+  switch(o.kind){
+    case 'tree':
+      part(wood,0,.24,0,.12,.48,.12);
+      part(0x4f8147,0,.64,0,1,.72,1,true);break;
+    case 'hedge':part(0x567947,0,.5,0,1,1,1);break;
+    case 'bench':
+      for(const x of [-.38,.38])part(wood,x,.23,0,.08,.46,.74);
+      part(wood,0,.5,0,1,.08,1);part(wood,0,.77,-.44,1,.46,.12);break;
+    default:
+      for(const x of [-.46,.46])part(wood,x,.5,0,.08,1,1);
+      for(const y of [.3,.8])part(wood,0,y,0,1,.1,.5);
+      if(o.kind==='gate')for(let i=-3;i<=3;i++)part(0x455353,i*.11,.5,0,.05,.85,.4);
+  }
+}
+
+export function drawTerrain(parent:T.Group,building:Building,showObjects:boolean,color:FinishAdapter=terrainColor){
+  const t=building.terrain;if(!t)return;
+  const root=new T.Group();root.scale.setScalar(.001);parent.add(root);
+  const faces=terrainFaces(t);
+  const floors=[building,...(building.outbuildings??[]).map(o=>o.floor)];
+  const holes=floors.flatMap(f=>f.rooms.flatMap(r=>{
+    const ps=displayRoomOutline(f,r);
+    return T.ShapeUtils.triangulateShape(ps.map(p=>new T.Vector2(p.x,p.y)),[]).map(ids=>positive(ids.map(i=>ps[i])));
+  }));
+  const stairs=externalStairPlans(building,'ground').flatMap(s=>[positive(s.flight),positive(s.landing)]);
+  holes.push(...stairs);
+  const layers=[t,...t.surfaces].map(s=>({color:color(s.finish),vertices:[] as number[]}));
+  const skirt:number[]=[];
+  const walls=floors.flatMap(f=>wallsOf(f).filter(w=>w.roomIds.length===1).flatMap(w=>{
+    const ps=wallPolyline(w);
+    return ps.slice(1).map((p,i)=>[ps[i],p]);
+  }));
+  for(const face of faces){
+    let pieces:Point[][]=[face];
+    for(const hole of holes)pieces=pieces.flatMap(p=>partition(p,hole).outside);
+    function paint(poly:Point[],index:number){
+      for(let j=2;j<poly.length;j++)for(const p of [poly[0],poly[j],poly[j-1]]){
+        layers[index].vertices.push(p.x,elevation(face,p),p.y);
+      }
+    }
+    for(const piece of pieces){
+      paint(piece,0);
+      t.surfaces.forEach((s,i)=>paint(partition(piece,positive(s.outline)).inside,i+1));
+    }
+    // Clip each exterior wall to this plane and split where grade crosses zero.
+    for(const [a,b] of walls){
+      let lo=0,hi=1;
+      for(const [u,v] of edges(face)){
+        const x=cross(u,v,a),y=cross(u,v,b);
+        if(x<0&&y<0){hi=0;break;}
+        if(x<0)lo=Math.max(lo,x/(x-y));
+        if(y<0)hi=Math.min(hi,x/(x-y));
+      }
+      if(hi<=lo)continue;
+      let p=mix(a,b,lo),q=mix(a,b,hi);
+      const h=elevation(face,p),k=elevation(face,q);
+      if(h>=0&&k>=0)continue;
+      if(h>0)p=mix(p,q,h/(h-k));
+      if(k>0)q=mix(p,q,h/(h-k));
+      skirt.push(p.x,0,p.y,q.x,0,q.y,p.x,elevation(face,p),p.y,
+        q.x,0,q.y,q.x,elevation(face,q),q.y,p.x,elevation(face,p),p.y);
+    }
+  }
+  function mesh(vertices:number[],color:string,index:number,side:T.Side){
+    if(!vertices.length)return;
+    const geometry=new T.BufferGeometry();
+    geometry.setAttribute('position',new T.Float32BufferAttribute(vertices,3));geometry.computeVertexNormals();
+    const material=new T.MeshStandardMaterial({color,side,polygonOffset:index>0,polygonOffsetFactor:-1,polygonOffsetUnits:-index});
+    const surface=new T.Mesh(geometry,material);surface.renderOrder=index;root.add(surface);
+  }
+  layers.forEach((l,i)=>mesh(l.vertices,l.color,i,T.FrontSide));
+  mesh(skirt,'#938b81',0,T.DoubleSide);
+  if(showObjects)for(const o of t.objects)furniture(root,o,terrainHeight(faces,o)!);
+  return (p:Point)=>holes.some(h=>edges(h).every(([a,b])=>cross(a,b,p)>=0))?0:terrainHeight(faces,p);
+}
