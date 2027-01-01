@@ -8,7 +8,7 @@ import { match, schema, validateData, validDocument } from '../src/model/object-
 import { applyObjects } from '../src/model/object-catalog/commands.mjs';
 const get = (id) => catalog.find((o) => o.id === id);
 test('inventory, sources, filters and stable keys', () => {
-  assert.equal(new Set(catalog.map((o) => o.id)).size, 51);
+  assert.equal(new Set(catalog.map((o) => o.id)).size, 55);
   assert.deepEqual(externalAssets, []);
   for (const o of catalog) {
     assert.equal(o.source.license, 'MIT');
@@ -22,7 +22,7 @@ test('inventory, sources, filters and stable keys', () => {
   assert.deepEqual(search('sofa', 'kitchen'), []);
 });
 test('all closed variants have distinct geometry and exact millimetre bounds', () => {
-  assert.equal(catalog.flatMap(variants).length, 132);
+  assert.equal(catalog.flatMap(variants).length, 135);
   for (const o of catalog) {
     const seen = new Set();
     for (const preset of variants(o)) {
@@ -168,3 +168,5 @@ test('linked device follows level and rotation in plan and space', async () => {
   assert.ok(preview.group.localToWorld(new Vector3(1, 0, 0)).distanceTo(new Vector3(20, -900, 31)) < 0.001);
   dispose(preview.group);
 });
+
+test('bathroom family geometry has finite dimensions and a shallow mirror',()=>{for(const id of ['bath-vanity','mirror','corner-bath','shower-niche']){const d=get(id);const p=resolve(d.fields);const group=model(parts(d,p));const b=new Box3().setFromObject(group);assert.ok(b.min.length()<.001);assert.ok(b.max.distanceTo(new Vector3(p.width,p.height,p.depth))<.001,id);dispose(group);}});

@@ -107,6 +107,38 @@ export function parts(def, input = {}) {
       } else box(0, 0.1, 0, 1, 0.9, 0.34, dark);
       break;
     }
+    case 'vanity': {
+      box(0,0,0,1,.95,.8);
+      repeat(p.doors,(x,a)=>{box(x+.012*a,.95,.03,.976*a,.035,.75);box(x+.42*a,.985,.61,.16*a,.015,.045,dark);});
+      box(0,0,.8,1,1,.1,white);
+      round(.12,.17,.9,.76,.68,.004,trim);
+      round(.47,.1,.9,.06,.12,.1,trim);
+      box(.47,.18,.98,.06,.23,.02,trim);
+      break;
+    }
+    case 'mirror':
+      box(0,0,0,1,1,1,p.color);
+      box(.025,.8,.025,.95,.2,.95,'#b7d0de');
+      break;
+    case 'corner-bath': {
+      // The outside is a quarter-ellipse approximation; actual basin sections are not measured.
+      const count=40;
+      for(let i=0;i<count;i++){
+        const x=i/count,a=1/count,depth=Math.sqrt(1-x*x);
+        box(x,0,0,a,depth,.97,white);
+        if(x>.07&&depth>.19)box(x,.08,.97,a,Math.max(.01,depth-.16),.03,trim);
+        else box(x,0,.97,a,depth,.03,white);
+      }
+      break;
+    }
+    case 'shower-niche':
+      box(0,0,0,1,1,.03,white);
+      round(.46,.45,.03,.08,.08,.003,dark);
+      box(0,.965,.03,.42,.035,.97,'#a2c6d6',false,.4);
+      box(0,.965,.03,.018,.035,.97,trim);
+      box(.402,.965,.03,.018,.035,.97,trim);
+      box(0,.965,.98,.42,.035,.02,trim);
+      break;
     case 'basin': {
       const top = p.tap === 'none' ? 1 : p.tap === 'high' ? 0.55 : 0.72;
       repeat(p.bowls ?? 1, (x, a) => {
