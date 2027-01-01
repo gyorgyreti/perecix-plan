@@ -42,6 +42,18 @@ export function parseCommand(value: unknown): Command {
       for(const field of openingFields.slice(3)) integer(o[field]);
       break;
     }
+    case 'updateOpening': {
+      exact(x,['type','id','patch']);string(x.id);
+      const p=exact(x.patch,[],openingFields.slice(1));
+      if(!Object.keys(p).length) throw new Error('invalid-command');
+      for(const [key,val] of Object.entries(p)){
+        if(key==='wallId')string(val);
+        else if(key==='kind'){if(val!=='door'&&val!=='window')throw new Error('invalid-command');}
+        else integer(val);
+      }
+      break;
+    }
+    case 'removeRoom':
     case 'removeOpening': exact(x,['type','id']);string(x.id);break;
     case 'wallDimensions': exact(x,['type','thickness','height']);integer(x.thickness);integer(x.height);break;
     default: throw new Error('invalid-command');

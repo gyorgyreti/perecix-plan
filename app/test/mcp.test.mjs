@@ -9,13 +9,14 @@ import {sampleBuilding} from '../src/model/building.ts';
 test('real stdio MCP subprocess discovers, edits, rejects stale revision and undoes',t=>{
   const dir=mkdtempSync(join(tmpdir(),'plan-mcp-')),path=join(dir,'test.sqlite');t.after(()=>rmSync(dir,{recursive:true,force:true}));
   createProject(path,sampleBuilding());
+  const initial=new ProjectStore(path,{readOnly:true});const expectedProject=initial.read().projectHandle;initial.close();
   const rpc=(id,method,params={})=>({jsonrpc:'2.0',id,method,params});
   const cmd={type:'updateRoom',id:'room-2',patch:{name:'MCP study'}};
   const call=(id,name,args={})=>rpc(id,'tools/call',{name,arguments:args});
   const messages=[rpc(1,'initialize',{protocolVersion:'2025-11-25',capabilities:{},clientInfo:{name:'test',version:'1'}}),
     {jsonrpc:'2.0',method:'notifications/initialized'},rpc(2,'tools/list'),call(3,'get_project'),
-    call(4,'apply_commands',{expectedRevision:0,commands:[cmd]}),call(5,'apply_commands',{expectedRevision:0,commands:[cmd]}),
-    call(6,'undo',{expectedRevision:1}),call(7,'get_history')];
+    call(4,'apply_commands',{expectedProject,expectedRevision:0,commands:[cmd]}),call(5,'apply_commands',{expectedProject,expectedRevision:0,commands:[cmd]}),
+    call(6,'undo',{expectedProject,expectedRevision:1}),call(7,'get_history')];
   const result=spawnSync(process.execPath,['--experimental-strip-types',new URL('../server/mcp.mjs',import.meta.url).pathname,path],{
     input:messages.map(x=>JSON.stringify(x)).join('\n')+'\n',encoding:'utf8',timeout:10000});
   assert.equal(result.status,0,result.stderr);

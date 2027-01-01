@@ -8,6 +8,7 @@
   let t=$derived(copy[language]);
   let building=$state<Building>(sampleBuilding());
   let revision=$state<number|null>(null);
+  let projectHandle=$state<string|null>(null);
   let live=$state(false);
   let failed=$state(false);
   let selected=$state('');
@@ -23,10 +24,10 @@
       if(response.status===404){live=false;failed=revision!==null;return;}
       if(!response.ok)throw new Error();
       const result=await response.json();
-      if(result.schema!==1||!Number.isSafeInteger(result.revision)||result.revision<0)throw new Error();
-      if(revision!==result.revision){
+      if(result.schema!==1||typeof result.projectHandle!=='string'||!Number.isSafeInteger(result.revision)||result.revision<0)throw new Error();
+      if(revision!==result.revision||projectHandle!==result.projectHandle){
         building=decode(JSON.stringify(result.building));
-        revision=result.revision;
+        revision=result.revision;projectHandle=result.projectHandle;
         if(!building.rooms.some(r=>r.id===selected))selected='';
       }
       live=true;failed=false;

@@ -10,6 +10,8 @@ Start the viewer with `cd app && ./dev-mac.sh` (dependencies already installed).
 
 Mac development: `cd app && npm ci && ./dev-mac.sh` (Node 22, Tauri/Rust toolchain required). Use a supported local build cache when working offline.
 
+For chat assistants on the connected Mac, `app/dot-mac.sh read` reads the project through MCP and verifies that it matches the running viewer. The `tools` action lists the MCP schemas. `apply` and `undo` accept JSON on stdin with the exact `expectedProject` and `expectedRevision` from the last read (and `commands` for apply). They refuse another project or stale revision. No external API or public network endpoint is used.
+
 - [Perecix](https://perecix.hu/) · [Common UI](https://github.com/gyorgyreti/perecix-common)
 - Authorized maintainers: [shared development rules](https://github.com/gyorgyreti/perecix-internal/blob/main/kozos/szabalyok.md), [Plan project guide](https://github.com/gyorgyreti/perecix-internal/blob/main/plan/README.md), [development log](https://github.com/gyorgyreti/perecix-internal/blob/main/plan/development-log.md) (private).
 

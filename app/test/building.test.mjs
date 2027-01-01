@@ -25,3 +25,13 @@ test('new room and opening, removal, round trip and invalid import',()=>{
   assert.deepEqual(applyCommand(withDoor,{type:'removeOpening',id:'d'}),b);
   assert.throws(()=>decode('{"schema":999}'));
 });
+test('opening edits and explicit room removal preserve references',()=>{
+  const b=sampleBuilding();
+  const next=applyCommand(b,{type:'updateOpening',id:'window-1',patch:{width:1300}});
+  assert.equal(next.openings.find(o=>o.id==='window-1').width,1300);
+  assert.throws(()=>applyCommand(b,{type:'updateOpening',id:'door-1',patch:{sill:100}}));
+  assert.throws(()=>applyCommand(b,{type:'removeRoom',id:'room-2'}));
+  const detached=applyCommand(applyCommand(b,{type:'removeOpening',id:'window-2'}),{type:'removeOpening',id:'door-2'});
+  const removed=applyCommand(detached,{type:'removeRoom',id:'room-2'});
+  assert.equal(removed.rooms.length,1);validate(removed);
+});

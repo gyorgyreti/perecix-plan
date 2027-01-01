@@ -8,7 +8,9 @@ export type Wall = { id: string; a: Point; b: Point; roomIds: string[]; length: 
 export type Command =
   | { type: 'addRoom'; room: Room }
   | { type: 'updateRoom'; id: string; patch: Partial<Pick<Room, 'name' | 'x' | 'y' | 'width' | 'depth'>> }
+  | { type: 'removeRoom'; id: string }
   | { type: 'addOpening'; opening: Opening }
+  | { type: 'updateOpening'; id: string; patch: Partial<Omit<Opening,'id'>> }
   | { type: 'removeOpening'; id: string }
   | { type: 'wallDimensions'; thickness: number; height: number };
 
@@ -81,7 +83,14 @@ export function applyCommand(building: Building, command: Command): Building {
       next.rooms[index]={ id:previous.id, name:patch.name??previous.name, x:patch.x??previous.x,y:patch.y??previous.y,width:patch.width??previous.width,depth:patch.depth??previous.depth };
       break;
     }
+    case 'removeRoom': requireValid(next.rooms.some(r=>r.id===command.id)); next.rooms=next.rooms.filter(r=>r.id!==command.id); break;
     case 'addOpening': next.openings.push(clone(command.opening)); break;
+    case 'updateOpening': {
+      const index=next.openings.findIndex(o=>o.id===command.id);
+      requireValid(index>=0);
+      next.openings[index]={...next.openings[index],...command.patch,id:command.id};
+      break;
+    }
     case 'removeOpening': requireValid(next.openings.some(o=>o.id===command.id)); next.openings=next.openings.filter(o=>o.id!==command.id); break;
     case 'wallDimensions': next.wallThickness=command.thickness; next.wallHeight=command.height; break;
     default: throw new Error('invalid-command');

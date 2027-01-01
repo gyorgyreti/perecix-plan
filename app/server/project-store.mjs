@@ -1,6 +1,7 @@
 import { DatabaseSync } from 'node:sqlite';
-import { existsSync, lstatSync, openSync, closeSync, unlinkSync } from 'node:fs';
-import { applyCommand, decode, encode, emptyBuilding } from '../src/model/building.ts';
+import { existsSync, lstatSync, openSync, closeSync, unlinkSync, realpathSync, statSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { applyCommand, decode, encode, emptyBuilding, wallsOf } from '../src/model/building.ts';
 import { parseCommand } from '../src/model/commands.ts';
 
 const SCHEMA=1;
@@ -38,10 +39,14 @@ export function createProject(path, building=emptyBuilding()) {
 
 export class ProjectStore {
   #db;
+  #handle;
   constructor(path,{readOnly=false}={}) {
     // A caller selects the one authorized project at launch; tools never receive paths.
     assert(existsSync(path) && lstatSync(path).isFile() && !lstatSync(path).isSymbolicLink(),'project-not-found');
-    const db=new DatabaseSync(path,{readOnly});
+    const resolved=realpathSync(path);
+    const identity=statSync(resolved,{bigint:true});
+    this.#handle=createHash('sha256').update(resolved+'\0'+identity.dev+'\0'+identity.ino).digest('hex');
+    const db=new DatabaseSync(resolved,{readOnly});
     try {
       db.exec('PRAGMA busy_timeout=2000');
       assert(db.prepare('PRAGMA user_version').get().user_version===SCHEMA,'unsupported-project-schema');
@@ -55,7 +60,8 @@ export class ProjectStore {
     assert(row,'project-invalid');checkRevision(row.revision);return row;
   }
   #snapshot(row){
-    return {schema:SCHEMA,revision:row.revision,building:decode(row.building),canUndo:row.undo_revision!==null,
+    const building=decode(row.building);
+    return {schema:SCHEMA,projectHandle:this.#handle,revision:row.revision,building,walls:wallsOf(building),canUndo:row.undo_revision!==null,
       engineering:{status:'not-verified',jurisdiction:null,ruleSet:null}};
   }
   read(){return this.#snapshot(this.#row());}

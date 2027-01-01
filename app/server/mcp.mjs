@@ -15,19 +15,23 @@ const kind=v=>({const:v,type:'string'});
 const room=obj({id:str,name:str,x:integer,y:integer,width:integer,depth:integer});
 const patch=obj({name:str,x:integer,y:integer,width:integer,depth:integer},[]);
 const opening=obj({id:str,wallId:str,kind:{enum:['door','window']},offset:integer,width:integer,sill:integer,height:integer});
+const openingPatch=obj({wallId:str,kind:{enum:['door','window']},offset:integer,width:integer,sill:integer,height:integer},[]);
 const command={oneOf:[
   obj({type:kind('addRoom'),room}),
   obj({type:kind('updateRoom'),id:str,patch}),
+  obj({type:kind('removeRoom'),id:str}),
   obj({type:kind('addOpening'),opening}),
+  obj({type:kind('updateOpening'),id:str,patch:openingPatch}),
   obj({type:kind('removeOpening'),id:str}),
   obj({type:kind('wallDimensions'),thickness:integer,height:integer})
 ]};
 const revision={type:'integer',minimum:0};
+const handle={type:'string',pattern:'^[a-f0-9]{64}$'};
 const tools=[
   {name:'get_project',description:'Read the selected local project and revision. All dimensions are integer millimetres. Engineering compliance is not verified.',inputSchema:obj({}),annotations:{readOnlyHint:true}},
   {name:'get_history',description:'Read the most recent 50 revision records.',inputSchema:obj({}),annotations:{readOnlyHint:true}},
-  {name:'apply_commands',description:'Atomically apply 1–50 validated building commands to the exact expected revision. Read the project first. If any command is invalid nothing is saved. Structural and regulatory compliance is not verified.',inputSchema:obj({expectedRevision:revision,commands:{type:'array',minItems:1,maxItems:50,items:command}}),annotations:{readOnlyHint:false,destructiveHint:true,idempotentHint:false,openWorldHint:false}},
-  {name:'undo',description:'Undo one committed change, creating a new revision. Read the project first.',inputSchema:obj({expectedRevision:revision}),annotations:{readOnlyHint:false,destructiveHint:true,idempotentHint:false,openWorldHint:false}}
+  {name:'apply_commands',description:'Atomically apply 1–50 validated building commands to the exact expected revision. Read the project handle and revision first. If any command is invalid nothing is saved. Structural and regulatory compliance is not verified.',inputSchema:obj({expectedProject:handle,expectedRevision:revision,commands:{type:'array',minItems:1,maxItems:50,items:command}}),annotations:{readOnlyHint:false,destructiveHint:true,idempotentHint:false,openWorldHint:false}},
+  {name:'undo',description:'Undo one committed change, creating a new revision. Read the project first.',inputSchema:obj({expectedProject:handle,expectedRevision:revision}),annotations:{readOnlyHint:false,destructiveHint:true,idempotentHint:false,openWorldHint:false}}
 ];
 const rpc=(id,result)=>({jsonrpc:'2.0',id,result});
 const err=(id,code,message)=>({jsonrpc:'2.0',id,error:{code,message}});
@@ -53,8 +57,9 @@ function dispatch(m){
   const name=params?.name,args=params?.arguments??{};
   if(!tools.some(t=>t.name===name))return err(id,-32602,'Unknown tool');
   try {
-    const keys=name==='apply_commands'?['expectedRevision','commands']:name==='undo'?['expectedRevision']:[];
+    const keys=name==='apply_commands'?['expectedProject','expectedRevision','commands']:name==='undo'?['expectedProject','expectedRevision']:[];
     if(!args||typeof args!=='object'||Array.isArray(args)||Object.keys(args).length!==keys.length||keys.some(k=>!Object.hasOwn(args,k)))throw new Error('invalid-arguments');
+    if(keys.includes('expectedProject') && args.expectedProject!==store.read().projectHandle) return rpc(id,content({code:'project-mismatch',message:'Read and confirm the selected project before editing.'},true));
     const value=name==='get_project'?store.read():name==='get_history'?store.history():name==='undo'?store.undo(args.expectedRevision):store.apply(args.expectedRevision,args.commands);
     return rpc(id,content(value));
   }catch(error){return rpc(id,content({code:error.code??'invalid-request',message:error.message},true));}

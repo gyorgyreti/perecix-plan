@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import { ProjectStore } from './project-store.mjs';
 
 // Development bridge only. No mutation endpoint; an MCP client operates on the
@@ -16,7 +17,7 @@ export function projectViewer(path) {
           req.headers['sec-fetch-site']==='cross-site'){
           res.statusCode=403;res.end('{"error":"forbidden"}');return;
         }
-        if(!path){res.statusCode=404;res.end('{"error":"no-project"}');return;}
+        if(!path||!existsSync(path)){res.statusCode=404;res.end('{"error":"no-project"}');return;}
         let store;
         try{
           store=new ProjectStore(path,{readOnly:true});
