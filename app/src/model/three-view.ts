@@ -14,7 +14,7 @@ import {wallPieces,segmentObstacle,doorObstacle,objectObstacles,walkStep,clearLa
 import {atticPath,stairPath,stairTreads,walkPointAlong,containsPoint,distance,garageStart,floorContains,walkerEye,walkGait,followCameraOffset,annexAtticPath,type WalkPoint} from './walk-levels';
 type Mode='orbit'|'walk';
 export type WalkHints={opening?:'open-door'|'close-door'|'open-window'|'close-window'|'open-hatch'|'close-hatch';access?:'up'|'down'|'hatch-closed'};
-type Unit={id:string;kind:'door'|'window'|'ladder';parts:{pivot:T.Group;closed:number;open:number;tilt?:T.Group;passive?:boolean;length:number;collision?:Obstacle;tiltSign:number}[];state:'closed'|'open'|'tilted';obstacle?:Obstacle;fold?:T.Group;ladder?:T.Group;openable:boolean;tiltOnly?:boolean;passiveOpen?:boolean;passiveOpenable?:boolean;canTilt?:boolean};
+type Unit={motion?:(open:boolean,blend:number)=>Obstacle[];id:string;kind:'door'|'window'|'ladder';parts:{pivot:T.Group;closed:number;open:number;tilt?:T.Group;passive?:boolean;length:number;collision?:Obstacle;tiltSign:number}[];state:'closed'|'open'|'tilted';obstacle?:Obstacle;fold?:T.Group;ladder?:T.Group;openable:boolean;tiltOnly?:boolean;passiveOpen?:boolean;passiveOpenable?:boolean;canTilt?:boolean};
 const m=(mm:number)=>mm/1000;
 const material=sceneMaterial;
 const geometry=(x:number,y:number,z:number)=>new T.BoxGeometry(Math.max(x,.001),Math.max(y,.001),Math.max(z,.001));
@@ -510,6 +510,43 @@ export class ThreePlanView{
           this.box(fixture,span,trim,depth,width/2,y,0,frameMat,o.id);
         return {id:o.id,kind:'window',parts:[],state:'closed',openable:false};
       }
+      if(profile.type==='garage'||profile.type==='sliding'){
+        const target=new T.MeshBasicMaterial({transparent:true,opacity:0,depthWrite:false,colorWrite:false});
+        this.box(fixture,span,h,.006,width/2,h/2,0,target,o.id).userData.openingTarget=true;
+        const axis=(x:number)=>({x:frame.a.x+Math.cos(closedAngle)*x*1000,y:frame.a.y-Math.sin(closedAngle)*x*1000});
+        const barrier=(x:number,len:number)=>segmentObstacle(axis(x),axis(x+len),profile.frameDepth);
+        this.obstacles.push(barrier(0,trim),barrier(width-trim,trim));
+        let progress=0;
+        const unit:Unit={id:o.id,kind:'door',state:'closed',openable:true,parts:[]};
+        if(profile.type==='garage'){
+          const pitch=h/profile.slats;
+          const slats=Array.from({length:profile.slats},(_,i)=>this.box(fixture,span,pitch-.003,depth*.5,width/2,(i+.5)*pitch,0,frameMat,o.id));
+          unit.motion=(open,blend)=>{
+            progress+=(Number(open)-progress)*blend;
+            slats.forEach((slat,i)=>{
+              const base=i*pitch+h*progress,visible=Math.min(pitch,h-base);
+              slat.visible=visible>.004;
+              slat.scale.y=Math.max(.001,visible/pitch);slat.position.y=base+visible/2;
+            });
+            return h*progress<this.walkHeight/1000?[barrier(trim,span)]:[];
+          };
+        }else{
+          const pane=span/2,toRight=profile.slideSide==='right',fixed=trim+(toRight?pane:0);
+          const moving=new T.Group();fixture.add(moving);
+          for(const [group,x,z] of [[fixture,fixed,-depth/4],[moving,0,depth/4]] as const){
+            this.box(group,pane-.06,h-.06,.012,x+pane/2,h/2,z,glass,o.id);
+            for(const edge of [x+.015,x+pane-.015])this.box(group,.03,h,depth*.4,edge,h/2,z,frameMat,o.id);
+            for(const y of [.015,h-.015])this.box(group,pane-.06,.03,depth*.4,x+pane/2,y,z,frameMat,o.id);
+          }
+          unit.motion=(open,blend)=>{
+            progress+=(Number(open)-progress)*blend;
+            moving.position.x=trim+pane*(toRight?progress:1-progress);
+            return [barrier(fixed,pane),barrier(moving.position.x,pane)];
+          };
+          unit.motion(false,1);
+        }
+        return unit;
+      }
       const leaf=openingLeaves(building,w,o)[0];
       const closed=leaf?turn(leaf.hinge,leaf.latch):closedAngle;
       const end=leaf?turn(leaf.hinge,leaf.tip):Math.atan2(-n.y,n.x);
@@ -521,7 +558,8 @@ export class ThreePlanView{
       const bar=m(profile.sashWidth),d=depth*.75;
       for(const x of [bar/2,span-bar/2])this.box(panel,bar,h,d,x,h/2,0,frameMat,o.id);
       for(const y of [bar/2,h-bar/2])this.box(panel,span-2*bar,bar,d,span/2,y,0,frameMat,o.id);
-      this.box(panel,span-2*bar,h-2*bar,o.kind==='door'?d*.8:.012,span/2,h/2,0,o.kind==='door'?wood:glass,o.id);
+      const solid=o.kind==='door'&&!(profile.type==='side-hung'&&profile.glazed);
+      this.box(panel,span-2*bar,h-2*bar,solid?d*.8:.012,span/2,h/2,0,solid?wood:glass,o.id);
       if(profile.type==='tilt')this.box(panel,.10,.018,d+.06,span/2,h-bar/2,0,metal,o.id);
       else this.box(panel,.10,.022,d+.06,span-bar/2-.04,m(profile.handleHeight),0,metal,o.id);
       const targetMat=new T.MeshBasicMaterial({transparent:true,opacity:0,depthWrite:false,colorWrite:false});
@@ -670,6 +708,7 @@ export class ThreePlanView{
     const dt=Math.min(.05,Math.max(0,(now-(this.last||now))/1000));this.last=now;
     const lerp=1-Math.exp(-dt*12),before=this.walker.clone();
     for(const u of this.units.values()){
+      u.motion?.(u.state==='open',lerp);
       for(const leaf of u.parts){
         const leafOpened=leaf.passive?u.passiveOpen:u.state==='open';
         const angle=leafOpened?leaf.open:leaf.closed;
@@ -691,6 +730,7 @@ export class ThreePlanView{
         const v=new T.Vector3(-Math.sin(this.yaw)*f+Math.cos(this.yaw)*s,0,-Math.cos(this.yaw)*f-Math.sin(this.yaw)*s).normalize().multiplyScalar(dt*walkSpeed(this.keyset));
         const barriers=[...(this.walkProject?this.walkBarriers.get(this.walkLevel)??[]:this.obstacles)];
         for(const u of this.units.values())if(u.kind==='door'&&(!this.walkProject||this.unitLevels.get(u.id)===this.walkLevel)){
+          if(u.motion)barriers.push(...u.motion(u.state==='open',0));
           for(const leaf of u.parts){
             if(!leaf.collision)continue;
             const angle=leaf.pivot.rotation.y;

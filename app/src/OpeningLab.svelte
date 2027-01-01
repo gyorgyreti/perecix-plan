@@ -1,14 +1,17 @@
 <script lang="ts">
+  import LabHeader from "./LabHeader.svelte";
   import {onMount} from 'svelte';
   import {openingExamples,openingPreview,type PreviewInput} from './model/opening-preview';
   import type {OpeningOperation} from './model/building';
   import {defaultAnnotations} from './model/annotations';
   import FloorPlan from './FloorPlan.svelte';
   import {ThreePlanView} from './model/three-view';
-  const names=['Falnyílás|Passage','Egyszárnyú ajtó|Single door','Aszimmetrikus kétszárnyú ajtó|Asymmetric double door','Fix ablak|Fixed window','Osztott fix ablak|Divided fixed window','Oldalnyíló ablak|Side-hung window','Bukó ablak|Tilt window','Bukó-nyíló ablak|Tilt-turn window','Kétszárnyú ablak|Double casement','Kétszárnyú ajtó|Double door'];
-  let en=$state(false),index=$state(1),input=$state<PreviewInput>(openingExamples()[1]),thickness=$state(300),maxPane=$state(0),host:HTMLDivElement,controller:ThreePlanView|null=null;
+  const names=['Falnyílás|Passage','Egyszárnyú ajtó|Single door','Aszimmetrikus kétszárnyú ajtó|Asymmetric double door','Fix ablak|Fixed window','Osztott fix ablak|Divided fixed window','Oldalnyíló ablak|Side-hung window','Bukó ablak|Tilt window','Bukó-nyíló ablak|Tilt-turn window','Kétszárnyú ablak|Double casement','Kétszárnyú ajtó|Double door','Garázskapu|Garage shutter','Üvegezett teraszajtó|Glazed patio door','Tolóajtó|Sliding door'];
+  let en=$state(localStorage.getItem("lab-language")==="en"),index=$state(1),input=$state<PreviewInput>(openingExamples()[1]),thickness=$state(300),maxPane=$state(0),host:HTMLDivElement,controller:ThreePlanView|null=null;
   let message=$state(''),query=$state(''),docTitle=$state(''),docUrl=$state(''),product=$state(''),version=$state(''),variant=$state('');
   const t=(s:string)=>s.split('|')[en?1:0]??s;
+  const optionLabel=(value:string)=>t(({left:'Bal|Left',right:'Jobb|Right',inward:'Befelé|Inward',outward:'Kifelé|Outward',
+    wood:'Fa|Wood',aluminium:'Alumínium|Aluminium',pvc:'PVC'} as Record<string,string>)[value]??value);
   let op=$derived(input.operation);
   let result=$derived.by(()=>{try{return {preview:openingPreview($state.snapshot(input),thickness,maxPane>0&&op?.type==='fixed'?maxPane:undefined),error:''}}catch(e){return {preview:null,error:String((e as Error).message)}}});
   const annotations={...defaultAnnotations,names:false,areas:false,dimensions:false,walls:false,openings:true,objects:false,accesses:false};
@@ -31,7 +34,7 @@
   onMount(()=>{controller=new ThreePlanView(host,s=>message=s);renderOpening();return()=>controller?.dispose();});
   $effect(()=>{if(result.preview)renderOpening();});
 </script>
-<header><a href="/lab.html">Perecix · {t('Objektumlabor|Object Lab')}</a><a href="/material-lab.html">{t('Anyaglabor|Material Lab')}</a><strong>{t('Nyílászárók|Openings')}</strong><button onclick={()=>en=!en}>{en?'HU':'EN'}</button></header>
+<LabHeader active="openings" onLanguage={value=>en=value}/>
 <main>
   <nav><a href="/lab.html?catalog=vehicles">{t('Járművek|Vehicles')}</a><a href="/lab.html">{t('Háztartási objektumok|Household objects')}</a><input type="search" bind:value={query} placeholder={t('Keresés…|Search…')} aria-label={t('Keresés|Search')}/>
     {#each names as name,i}{#if t(name).toLocaleLowerCase().includes(query.toLocaleLowerCase())}<button aria-pressed={i===index} onclick={()=>choose(i)}>{t(name)}</button>{/if}{/each}
@@ -52,15 +55,15 @@
     <label>{t('Falvastagság|Wall thickness')} (mm)<input type="number" min="50" max="1000" bind:value={thickness}/></label>
     {#if op}
       {#each Object.entries(op).filter(([k])=>k!=='type'&&k!=='view') as [key,value]}
-        <label>{({frameWidth:t('Tokszélesség|Frame width'),frameDepth:t('Tokmélység|Frame depth'),color:t('Szín|Colour'),material:t('Anyag|Material'),sashWidth:t('Szárnyprofil|Sash profile'),columns:t('Oszlopok|Columns'),rows:t('Sorok|Rows'),handleHeight:t('Kilincsmagasság|Handle height'),hingeSide:t('Pánt oldala|Hinge side'),direction:t('Nyitásirány|Swing'),passiveSide:t('Passzív oldal|Passive side'),passiveWidth:t('Passzív szárny szélessége|Passive width'),passiveOpenable:t('Passzív szárny nyitható|Passive leaf opens'),passiveHandle:t('Passzív kilincs|Passive handle'),handles:t('Kilincsek|Handles')} as Record<string,string>)[key]??key}
+        <label>{({slats:t('Lamellák|Slats'),slideSide:t('Tolásirány|Slide direction'),glazed:t('Üvegezett|Glazed'),frameWidth:t('Tokszélesség|Frame width'),frameDepth:t('Tokmélység|Frame depth'),color:t('Szín|Colour'),material:t('Anyag|Material'),sashWidth:t('Szárnyprofil|Sash profile'),columns:t('Oszlopok|Columns'),rows:t('Sorok|Rows'),handleHeight:t('Kilincsmagasság|Handle height'),hingeSide:t('Pánt oldala|Hinge side'),direction:t('Nyitásirány|Swing'),passiveSide:t('Passzív oldal|Passive side'),passiveWidth:t('Passzív szárny szélessége|Passive width'),passiveOpenable:t('Passzív szárny nyitható|Passive leaf opens'),passiveHandle:t('Passzív kilincs|Passive handle'),handles:t('Kilincsek|Handles')} as Record<string,string>)[key]??key}
           {#if typeof value==='boolean'}<input type="checkbox" checked={value} onchange={e=>operation(key,e.currentTarget.checked)}/>
           {:else if typeof value==='number'}<input type="number" value={value} min="0" onchange={e=>operation(key,e.currentTarget.valueAsNumber)}/>
           {:else if key==='color'}<input type="color" value={value} oninput={e=>operation(key,e.currentTarget.value)}/>
-          {:else if ['hingeSide','passiveSide','direction','material'].includes(key)}<select value={value} onchange={e=>operation(key,e.currentTarget.value)}>{#each key==='direction'?(op.type==='side-hung'?['inward','outward']:['inward']):key==='material'?['wood','aluminium','pvc']:['left','right'] as opt}<option value={opt}>{opt}</option>{/each}</select>
+          {:else if ['slideSide','hingeSide','passiveSide','direction','material'].includes(key)}<select value={value} onchange={e=>operation(key,e.currentTarget.value)}>{#each key==='direction'?(op.type==='side-hung'?['inward','outward']:['inward']):key==='material'?['wood','aluminium','pvc']:['left','right'] as opt}<option value={opt}>{optionLabel(opt)}</option>{/each}</select>
           {:else}<span>{value}</span>{/if}
         </label>
       {/each}
-      {#if 'frameWidth' in op&&!('material' in op)}<label>{t('Anyag|Material')}<select onchange={e=>operation('material',e.currentTarget.value)}><option value="">{t('Válassz|Choose')}</option><option>wood</option><option>aluminium</option><option>pvc</option></select></label>{/if}
+      {#if 'frameWidth' in op&&!('material' in op)}<label>{t('Anyag|Material')}<select onchange={e=>operation('material',e.currentTarget.value)}><option value="">{t('Válassz|Choose')}</option>{#each ['wood','aluminium','pvc'] as opt}<option value={opt}>{optionLabel(opt)}</option>{/each}</select></label>{/if}
       {#if op.type==='fixed'}<label>{t('Max. üvegszélesség, automatikus osztás|Max pane width, automatic divisions')}<input type="number" min="0" bind:value={maxPane}/></label>{/if}
     {/if}
     <label>{t('Tok elhelyezése|Frame placement')}<select value={input.framePosition??'center'} onchange={e=>input.framePosition=e.currentTarget.value as 'center'|'exterior-face'}><option value="center">{t('Közép|Centre')}</option><option value="exterior-face">{t('Külső falsík|Exterior face')}</option></select></label>
@@ -73,5 +76,5 @@
   </aside>
 </main>
 <style>
-  :global(body){margin:0;background:#161d1b;font:14px system-ui;color:#dce7e2;--text:#afc6bb;--surface:#232d29;--border:#394840;--muted:#9aafa5} header{display:flex;justify-content:space-between;align-items:center;padding:15px 20px;background:#222a26;border-bottom:1px solid #394840}a{color:#b4d4c2}main{display:grid;grid-template-columns:220px minmax(0,1fr) 270px;gap:12px;padding:12px}nav,aside,section{background:#222a26;border:1px solid #394840;border-radius:12px;padding:12px;min-width:0}nav{display:grid;align-content:start;gap:7px}button,input,select{font:inherit;padding:7px;border-radius:6px;border:1px solid #394840;background:#28342e;color:#dce7e2}button{cursor:pointer}button[aria-pressed=true]{background:#3a5146;font-weight:600}label{display:flex;flex-direction:column;gap:3px;margin:9px 0;font-size:12px}label input[type=checkbox]{align-self:start}h1{font-size:20px;margin:0 0 8px}h2{font-size:16px}.toolbar{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}.viewport{height:clamp(300px,44vh,500px);border:1px solid #394840;border-radius:9px;overflow:hidden}.viewport :global(canvas){width:100%;height:100%}.plan{height:240px;overflow:hidden}.plan :global(svg){min-height:0}aside{max-height:calc(100vh - 90px);overflow:auto}@media(max-width:850px){main{grid-template-columns:1fr}aside{max-height:none}}
+  :global(body){margin:0;background:#161d1b;font:14px system-ui;color:#dce7e2;--text:#afc6bb;--surface:#232d29;--border:#394840;--muted:#9aafa5} a{color:#b4d4c2}main{display:grid;grid-template-columns:220px minmax(0,1fr) 270px;gap:12px;padding:12px}nav,aside,section{background:#222a26;border:1px solid #394840;border-radius:12px;padding:12px;min-width:0}nav{display:grid;align-content:start;gap:7px}button,input,select{font:inherit;padding:7px;border-radius:6px;border:1px solid #394840;background:#28342e;color:#dce7e2}button{cursor:pointer}button[aria-pressed=true]{background:#3a5146;font-weight:600}label{display:flex;flex-direction:column;gap:3px;margin:9px 0;font-size:12px}label input[type=checkbox]{align-self:start}h1{font-size:20px;margin:0 0 8px}h2{font-size:16px}.toolbar{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}.viewport{height:clamp(300px,44vh,500px);border:1px solid #394840;border-radius:9px;overflow:hidden}.viewport :global(canvas){width:100%;height:100%}.plan{height:240px;overflow:hidden}.plan :global(svg){min-height:0}aside{max-height:calc(100vh - 90px);overflow:auto}@media(max-width:850px){main{grid-template-columns:1fr}aside{max-height:none}}
 </style>

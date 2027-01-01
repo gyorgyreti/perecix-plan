@@ -1,5 +1,6 @@
 import {isDeepStrictEqual} from 'node:util';
 import {annexAtticLevel,applyCommand,decode,validate} from '../src/model/building.ts';
+import {applyObjectCommand} from '../src/model/placed-objects.ts';
 import {parseCommand} from '../src/model/commands.ts';
 import {checkRoof,projectView,toSite} from '../src/model/site.ts';
 
@@ -9,6 +10,16 @@ const check=value=>{if(!value)throw Error('invalid-command');};
 export function parseSiteCommand(c){
   const fields=(...names)=>check(Object.keys(c).length===names.length+1&&names.every(k=>Object.hasOwn(c,k)));
   switch(c?.type){
+    case 'setWallSpec':
+      fields('levelId','wallId','spec');
+      check(typeof c.levelId==='string'&&typeof c.wallId==='string'&&(c.spec===null||
+        (c.spec&&Object.keys(c.spec).length===2&&Number.isInteger(c.spec.thickness)&&['interior','exterior','party'].includes(c.spec.category))));
+      break;
+    case 'addObjectGroup':
+      fields('items');
+      check(Array.isArray(c.items)&&c.items.length>0&&c.items.length<=250);
+      for(const item of c.items){check(item?.type==='addObject');parseCommand(item);}
+      break;
     case 'migrateSite':fields();break;
     case 'editLevel':
       fields('levelId','command');
@@ -64,6 +75,18 @@ export function execute(site,c){
   const owner=site.buildings.find(s=>s.id===c.buildingId);
   const level=site.buildings.flatMap(s=>s.levels).find(l=>l.id===c.levelId);
   switch(c.type){
+    case 'setWallSpec':{
+      check(level);
+      const old=level.floor.wallSpecs??[],specs=old.filter(s=>s.wallId!==c.wallId);
+      if(c.spec)specs.push({wallId:c.wallId,...c.spec});else check(old.length!==specs.length);
+      if(specs.length)level.floor.wallSpecs=specs;else delete level.floor.wallSpecs;
+      break;
+    }
+    case 'addObjectGroup':{
+      const view=projectView(site);
+      for(const item of c.items)view.objects=applyObjectCommand(view,item);
+      return toSite(view);
+    }
     case 'migrateSite':break;
     case 'editLevel':
       check(level);

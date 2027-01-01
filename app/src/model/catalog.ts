@@ -4,12 +4,14 @@ export const materials=['wood','aluminium','pvc'] as const;
 type Frame = {material?:typeof materials[number];frameWidth:number; frameDepth:number; color:string};
 export type CatalogOperation = Frame & (
   | {type:'fixed'; columns:number; rows:number}
-  | {type:'side-hung'; direction:'inward'|'outward'; view:'inside'; hingeSide:'left'|'right'; sashWidth:number; handleHeight:number}
+  | {type:'garage';slats:number}
+  | {type:'sliding';slideSide:'left'|'right'}
+  | {type:'side-hung';glazed?:boolean; direction:'inward'|'outward'; view:'inside'; hingeSide:'left'|'right'; sashWidth:number; handleHeight:number}
   | {type:'tilt'; direction:'inward'; view:'inside'; sashWidth:number}
 );
 
 export const limits = {
-  frameWidth:[15,200], frameDepth:[30,300], columns:[1,8], rows:[1,8],
+  slats:[4,48], frameWidth:[15,200], frameDepth:[30,300], columns:[1,8], rows:[1,8],
   sashWidth:[15,150], handleHeight:[50,5950]
 } as const;
 export const colorPattern='^#[0-9a-fA-F]{6}$';
@@ -20,12 +22,21 @@ export function validCatalogShape(op:Record<string,unknown>){
     if(!materials.some(m=>m===op.material))return false;
     keys.push('material');
   }
-  if(op.type==='fixed')keys.push('columns','rows');
+  if(op.type==='garage')keys.push('slats');
+  else if(op.type==='sliding'){
+    if(op.slideSide!=='left'&&op.slideSide!=='right')return false;
+    keys.push('slideSide');
+  }
+  else if(op.type==='fixed')keys.push('columns','rows');
   else {
     if(op.view!=='inside'||op.direction!=='inward'&&op.direction!=='outward')return false;
     keys.push('view','direction','sashWidth');
     if(op.type==='side-hung'){
       if(op.hingeSide!=='left'&&op.hingeSide!=='right')return false;
+      if('glazed' in op){
+        if(typeof op.glazed!=='boolean')return false;
+        keys.push('glazed');
+      }
       keys.push('hingeSide','handleHeight');
     }else if(op.type!=='tilt'||op.direction!=='inward')return false;
   }
@@ -40,6 +51,8 @@ export function validCatalogShape(op:Record<string,unknown>){
 
 export function fitsOpening(op:CatalogOperation,o:Opening,w:Wall){
   if(!validCatalogShape(op)||w.curve||op.frameDepth>w.thickness)return false;
+  if(op.type==='garage'||op.type==='sliding')return o.kind==='door'&&o.width-2*op.frameWidth>=600&&o.height-op.frameWidth>=500;
+  if(op.type==='side-hung'&&op.glazed!==undefined&&o.kind!=='door')return false;
   if(o.kind!=='window'&&!(o.kind==='door'&&op.type==='side-hung'))return false;
   const width=o.width-2*op.frameWidth,height=o.height-(o.kind==='door'?1:2)*op.frameWidth;
   if(op.type==='fixed')return width>=op.columns*100+(op.columns-1)*op.frameWidth&&

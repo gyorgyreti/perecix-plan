@@ -216,7 +216,7 @@
        {@attach wheelNavigation} onkeydown={key}>
     {#if activeBuilding.rooms.length}
       <div class="projection" style:transform={`translate(${panX}px,${panY}px) scale(${zoom})`}>
-      {#if view==='2d'}<FloorPlan building={activeBuilding} accesses={activeAccesses} {selected} roomLabel={label} select={id=>selected=id} locale={language} {stairs} {annotations} objects={activeObjects} {chimneys} {annexLadders} services={activeServices} {schematic}/>
+      {#if view==='2d'}<FloorPlan {zoom} electrical={discipline==='electrical'||electricalOverlay} building={activeBuilding} accesses={activeAccesses} {selected} roomLabel={label} select={id=>selected=id} locale={language} {stairs} {annotations} objects={activeObjects} {chimneys} {annexLadders} services={activeServices} {schematic}/>
       {:else}<SpatialPreview building={activeBuilding} roomLabel={label} {yaw} {pitch} outlineOnly={isAttic} accesses={activeAccesses} overlayLevels={activeLevel?[]:(building.levels??[]).filter(l=>l.elevation>0)}/>{/if}
       </div>
     {:else}<p>{t.emptyViewer}</p>{/if}

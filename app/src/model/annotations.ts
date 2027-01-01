@@ -8,13 +8,15 @@ const estimatedWidth=(text:string,size:number)=>[...text].length*size*.70;
 function wrap(text:string,size:number,width:number){
   const max=Math.max(1,Math.floor(width/(size*.70)));const lines:string[]=[];let current='';
   for(const word of text.split(/\s+/).filter(Boolean)){
-    const chunks=word.match(new RegExp(`.{1,${max}}`,'gu'))??[];
-    for(const chunk of chunks){if(current&&[...current+' '+chunk].length>max){lines.push(current);current='';}current=current?current+' '+chunk:chunk;}
+    if(current&&[...current+' '+word].length>max){lines.push(current);current='';}
+    current=current?current+' '+word:word;
   }if(current)lines.push(current);return lines;
 }
 export function roomAnnotation(box:LabelBox,name:string,area:string,dimensions:string|null,preferred:number,options:AnnotationOptions):LabelLine[]{
   if(box.width<=0||box.depth<=0)return [];
-  const min=Math.min(110,box.width/4,box.depth/2),max=Math.max(min,Math.min(preferred,340));
+  const longest=Math.max(1,...name.split(/\s+/).map(w=>[...w].length));
+  const max=Math.min(preferred,340,options.names?box.width/(longest*.701):Infinity);
+  const min=Math.min(max,90,box.width/4,box.depth/2);
   const combinations=[{area:options.areas,dimensions:options.dimensions},{area:options.areas,dimensions:false},{area:false,dimensions:false}];
   for(const flags of combinations)for(let size=max;size>=min;size-=10){
     const text=options.names?wrap(name,size,box.width):[];const metrics=[...(flags.area?[area]:[]),...(flags.dimensions&&dimensions?[dimensions]:[])];
@@ -106,4 +108,21 @@ export function arrangeDimensions(specs:DimensionSpec[],obstacles:DimBox[]=[],la
     if(!best){const g=withTextGap(d.geometry(d.preferred[0]??200),d.size);for(let ring=1;ring<=60&&!best;ring++)for(const [dx,dy] of [[0,ring], [ring,0],[0,-ring],[-ring,0],[ring,ring],[-ring,ring],[ring,-ring],[-ring,-ring]]){const p={x:g.text.x+dx*200,y:g.text.y+dy*200},box=textBox(d.label,d.size,p,0);if(boxes.some(b=>overlapsBox(box,b)))continue;best={id:d.id,label:d.label,size:d.size,g:{...g,text:p,angle:0},box,leader:[g.text,p]};break;}}
     if(best){placed.push(best);boxes.push(best.box);textBoxes.push(best.box);drawn.push(...segments(best.g.path),...best.g.witness);}
   }return placed;
+}
+
+// Search the room's inscribed label rectangle, preferring the centre on ties.
+export function avoidFurniture(box:LabelBox,lines:LabelLine[],occupied:DimBox[]){
+  if(!lines.length||!occupied.length)return {box,lines};
+  const width=Math.max(...lines.map(l=>estimatedWidth(l.text,l.size)));
+  const depth=lines.reduce((n,l)=>n+l.size*1.35,0);
+  let cost=Infinity,dx=0,dy=0;
+  for(let i=-4;i<=4;i++)for(let j=-4;j<=4;j++){
+    const x=i*(box.width-width)/8,y=j*(box.depth-depth)/8;
+    const left=box.x+(box.width-width)/2+x,top=box.y+(box.depth-depth)/2+y;
+    let score=Math.hypot(i,j);
+    for(const o of occupied)score+=Math.max(0,Math.min(o.right,left+width)-Math.max(o.left,left))*
+      Math.max(0,Math.min(o.bottom,top+depth)-Math.max(o.top,top));
+    if(score<cost){cost=score;dx=x;dy=y;}
+  }
+  return {box:{...box,x:box.x+dx,y:box.y+dy},lines:lines.map(l=>({...l,y:l.y+dy}))};
 }

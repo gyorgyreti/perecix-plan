@@ -1,3 +1,5 @@
+import {mount} from 'svelte';
+import LabHeader from './src/LabHeader.svelte';
 import * as T from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { household, dispose } from './src/model/object-catalog/preview.mjs';
@@ -9,7 +11,7 @@ const providers = vehiclePage?[vehicles]:[household];
 const items = providers.flatMap((p) => p.items);
 const $ = (s) => document.querySelector(s);
 const draftDocuments=new Map();
-let en = false,
+let en = localStorage.getItem('lab-language')==='en',
   current = vehiclePage?items[0]:items.find((i) => i.id === 'wardrobe'),
   params,
   data,
@@ -223,15 +225,11 @@ function reset() {
 function translate() {
   document.documentElement.lang = en ? 'en' : 'hu';
   for (const [id, label] of Object.entries({
-    title: 'Objektumlabor|Object Lab',
-    'materials-link': 'Anyaglabor|Material Lab',
     'vehicles-link':vehiclePage?'Háztartási objektumok|Household objects':'Járművek|Vehicles',
-    'openings-link': 'Nyílászárók|Openings',
     'doc-form-title':'Dokumentum társítása|Attach document',
     'doc-title-label':'Cím|Title',
     'doc-version-label':'Dokumentum verziója|Document version',
     'doc-add':'Társítás az aktuális paraméterekhez|Attach to current parameters',
-    lang: 'EN|HU',
     reset: 'Alaphelyzet|Reset',
     params: 'Paraméterek|Parameters',
     technical: 'Műszaki adatok|Technical data',
@@ -241,7 +239,6 @@ function translate() {
     hint: 'Forgatás húzással · nagyítás görgővel|Drag to orbit · scroll to zoom',
   }))
     $('#' + id).textContent = t(label);
-  document.title = $('#title').textContent + ' · Perecix Plan';
   $('#home').title = t('Nézet visszaállítása|Reset view');
   $('#query').placeholder = t('Keresés…|Search…');
   const c = $('#category'),
@@ -260,11 +257,9 @@ $('#doc-add').onclick=()=>{
   if(existing.length>=8){$('#doc-error').textContent=t('Legfeljebb 8 dokumentum.|At most 8 documents.');return;}
   draftDocuments.set(current.id,[...existing,doc]);$('#doc-error').textContent=t('Csak átmeneti, felhasználó által megadott társítás.|Temporary, user-provided association.');documents();
 };
-$('#lang').onclick = () => {
-  en = !en;
-  translate();
-  show();
-};
+mount(LabHeader,{target:$('#lab-header'),props:{active:'objects',onLanguage(value){
+  en=value;translate();show();
+}}});
 $('#reset').onclick = reset;
 $('#query').oninput = $('#category').onchange = list;
 $('#vehicles-link').href=vehiclePage?'/lab.html':'/lab.html?catalog=vehicles';

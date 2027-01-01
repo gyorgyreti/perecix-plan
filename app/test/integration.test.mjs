@@ -72,3 +72,41 @@ test('terrace and entry treads share render and walk heights on sloping terrain'
   const grade=drawTerrain(new Group(),store.apply(0,[{type:'setTerrain',terrain}]).building,true);
   assert.deepEqual([4250,4750,5250].map(y=>grade({x:2000,y})),[0,-100,-160]);
 });
+test('shared door targets either room and individual party walls change clear area',async t=>{
+  const {sampleBuilding,wallsOf,openingLeaves,netRoomDimensions,roomNetArea}=await import('../src/model/building.ts');
+  const {templates}=await import('../src/model/opening-templates.ts');
+  const store=project(t,sampleBuilding());
+  const spec={type:'setWallSpec',levelId:'ground',wallId:'room-1:west',spec:{category:'party',thickness:500}};
+  const door=(opensInto,hingeSide)=>({type:'updateOpening',id:'door-2',patch:{opensInto,operation:{...templates[1].operation,hingeSide}}});
+  function leaf(b){
+    const o=b.openings[1],wall=wallsOf(b).find(w=>w.id===o.wallId);
+    return openingLeaves(b,wall,o)[0];
+  }
+  const b=store.apply(0,[door('room-1','left'),spec]).building;
+  assert.ok(leaf(b).tip.x<4200);
+  assert.equal(netRoomDimensions(b.rooms[0],200,wallsOf(b)).width,3850);
+  assert.equal(roomNetArea(b,b.rooms[0]),14.63);
+  const c=store.apply(1,[door('room-2','left')]).building;
+  assert.ok(leaf(c).tip.x>4200);
+  assert.notDeepEqual(leaf(b).hinge,leaf(c).hinge);
+  assert.deepEqual(leaf(store.apply(2,[door('room-2','right')]).building).hinge,leaf(b).hinge);
+  assert.throws(()=>store.apply(3,[door('other','right')]));
+  assert.throws(()=>store.apply(3,[{...spec,wallId:'room-1:east'}]));
+});
+test('155 placements take one revision with bounded validation and rollback',t=>{
+  const store=project(t,legacyFixture());
+  const items=Array.from({length:155},(_,i)=>({type:'addObject',id:'item'+i,object:{type:'desk',rotation:0,position:{levelId:'ground',x:i*50,y:100,z:0}}}));
+  const group={type:'addObjectGroup',items};
+  assert.throws(()=>store.apply(0,[{...group,items:[...items,items[0]]}]));
+  assert.throws(()=>store.apply(0,[{...group,items:[...items,...items]}]));
+  assert.equal(store.apply(0,[group]).building.objects.length,156);
+  assert.equal(store.undo(1).building.objects.length,1);
+});
+test('narrow labels retain words and move away from furniture',async()=>{
+  const {roomAnnotation,defaultAnnotations,avoidFurniture}=await import('../src/model/annotations.ts');
+  const box={x:0,y:0,width:650,depth:2000};
+  const lines=roomAnnotation(box,'Ruhatár','2 m²',null,260,defaultAnnotations);
+  assert.equal(lines[0].text,'Ruhatár');
+  const placed=avoidFurniture(box,lines,[{left:0,right:650,top:650,bottom:1360}]);
+  assert.ok(placed.lines.every(l=>l.y<650||l.y>1360));
+});

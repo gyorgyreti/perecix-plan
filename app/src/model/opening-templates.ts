@@ -12,5 +12,8 @@ export const templates=[
     {kind:'window',operation:{type:'tilt',...moving}},
     {kind:'window',operation:{type:'tilt-turn',hingeSide:'left',direction:'inward',view:'inside'}},
     {kind:'window',operation:{type:'double-casement',handles:'both',direction:'inward',view:'inside'}},
-    {kind:'door',operation:{...pair,passiveWidth:700,passiveHandle:true}}
+    {kind:'door',operation:{...pair,passiveWidth:700,passiveHandle:true}},
+    {kind:'door',operation:{...example,type:'garage',slats:14}},
+    {kind:'door',operation:{...single,handleHeight:1000,glazed:true}},
+    {kind:'door',operation:{...example,type:'sliding',slideSide:'right'}}
   ] as const;

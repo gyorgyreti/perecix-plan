@@ -1,4 +1,5 @@
 <script lang="ts">
+  import LabHeader from "./LabHeader.svelte";
   import {onMount} from 'svelte';
   import {patterns,type Finish} from './model/materials/model';
   import {defaultGrout,defaultRelief,defaultRoughness} from './model/materials/pattern';
@@ -16,7 +17,7 @@
     return {pattern,material:pattern,color,width,height,angle:0,scale:1,grout:defaultGrout(pattern),
       relief:defaultRelief(pattern),roughness:defaultRoughness(pattern)} as Required<Finish>;
   }
-  let en=$state(false),base=$state(false),gloss=$state(true),night=$state(false);
+  let en=$state(localStorage.getItem("lab-language")==="en"),base=$state(false),gloss=$state(true),night=$state(false);
   let projection=$state<'perspective'|'orthographic'>('perspective');
   const t=(s:string)=>s.split('|')[en?1:0];
   let pair=$state({wall:preset('brick'),floor:preset('laminate')});
@@ -44,12 +45,7 @@
     ['roughness','Érdesség|Roughness',0,1,.01,'']
   ] as const;
 </script>
-<header>
-  <a href="/lab.html">Perecix · {t('Objektumlabor|Object Lab')}</a>
-  <a href="/opening-lab.html">{t('Nyílászárók|Openings')}</a>
-  <strong>{t('Anyaglabor|Material Lab')}</strong>
-  <button onclick={()=>en=!en}>{en?'HU':'EN'}</button>
-</header>
+<LabHeader active="materials" onLanguage={value=>en=value}/>
 <main>
   <section>
     <div class="row"><h1>{t(presets[f.pattern][0])}</h1>
@@ -92,12 +88,9 @@
 </main>
 <style>
   :global(body){background:#f4f6f3;color:#233f37;font:15px system-ui,sans-serif}
-  header,.row,label,.tabs,span{display:flex;align-items:center;gap:12px}
-  header{padding:14px 3vw;background:white;border-bottom:1px solid #dfe5df;gap:24px;flex-wrap:wrap}
-  header button{margin-left:auto}
-  a{color:#496d61;text-decoration:none}
-  a:first-child{font-weight:700}
-  a:hover{text-decoration:underline}
+  .row,label,.tabs,span{display:flex;align-items:center;gap:12px}
+
+
   main{display:grid;grid-template-columns:1fr 350px;gap:24px;padding:24px 3vw;max-width:1550px;margin:auto}
   section,aside{min-width:0;background:white;border:1px solid #dfe5df;border-radius:20px;padding:22px}
   section{display:flex;flex-direction:column;align-self:start;position:sticky;top:15px}
@@ -121,5 +114,5 @@
   input[type=color]{border:0;width:54px;height:32px;background:transparent}
   output,small,p{color:#536e62;font-size:13px;font-variant-numeric:tabular-nums}
   p{margin:14px 0 0}
-  @media(max-width:850px){main{grid-template-columns:1fr;padding:12px}section{position:static}.scene{height:42vh}header{gap:12px}.row{flex-wrap:wrap}}
+  @media(max-width:850px){main{grid-template-columns:1fr;padding:12px}section{position:static}.scene{height:42vh}.row{flex-wrap:wrap}}
 </style>

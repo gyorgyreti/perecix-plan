@@ -20,12 +20,13 @@ const string = (v: unknown) => {if (typeof v !== 'string') throw new Error('inva
 const roomFields=['id','name','x','y','width','depth'];
 const patchFields=roomFields.slice(1);
 const openingFields=['id','wallId','kind','offset','width','sill','height'];
-const openingOptional=['documents','operation','framePosition'];
+const openingOptional=['opensInto','documents','operation','framePosition'];
 const accessFields=['id','fromRoom','levelId','kind','x','y','width','depth','dimensionsEstimated'];
 const accessPatchFields=[...accessFields.slice(3),'hingeSide'];
 const accessKind=(v:unknown)=>{if(!['folding-wood-ladder','folding-metal-ladder','telescopic-ladder','fixed-stair'].includes(v as string))throw new Error('invalid-command');};
 const boolean=(v:unknown)=>{if(typeof v!=='boolean')throw new Error('invalid-command');};
 function openingDetail(key:string,value:unknown){
+  if(key==='opensInto'){string(value);return;}
   if(key==='documents'){if(!validDocuments(value))throw new Error('invalid-command');return;}
   if(key==='framePosition'){if(value!=='center'&&value!=='exterior-face')throw new Error('invalid-command');return;}
   const op=object(value);

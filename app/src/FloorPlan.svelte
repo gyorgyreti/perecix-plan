@@ -6,23 +6,38 @@
   import TerrainPlan from "./TerrainPlan.svelte";
   import { divisions } from './model/catalog';
   import { outerBoundsOf, wallsOf, pointAlong, wallPath, wallStrokePaths, roomNetArea, netRoomDimensions, displayRoomOutline, roomLabelBox, openingFrame, openingLeaves, type AtticAccess, type Building,type ChimneyView,annexLadderPlans, externalStairPlans } from './model/building';
-  import {roomAnnotation,dimensionGeometry,clearRoomFaces,faceDimension,arrangeDimensions,textBox,wallLabelObstacles,defaultAnnotations,type AnnotationOptions,type DimensionSpec} from './model/annotations';
+  import {avoidFurniture,roomAnnotation,dimensionGeometry,clearRoomFaces,faceDimension,arrangeDimensions,textBox,wallLabelObstacles,defaultAnnotations,type AnnotationOptions,type DimensionSpec} from './model/annotations';
   import {kindLabel,routeColor,type ServiceView} from './model/services';
-  let { building, selected, roomLabel, select, locale, accesses=[],services={routes:[],devices:[]},schematic=false,stairs=[],annotations=defaultAnnotations,objects=[],chimneys=[],annexLadders=[] }: {building:Building; selected:string; roomLabel:(id:string)=>string;select:(id:string)=>void;locale:string;accesses?:AtticAccess[];services?:ServiceView;schematic?:boolean;stairs?:ReturnType<typeof externalStairPlans>;annotations?:AnnotationOptions;objects?:PlacedObject[];chimneys?:ChimneyView[];annexLadders?:ReturnType<typeof annexLadderPlans>}=$props();
+  let { zoom=1,electrical=false,building, selected, roomLabel, select, locale, accesses=[],services={routes:[],devices:[]},schematic=false,stairs=[],annotations=defaultAnnotations,objects=[],chimneys=[],annexLadders=[] }: {zoom?:number;electrical?:boolean;building:Building; selected:string; roomLabel:(id:string)=>string;select:(id:string)=>void;locale:string;accesses?:AtticAccess[];services?:ServiceView;schematic?:boolean;stairs?:ReturnType<typeof externalStairPlans>;annotations?:AnnotationOptions;objects?:PlacedObject[];chimneys?:ChimneyView[];annexLadders?:ReturnType<typeof annexLadderPlans>}=$props();
   let bounds=$derived.by(()=>{const b=outerBoundsOf(building),points=[...(building.terrain?.publicSpace?.boundary??[]),...(building.terrain?.boundary??[]),...services.routes.flatMap(r=>[r.a,r.b]),...services.devices.map(d=>d.position),...stairs.flatMap(s=>[...s.landing,...s.flight]),...annexLadders.flatMap(s=>[{x:s.x,y:s.y},{x:s.x+s.width,y:s.y+s.depth}])];if(!points.length)return b;const x=Math.min(b.x,...points.map(p=>p.x)),y=Math.min(b.y,...points.map(p=>p.y));return {...b,x,y,width:Math.max(b.x+b.width,...points.map(p=>p.x))-x,height:Math.max(b.y+b.height,...points.map(p=>p.y))-y};});
   let walls=$derived(wallsOf(building));
 
   let font=$derived(Math.max(110,Math.min(300,Math.max(bounds.width,bounds.height)/75)));
   const units=(mm:number)=>new Intl.NumberFormat(locale,{maximumFractionDigits:2}).format(mm/1000)+' m';
   const area=(m2:number)=>new Intl.NumberFormat(locale,{maximumFractionDigits:2}).format(m2)+' m²';
-  let labels=$derived(building.rooms.map(r=>{const box=roomLabelBox(r,walls),net=netRoomDimensions(r,building.wallThickness,walls);return {id:r.id,box,lines:roomAnnotation(box,roomLabel(r.id),area(roomNetArea(building,r,walls)),net?`${units(net.width).replace(' m','')} × ${units(net.depth)}`:null,font*1.15,annotations)};}));
+  let pixelsWide=$state(1),pixelsHigh=$state(1);
+  let occupied=$derived(annotations.objects?objects.filter(o=>o.parts.length).map(o=>{
+    const a=o.item.rotation*Math.PI/180,c=Math.cos(a),s=Math.sin(a);
+    const xs:number[]=[],ys:number[]=[];
+    for(const p of o.parts)for(const x of [p.x,p.x+p.w])for(const y of [p.y,p.y+p.d]){
+      xs.push(o.position.x+x*c-y*s);ys.push(o.position.y+x*s+y*c);
+    }
+    return {left:Math.min(...xs),right:Math.max(...xs),top:Math.min(...ys),bottom:Math.max(...ys)};
+  }):[]);
+  let labels=$derived(building.rooms.map(r=>{const box=roomLabelBox(r,walls),net=netRoomDimensions(r,building.wallThickness,walls);return {id:r.id,...avoidFurniture(box,roomAnnotation(box,roomLabel(r.id),area(roomNetArea(building,r,walls)),net?`${units(net.width).replace(' m','')} × ${units(net.depth)}`:null,font*1.15,annotations),occupied)};}));
   let placedDimensions=$derived.by(()=>{const specs:DimensionSpec[]=[];const sizeFor=(length:number,label:string)=>Math.max(115,Math.min(font*.74,length/Math.max(4,label.length*.60)));
     if(annotations.walls)for(const r of building.rooms)for(const f of clearRoomFaces(building,r.id,walls)){const label=`${f.curve?(locale==='hu'?'ív ':'arc '):''}${units(f.length)}`;const outer=-(f.thickness+230);const preferred=f.exterior?[outer,outer-230,outer-460,outer-690,220,440,660,880,1100]:[220,400,580,760,940,1120,1300,1500];specs.push({id:f.id,label,size:sizeFor(f.length,label),preferred,geometry:o=>faceDimension(f,o)});}
     if(annotations.openings)for(const w of walls)for(const o of building.openings.filter(o=>o.wallId===w.id)){const label=`${units(o.width).replace(' m','')} × ${units(o.height)}`;specs.push({id:'opening:'+o.id,label,size:sizeFor(o.width,label),preferred:[220,440,660,880,1100,1320,1540,1760],geometry:dist=>dimensionGeometry(building,w,o.offset,o.offset+o.width,dist)});}
     const obstacles=labels.flatMap(r=>r.lines.map(l=>textBox(l.text,l.size,{x:r.box.x+r.box.width/2,y:l.y-l.size*.35})));const structures=annotations.accesses?[...accesses.map(a=>({left:a.x-50,right:a.x+a.width+50,top:a.y-50,bottom:a.y+a.depth+50})),...stairs.map(s=>{const ps=[...s.landing,...s.flight];return {left:Math.min(...ps.map(p=>p.x))-50,right:Math.max(...ps.map(p=>p.x))+50,top:Math.min(...ps.map(p=>p.y))-50,bottom:Math.max(...ps.map(p=>p.y))+50};})]:[];return arrangeDimensions(specs,obstacles,[...wallLabelObstacles(walls),...structures]);});
   let margin=$derived(Math.max(building.terrain?1600:650,...placedDimensions.flatMap(d=>[bounds.x-d.box.left,d.box.right-(bounds.x+bounds.width),bounds.y-d.box.top,d.box.bottom-(bounds.y+bounds.height)]).map(v=>Math.max(0,v)+200)));
+  const electricalKind=(kind:string)=>kind==='switch'||kind==='outlet';
+  let icons=$derived([
+    ...services.devices.filter(d=>electricalKind(d.device.kind)).map(d=>({kind:d.device.kind,at:d.position})),
+    ...objects.filter(o=>electrical&&electricalKind(o.item.type)&&!o.item.link).map(o=>({kind:o.item.type,at:o.position}))
+  ]);
+  let iconSize=$derived(Math.max(100,10*Math.max((bounds.width+2*margin)/Math.max(1,pixelsWide),(bounds.height+2*margin)/Math.max(1,pixelsHigh))/zoom));
 </script>
-<svg class="plan" viewBox={`${bounds.x-margin} ${bounds.y-margin} ${bounds.width+2*margin} ${bounds.height+2*margin}`} aria-label={locale==='hu'?'Méretezett alaprajz':'Dimensioned floor plan'}>
+<svg bind:clientWidth={pixelsWide} bind:clientHeight={pixelsHigh} class="plan" viewBox={`${bounds.x-margin} ${bounds.y-margin} ${bounds.width+2*margin} ${bounds.height+2*margin}`} aria-label={locale==='hu'?'Méretezett alaprajz':'Dimensioned floor plan'}>
   <defs><pattern id="grid" width="500" height="500" patternUnits="userSpaceOnUse"><path d="M500 0H0V500" fill="none" stroke="var(--border)" stroke-width="8"/></pattern></defs>
   <rect x={bounds.x-margin} y={bounds.y-margin} width={bounds.width+2*margin} height={bounds.height+2*margin} fill="url(#grid)"/>
   {#if building.terrain?.publicSpace}<TerrainPlan terrain={building.terrain.publicSpace} {locale} objects={annotations.objects}/>{/if}
@@ -88,7 +103,13 @@
           {#each [profile.frameWidth/2,...divisions(o.width,profile.type==='fixed'?profile.columns:1,profile.frameWidth),o.width-profile.frameWidth/2] as x}
             <rect x={x-profile.frameWidth/2} y={-profile.frameDepth/2} width={profile.frameWidth} height={profile.frameDepth}/>
           {/each}
-          {#if profile.type==='tilt'}
+          {#if profile.type==='garage'}
+            <rect x={profile.frameWidth} y="-35" width={o.width-2*profile.frameWidth} height="70"/>
+            <path d={`M0 120H${o.width}`} stroke={profile.color} stroke-width="20" stroke-dasharray="75 35"/>
+          {:else if profile.type==='sliding'}
+            <path d={`M0 -35H${o.width/2} M${o.width/2} 35H${o.width}`} stroke={profile.color} stroke-width="40"/>
+            <path transform={`translate(${o.width/2} 155) scale(${profile.slideSide==='right'?1:-1} 1)`} d="M-180 0H180L100 -65M180 0L100 65" stroke={profile.color} stroke-width="22" fill="none"/>
+          {:else if profile.type==='tilt'}
             <path d={`M${o.width/2-80} -65 l80 130 80 -130`} fill="none" stroke={profile.color} stroke-width="24"/>
           {/if}
         </g>
@@ -145,7 +166,7 @@
       {#if r.crossLevel||r.a.x===r.b.x&&r.a.y===r.b.y}<circle cx={r.a.x} cy={r.a.y} r="105" fill="var(--surface)" stroke={routeColor(r.systemKind,r.route.kind)} stroke-width="38"/><text x={r.a.x} y={r.a.y+48} font-size="120" text-anchor="middle">↕</text>{/if}
     </g>
   {/each}
-  {#each (annotations.objects?services.devices.filter(d=>!objects.some(o=>o.item.link?.systemId===d.systemId&&o.item.link.deviceId===d.device.id)):[]) as d (d.systemId+':'+d.device.id)}
+  {#each (annotations.objects?services.devices.filter(d=>!electricalKind(d.device.kind)&&!objects.some(o=>o.item.link?.systemId===d.systemId&&o.item.link.deviceId===d.device.id)):[]) as d (d.systemId+':'+d.device.id)}
     <g><title>{d.device.name} · {kindLabel(d.device.kind,locale==='hu')} · z {units(d.position.z)}{d.device.estimated?(locale==='hu'?' · becsült':' · estimated'):''}</title>
       <rect x={d.position.x-160} y={d.position.y-115} width="320" height="230" rx="25" fill="var(--surface)" stroke={['heating','cooling','ventilation'].includes(d.systemKind)?'#bd5937':'#7752c2'} stroke-width="38" stroke-dasharray={d.device.estimated?'65 40':undefined}/>
       <text x={d.position.x} y={d.position.y+45} text-anchor="middle" font-size="110">{kindLabel(d.device.kind,locale==='hu').slice(0,3).toUpperCase()}</text>
@@ -160,6 +181,17 @@
     {/each}
   {/each}
   </g>
+  {#each icons as icon}
+    <g transform={`translate(${icon.at.x} ${icon.at.y}) scale(${iconSize/10})`} stroke="#42227b" stroke-width="2" fill="white">
+      <title>{kindLabel(icon.kind,locale==='hu')}</title>
+      <circle r="9" stroke="white" stroke-width="5"/><circle r="9"/>
+      {#if icon.kind==='outlet'}
+        <circle cx="-3" r="1.3" fill="#42227b"/><circle cx="3" r="1.3" fill="#42227b"/>
+      {:else}
+        <path d="M-4 4L4 -4M1 -4H4V-1" fill="none" stroke-width="2.5"/>
+      {/if}
+    </g>
+  {/each}
 </svg>
 <style>
   .plan{width:100%;height:100%;min-height:320px;display:block;}

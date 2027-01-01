@@ -5,7 +5,7 @@ import {documentStatus} from './opening-documents.ts';
 
 export type PreviewInput=Omit<Opening,'id'|'offset'|'wallId'>;
 export function openingExamples():PreviewInput[]{
-  return templates.map(t=>({...structuredClone(t),width:1400,height:t.kind==='window'?1200:2100,sill:t.kind==='window'?900:0}));
+  return templates.map(t=>({...structuredClone(t),width:t.kind==='door'&&t.operation.type==='garage'?3000:t.kind==='door'&&t.operation.type==='sliding'?2000:1400,height:t.kind==='window'?1200:2100,sill:t.kind==='window'?900:0}));
 }
 
 // Equal panes. Each clear pane must fit the supplied limit after subtracting jambs and mullions.

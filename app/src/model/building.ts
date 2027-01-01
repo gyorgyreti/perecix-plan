@@ -13,8 +13,9 @@ export type OpeningOperation =
   | {type:'tilt-turn';hingeSide:'left'|'right';direction:'inward';view:'inside'}
   | {type:'double-casement';direction:'inward';view:'inside';handles:'both'}
   | {type:'asymmetric-double';passiveSide:'left'|'right';passiveWidth:number;passiveOpenable:boolean;passiveHandle:boolean;direction:'inward';view:'outside'};
-export type Opening = { id: string; wallId: string; kind: 'door' | 'window' | 'passage'; offset: number; width: number; sill: number; height: number; documents?:OpeningDocument[]; operation?:OpeningOperation; framePosition?:'exterior-face'|'center' };
-export type Building = { materials?:Treatment[]; terrain?:Terrain; schema: 1; roofs?:Roof[]; rooms: Room[]; openings: Opening[]; wallThickness: number; wallHeight: number; exteriorWallThickness?: number; levels?: Level[]; accesses?: AtticAccess[]; bays?: CurvedBay[]; services?:ServiceSystem[]; outbuildings?:Outbuilding[]; externalStairs?:ExternalStair[]; objects?:ObjectInstance[];chimneys?:Chimney[] };
+export type Opening = {opensInto?:string; id: string; wallId: string; kind: 'door' | 'window' | 'passage'; offset: number; width: number; sill: number; height: number; documents?:OpeningDocument[]; operation?:OpeningOperation; framePosition?:'exterior-face'|'center' };
+type WallSpec={wallId:string;thickness:number;category:'interior'|'exterior'|'party'};
+export type Building = {wallSpecs?:WallSpec[]; materials?:Treatment[]; terrain?:Terrain; schema: 1; roofs?:Roof[]; rooms: Room[]; openings: Opening[]; wallThickness: number; wallHeight: number; exteriorWallThickness?: number; levels?: Level[]; accesses?: AtticAccess[]; bays?: CurvedBay[]; services?:ServiceSystem[]; outbuildings?:Outbuilding[]; externalStairs?:ExternalStair[]; objects?:ObjectInstance[];chimneys?:Chimney[] };
 // Compatibility projection for the original viewer and command vocabulary.
 export type LevelKind='attic'|'basement'|'storey'|'garage';
 export type Level = {buildingId?:string;id:string; name:string; kind:LevelKind; elevation:number; floor:Building; elevationEstimated?:boolean};
@@ -28,7 +29,7 @@ export type AtticAccess={id:string;fromRoom:string;levelId:string;kind:AccessKin
 export type Point = { x: number; y: number };
 export type CurvedBay={id:string;wallId:string;offset:number;chord:number;rise:number;dimensionsEstimated:boolean};
 export type Arc={center:Point;outward:Point;tangent:Point;radius:number;halfAngle:number};
-export type Wall = { id: string; a: Point; b: Point; roomIds: string[]; length: number; thickness: number; curve?:Arc };
+export type Wall = {category?:WallSpec['category']; id: string; a: Point; b: Point; roomIds: string[]; length: number; thickness: number; curve?:Arc };
 export type Command = ObjectCommand | MaterialCommand
   | { type: 'addRoom'; room: Room }
   | { type: 'updateRoom'; id: string; patch: Partial<Pick<Room, 'name' | 'x' | 'y' | 'width' | 'depth'>> }
@@ -103,7 +104,9 @@ function baseWallsOf(building: Building): Wall[] {
       else walls.set(k,{id:lo===e.start?e.id:`${e.id}:${lo-e.start}`,a,b,roomIds:[e.roomId],length:hi-lo,thickness:building.wallThickness});
     }
   }
-  return [...walls.values()].map(w=>{const owner=building.outbuildings?.find(o=>o.floor.rooms.some(r=>r.id===w.roomIds[0]))?.floor??building;return {...w,thickness:w.roomIds.length===1?(owner.exteriorWallThickness??owner.wallThickness):owner.wallThickness};});
+  return [...walls.values()].map(w=>{const owner=building.outbuildings?.find(o=>o.floor.rooms.some(r=>r.id===w.roomIds[0]))?.floor??building;const spec=owner.wallSpecs?.find(s=>s.wallId===w.id);
+    if(spec)return {...w,thickness:spec.thickness,category:spec.category};
+    return {...w,thickness:w.roomIds.length===1?(owner.exteriorWallThickness??owner.wallThickness):owner.wallThickness};});
 }
 function bayGeometry(building:Building,wall:Wall,bay:CurvedBay):Wall{
   const a=pointAlong(wall,bay.offset),b=pointAlong(wall,bay.offset+bay.chord);
@@ -230,8 +233,9 @@ export function openingFrame(building:Building,w:Wall,o:Opening,frameDepth=0):{a
   return {a:shift(pointAlong(w,o.offset)),b:shift(pointAlong(w,o.offset+o.width))};
 }
 export function openingLeaves(building:Building,w:Wall,o:Opening,frameDepth=0):{hinge:Point;latch:Point;tip:Point;sweep:number;passive:boolean}[]{
-  const op=o.operation;if(!op||op.type==='fixed'||op.type==='tilt')return [];
+  const op=o.operation;if(!op||op.type==='garage'||op.type==='sliding'||op.type==='fixed'||op.type==='tilt')return [];
   const n=inwardNormal(building,w),{a,b}=openingFrame(building,w,o,frameDepth);
+  if(o.opensInto&&o.opensInto!==w.roomIds[0]){n.x*=-1;n.y*=-1;}
   if(op.type==='side-hung'){
     const dx=(b.x-a.x)*op.frameWidth/o.width,dy=(b.y-a.y)*op.frameWidth/o.width;
     a.x+=dx;a.y+=dy;b.x-=dx;b.y-=dy;
@@ -386,6 +390,15 @@ export function validate(building: Building,minimumHeight=1800): void {
       requireValid(level?.kind==='basement'&&door&&w&&!w.curve&&w.roomIds.length===1&&door.offset===a.offset);
     }
   }
+  if(building.wallSpecs!==undefined){
+    const base=baseWallsOf(building);
+    requireValid(Array.isArray(building.wallSpecs)&&new Set(building.wallSpecs.map(s=>s.wallId)).size===building.wallSpecs.length);
+    for(const spec of building.wallSpecs){
+      const host=base.find(w=>w.id===spec.wallId);
+      requireValid(host&&Object.keys(spec).length===3&&integer(spec.thickness,50,1000)&&
+        (host.roomIds.length===2?spec.category==='interior':['party','exterior'].includes(spec.category)));
+    }
+  }
   const wallList=wallsOf(building);
   validateMaterials(building,new Map(wallList.map(w=>[w.id,w])));
   const walls = new Map(wallList.map(w=>[w.id,w]));
@@ -413,10 +426,12 @@ export function validate(building: Building,minimumHeight=1800): void {
     if(o.documents!==undefined)requireValid(validDocuments(o.documents));
     if(o.kind==='passage')requireValid(o.operation===undefined&&o.framePosition===undefined&&o.sill===0);
     if(o.framePosition!==undefined)requireValid(o.framePosition==='center'||(o.framePosition==='exterior-face'&&w?.roomIds.length===1));
+    if(o.opensInto!==undefined)requireValid(o.kind==='door'&&w?.roomIds.length===2&&w.roomIds.includes(o.opensInto)&&
+      o.operation?.type==='side-hung'&&o.operation.direction==='inward');
     if(o.operation!==undefined){
       const op=o.operation;
-      requireValid(op&&typeof op==='object'&&w?.roomIds.length===1);
-      if(op.type==='fixed'||op.type==='side-hung'||op.type==='tilt'){
+      requireValid(op&&typeof op==='object'&&(w?.roomIds.length===1||o.opensInto!==undefined));
+      if('frameDepth' in op){
         requireValid(fitsOpening(op,o,w!));
       }else{
       requireValid(op.direction==='inward'&&!('frameDepth' in op));
@@ -569,7 +584,7 @@ export function applyCommand(building: Building, command: Command,minimumHeight=
   // Never silently move a shared wall's opening to a different wall as the topology changes.
   const before=wallsOf(building),after=wallsOf(next);
   const treated=(next.materials??[]).filter(t=>t.type!=='setFloorFinish');
-  for (const o of [...next.openings,...treated]) {
+  for (const o of [...next.openings,...treated,...(next.wallSpecs??[])]) {
     const old=before.find(w=>w.id===o.wallId), updated=after.find(w=>w.id===o.wallId);
     if (old) {
       requireValid(updated && old.roomIds.length===updated.roomIds.length && old.roomIds.every(id=>updated.roomIds.includes(id)));
@@ -585,6 +600,7 @@ export function decode(text: string,minimumHeight=1800): Building {
   validate(input,minimumHeight);
   // Reconstruct only fields in the documented schema, never carry untrusted extra properties.
   return { schema:1, ...(input.roofs?{roofs:clone(input.roofs)}:{}),wallThickness:input.wallThickness, wallHeight:input.wallHeight, ...(input.exteriorWallThickness===undefined?{}:{exteriorWallThickness:input.exteriorWallThickness}),
+    ...(input.wallSpecs?{wallSpecs:clone(input.wallSpecs)}:{}),
     ...(input.materials===undefined?{}:{materials:clone(input.materials)}),
     ...(input.levels===undefined?{}:{levels:input.levels.map(({id,name,kind,elevation,floor,elevationEstimated,buildingId})=>({id,name,kind,elevation,...(buildingId?{buildingId}:{}),floor:decode(JSON.stringify(floor),kind==='basement'?1000:1800),...(elevationEstimated===undefined?{}:{elevationEstimated})}))}),
     ...(input.externalStairs===undefined?{}:{externalStairs:input.externalStairs.map(({id,levelId,doorId,wallId,offset,width,run,direction,estimated})=>({id,levelId,doorId,wallId,offset,width,run,direction,estimated}))}),
@@ -598,7 +614,7 @@ export function decode(text: string,minimumHeight=1800): Building {
     ...(input.bays===undefined?{}:{bays:input.bays.map(({id,wallId,offset,chord,rise,dimensionsEstimated})=>({id,wallId,offset,chord,rise,dimensionsEstimated}))}),
     ...(input.accesses===undefined?{}:{accesses:input.accesses.map(({id,fromRoom,levelId,kind,x,y,width,depth,dimensionsEstimated,hingeSide})=>({id,fromRoom,levelId,kind,x,y,width,depth,dimensionsEstimated,...(hingeSide===undefined?{}:{hingeSide})}))}),
     rooms:input.rooms.map(({id,name,x,y,width,depth,outline})=>({id,name,x,y,width,depth,...(outline?{outline:outline.map(({x,y})=>({x,y}))}:{})})),
-    openings:input.openings.map(({id,wallId,kind,offset,width,sill,height,operation,framePosition,documents})=>({id,wallId,kind,offset,width,sill,height,...(documents?{documents:clone(documents)}:{}),...(operation?{operation:cleanOperation(operation)}:{}),...(framePosition?{framePosition}:{})})) };
+    openings:input.openings.map(({id,wallId,kind,offset,width,sill,height,operation,framePosition,documents,opensInto})=>({id,wallId,kind,offset,width,sill,height,...(opensInto?{opensInto}:{}),...(documents?{documents:clone(documents)}:{}),...(operation?{operation:cleanOperation(operation)}:{}),...(framePosition?{framePosition}:{})})) };
 }
 export function sampleBuilding(): Building {
   return {schema:1,wallThickness:200,wallHeight:2700,
