@@ -1,7 +1,7 @@
 <script lang="ts">
   import {onMount} from 'svelte';
   import type {PlacedObject} from './model/placed-objects';
-  import type {ThreePlanView} from './model/three-view';
+  import type {ThreePlanView,WalkHints} from './model/three-view';
   import {allLevels,type Building,type AtticAccess,type ChimneyView,type Outbuilding} from './model/building';
   import type {Language} from './i18n';
   import {walkStartPoints} from './model/walk-levels';
@@ -9,6 +9,7 @@
   let {building,accesses,attic,language,services={routes:[],devices:[]},schematic=false,wholeBuilding=null,levelId='ground',objects=[],chimneys=[],annex=undefined}:{building:Building;accesses:AtticAccess[];attic:boolean;language:Language;services?:ServiceView;schematic?:boolean;wholeBuilding?:Building|null;levelId?:string;objects?:PlacedObject[];chimneys?:ChimneyView[];annex?:Outbuilding}=$props();
   let host:HTMLDivElement;
   let controller=$state.raw<ThreePlanView|null>(null);
+  let interactionHints=$state<WalkHints>({});
   let mode=$state<'orbit'|'walk'|'whole'>('orbit'),showRoof=$state(true),showObjects=$state(true),cameraPerspective=$state<'first'|'third'>('first'),walkerHeight=$state<1000|1700>(1700),startSpot=$state('entry'),message=$state(''),failed=$state(false);
   const words=$derived(language==='hu'?{
     orbit:'Körbejárás',walk:'Belső séta',whole:'Teljes épület',roof:'Becsült nyeregtető',wholeHint:'Minden szint együtt · a tető alakja, iránya és magassága becsült · csak bemutató',reset:'Kamera visszaállítása',intro:'Forgatás: húzás · nagyítás: görgetés · nyílászáró: kattintás',
@@ -24,7 +25,7 @@
   function select(next:'orbit'|'walk'|'whole'){
     if(schematic&&next==='walk'||next==='whole'&&(!wholeBuilding||schematic))return;
     if(next==='orbit'&&(mode==='whole'||mode==='walk'))controller?.setModel(building,accesses,attic,services,schematic,showObjects?objects:[],chimneys,annex);
-    mode=next;message='';
+    mode=next;message='';interactionHints={};
     if(next==='whole'&&wholeBuilding)controller?.setWholeModel(wholeBuilding,showRoof,showObjects);
     else if(next==='walk'&&wholeBuilding){controller?.setWalkSite(wholeBuilding,levelId,showObjects);controller?.setWalkerSettings(cameraPerspective,walkerHeight);}
     else if(next!=='whole')controller?.setMode(next);
@@ -32,7 +33,7 @@
   }
   onMount(()=>{
     let cancelled=false;
-    void import('./model/three-view').then(({ThreePlanView})=>{if(!cancelled)controller=new ThreePlanView(host,s=>message=s);}).catch(()=>{if(!cancelled)failed=true;});
+    void import('./model/three-view').then(({ThreePlanView})=>{if(!cancelled)controller=new ThreePlanView(host,s=>message=s,h=>interactionHints=h);}).catch(()=>{if(!cancelled)failed=true;});
     return()=>{cancelled=true;controller?.dispose();controller=null;};
   });
   $effect(()=>{const c=controller;if(c){
@@ -48,6 +49,7 @@
   function walkerSettings(){controller?.setWalkerSettings(cameraPerspective,walkerHeight);controller?.renderer.domElement.focus();}
   function startAt(){controller?.setWalkStart(startSpot);controller?.renderer.domElement.focus();}
   let levelName=$derived(message.startsWith('level:')?(message==='level:ground'?(language==='hu'?'Földszint':'Ground floor'):(wholeBuilding?allLevels(wholeBuilding):[]).find(l=>l.id===message.slice(6))?.name??''):'');
+  const openingHint=(key:NonNullable<WalkHints['opening']>)=>language==='hu'?({'open-door':'Ajtó nyitása','close-door':'Ajtó zárása','open-window':'Ablak nyitása','close-window':'Ablak zárása','open-hatch':'Padlásfeljáró nyitása','close-hatch':'Padlásfeljáró zárása'}[key]):({'open-door':'Open door','close-door':'Close door','open-window':'Open window','close-window':'Close window','open-hatch':'Open attic hatch','close-hatch':'Close attic hatch'}[key]);
   let status=$derived(levelName|| (message==='travelling'?(language==='hu'?'Szintváltás…':'Moving between levels…'):message==='open-hatch'?(language==='hu'?'Előbb nyisd ki a feljárót E-vel.':'Open the hatch with E first.'):message==='no-access'?(language==='hu'?'Nincs elérhető lépcső vagy feljáró a közelben.':'No nearby stair or ladder.'):message==='opened'?words.opened:message==='closed'?words.closed:message==='tilted'?words.tilted:message==='no-target'?words.noTarget:''));
 </script>
 <div class="three-tools">
@@ -68,12 +70,24 @@
 {#if failed}<p class="hint">{words.unavailable}</p>{/if}
 <div class="three-stage" hidden={failed}>
   <div class="three-host" bind:this={host}></div>
-  {#if mode==='walk'}<span class="walk-reticle" aria-hidden="true"></span>{/if}
+  {#if mode==='walk'}
+    <span class="walk-reticle" aria-hidden="true"></span>
+    {#if interactionHints.opening||interactionHints.access}
+      <div class="walk-interactions" aria-label={language==='hu'?'Elérhető műveletek':'Available interactions'}>
+        {#if interactionHints.opening}<div><kbd>E</kbd><span>{openingHint(interactionHints.opening)}</span></div>{/if}
+        {#if interactionHints.access==='up'||interactionHints.access==='down'}<div><kbd>F</kbd><span>{interactionHints.access==='up'?(language==='hu'?'Felmenetel':'Go up'):(language==='hu'?'Lemenetel':'Go down')}</span></div>
+        {:else if interactionHints.access==='hatch-closed'&&!interactionHints.opening}<div class="access-note">{language==='hu'?'Nézz a padlásfeljáróra, nyisd ki E-vel.':'Look at the attic hatch, open with E.'}</div>{/if}
+      </div>
+    {/if}
+  {/if}
 </div>
 <p class="hint">{mode==='whole'?words.wholeHint:mode==='walk'?words.walkHint:attic?words.attic:words.intro} · {words.note}</p>
 <style>
   .three-stage{position:relative}
   .walk-reticle{position:absolute;left:50%;top:50%;width:13px;height:13px;transform:translate(-50%,-50%);border:1.5px solid white;border-radius:50%;box-shadow:0 0 0 1px #141414;pointer-events:none}
+  .walk-interactions{position:absolute;left:50%;top:calc(50% + 24px);transform:translateX(-50%);display:grid;gap:6px;pointer-events:none;color:white;text-align:left;white-space:nowrap;z-index:2}
+  .walk-interactions div{display:flex;align-items:center;gap:8px;background:#172522e8;padding:7px 12px;border:1px solid #ffffff50;border-radius:8px;box-shadow:0 2px 6px #0005;font-size:13px;font-weight:600}
+  .walk-interactions kbd{font:700 14px system-ui;min-width:24px;text-align:center;padding:3px 4px;color:#1b2926;background:#f3f5f2;border-radius:4px}
   .three-host{height:clamp(340px,calc(100vh - 340px),800px);width:100%;border:1px solid var(--border);border-radius:var(--radius);overflow:hidden;background:#e4e9e9}
   .three-host :global(canvas){width:100%;height:100%;display:block;touch-action:none;outline-offset:-3px}
   .three-tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px}
