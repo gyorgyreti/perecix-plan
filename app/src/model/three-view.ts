@@ -6,7 +6,7 @@ import {allLevels,annexAtticLevel,annexLadderGeometry,chimneyView,type AnnexAtti
 import {placedObjects,type PlacedObject} from './placed-objects';
 import {model as objectModel} from './object-catalog/preview.mjs';
 import {routeColor,type ServiceView} from './services';
-import {wallPieces,segmentObstacle,doorObstacle,objectObstacles,walkStep,walkControls,type Obstacle} from './scene-geometry';
+import {wallPieces,segmentObstacle,doorObstacle,objectObstacles,walkStep,walkControls,walkSpeed,canReachOpening,type Obstacle} from './scene-geometry';
 
 import {atticPath,stairPath,stairTreads,walkPointAlong,containsPoint,distance,garageStart,floorContains,walkerEye,walkGait,followCameraOffset,annexAtticPath,type WalkPoint} from './walk-levels';
 type Mode='orbit'|'walk';
@@ -548,7 +548,7 @@ export class ThreePlanView{
       if(!visible)continue;
       if(hit.object.userData.openingTarget&&this.mode!=='walk')continue;
       const id=hit.object.userData.unit as string|undefined;
-      if(id){const unit=this.units.get(id);if(unit)return {unit,passive:hit.object.userData.passive===true};}
+      if(id){const unit=this.units.get(id);if(unit){if(this.mode==='walk'&&!canReachOpening(hit.point.distanceTo(this.walker),unit.kind))return;return {unit,passive:hit.object.userData.passive===true};}}
       // A wall in front of a leaf is not clickable through.
       if(hit.object instanceof T.Mesh&&!(hit.object.material instanceof T.Material&&hit.object.material.transparent))break;
     }
@@ -586,8 +586,8 @@ export class ThreePlanView{
   private keyDown=(e:KeyboardEvent)=>{
     if(this.mode!=='walk')return;
     const key=e.key.toLowerCase();
-    if(['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright','e','t','f'].includes(key)){
-      e.preventDefault();this.keyset.add(key);
+    if(['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright','e','t','f','shift'].includes(key)){
+      e.preventDefault();this.keyset.add(key);if(e.shiftKey)this.keyset.add('shift');
       if(!e.repeat&&key==='e'&&!this.travel)this.toggle();
       if(!e.repeat&&key==='f')this.useAccess();
       if(!e.repeat&&key==='t')this.toggle(true);
@@ -617,7 +617,7 @@ export class ThreePlanView{
       const input=walkControls(this.keyset,this.yaw,this.pitch,dt),f=input.forward,s=input.strafe;
       if(input.yaw!==this.yaw||input.pitch!==this.pitch){this.yaw=input.yaw;this.pitch=input.pitch;this.applyLook();}
       if(f||s){
-        const v=new T.Vector3(-Math.sin(this.yaw)*f+Math.cos(this.yaw)*s,0,-Math.cos(this.yaw)*f-Math.sin(this.yaw)*s).normalize().multiplyScalar(dt*1500);
+        const v=new T.Vector3(-Math.sin(this.yaw)*f+Math.cos(this.yaw)*s,0,-Math.cos(this.yaw)*f-Math.sin(this.yaw)*s).normalize().multiplyScalar(dt*walkSpeed(this.keyset));
         const barriers=[...(this.walkProject?this.walkBarriers.get(this.walkLevel)??[]:this.obstacles)];
         for(const u of this.units.values())if(u.kind==='door'&&(!this.walkProject||this.unitLevels.get(u.id)===this.walkLevel)){
           for(const leaf of u.parts){

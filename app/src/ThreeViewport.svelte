@@ -13,12 +13,12 @@
   let mode=$state<'orbit'|'walk'|'whole'>('orbit'),showRoof=$state(true),showObjects=$state(true),cameraPerspective=$state<'first'|'third'>('first'),walkerHeight=$state<1000|1700>(1700),startSpot=$state('entry'),message=$state(''),failed=$state(false);
   const words=$derived(language==='hu'?{
     orbit:'Körbejárás',walk:'Belső séta',whole:'Teljes épület',roof:'Becsült nyeregtető',wholeHint:'Minden szint együtt · a tető alakja, iránya és magassága becsült · csak bemutató',reset:'Kamera visszaállítása',intro:'Forgatás: húzás · nagyítás: görgetés · nyílászáró: kattintás',
-    walkHint:'WASD: járás · nyilak / húzás: körülnézés · kattintás / E: célzott nyitás-zárás · F: lépcső/feljáró közelében szintváltás · T: bukó állás · Shift+kattintás: passzív ajtószárny',
+    walkHint:'WASD: járás · Shift: futás · nyilak / húzás: körülnézés · kattintás / E: célzott nyitás-zárás · F: lépcső/feljáró közelében szintváltás · T: bukó állás · Shift+kattintás: passzív ajtószárny',
     note:'Bemutató mód: a nyitás és a kamera nem módosítja a tervet.',attic:'A padlás tetőgeometriája becsült.',
     unavailable:'A valódi 3D nem tudott elindulni. A vázlatnézet továbbra is használható.',opened:'Nyitva',closed:'Zárva',tilted:'Bukó állás',noTarget:'Nincs elérhető nyílászáró a célpontban.'
   }:{
     orbit:'Orbit',walk:'Walk inside',whole:'Whole building',roof:'Estimated gable roof',wholeHint:'All levels together · estimated roof form, orientation and height · presentation only',reset:'Reset camera',intro:'Drag to orbit · scroll to zoom · click openings',
-    walkHint:'WASD: walk · arrows / drag: look · click / E: aimed open-close · F: use stairs/ladder nearby · T: tilt · Shift+click: passive leaf',
+    walkHint:'WASD: walk · Shift: run · arrows / drag: look · click / E: aimed open-close · F: use stairs/ladder nearby · T: tilt · Shift+click: passive leaf',
     note:'Presentation mode: interactions and camera do not change the plan.',attic:'Attic roof geometry is estimated.',
     unavailable:'True 3D could not start. The sketch view is still available.',opened:'Open',closed:'Closed',tilted:'Tilted',noTarget:'No reachable opening at the target.'
   });

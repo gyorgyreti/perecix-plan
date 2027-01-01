@@ -67,3 +67,9 @@ export function walkControls(keys:ReadonlySet<string>,yaw:number,pitch:number,dt
     pitch:Math.max(-1.45,Math.min(1.45,pitch+axis('arrowup','arrowdown')*1.6*dt)),
     forward:axis('w','s'),strafe:axis('d','a')};
 }
+
+// Millimetres per second. Fixed-step collision handling is shared by both speeds.
+export const walkSpeed=(keys:ReadonlySet<string>)=>keys.has('shift')?3000:1500;
+
+// Door/window reach is shorter than ceiling hatches (which also need to work for a 1 m avatar).
+export const canReachOpening=(distanceMeters:number,kind:'door'|'window'|'ladder')=>distanceMeters<=(kind==='ladder'?3.5:1.75);
