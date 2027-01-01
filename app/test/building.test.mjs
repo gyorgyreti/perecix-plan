@@ -107,3 +107,17 @@ test('exterior walls have independent thickness; interior shared walls retain th
   assert.deepEqual(decode(encode(b)),b);
   assert.throws(()=>applyCommand(b,{type:'exteriorWallThickness',thickness:0}));
 });
+
+test('attic level is an independent footprint, not an overlapping ground room',()=>{
+  const base=sampleBuilding();
+  const level={type:'addLevel',id:'upper',name:'Attic',kind:'attic',elevation:2700,room:{id:'loft',name:'Loft',x:0,y:0,width:7500,depth:4000}};
+  const next=applyCommand(base,level);
+  assert.deepEqual(next.rooms,base.rooms);
+  assert.deepEqual(next.openings,base.openings);
+  assert.deepEqual(wallsOf(next),wallsOf(base));
+  assert.equal(next.levels[0].floor.rooms.length,1);
+  assert.deepEqual(decode(encode(next)),next);
+  assert.throws(()=>applyCommand(next,level));
+  assert.throws(()=>applyCommand(base,{...level,elevation:2000}));
+  assert.deepEqual(applyCommand(next,{type:'removeLevel',id:'upper'}),base);
+});

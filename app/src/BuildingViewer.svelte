@@ -8,8 +8,11 @@
   let {language,view}:{language:Language;view:'2d'|'3d'}=$props();
   let t=$derived(copy[language]);
   let building=$state<Building>(sampleBuilding());
-  let physicalWalls=$derived(wallsOf(building));
-  let outer=$derived(outerBoundsOf(building));
+  let levelId=$state('ground');
+  let activeLevel=$derived(building.levels?.find(l=>l.id===levelId));
+  let activeBuilding=$derived(activeLevel?.floor??building);
+  let physicalWalls=$derived(wallsOf(activeBuilding));
+  let outer=$derived(outerBoundsOf(activeBuilding));
   let revision=$state<number|null>(null);
   let projectHandle=$state<string|null>(null);
   let live=$state(false);
@@ -18,7 +21,7 @@
   let zoom=$state(1),panX=$state(0),panY=$state(0),yaw=$state(Math.PI/4),pitch=$state(.55);
   let pointer:{id:number;x:number;y:number;orbit:boolean}|null=null;
   const fmt=(n:number)=>new Intl.NumberFormat(language,{maximumFractionDigits:2}).format(n);
-  const label=(id:string)=>{const i=building.rooms.findIndex(r=>r.id===id);return building.rooms[i]?.name||`${t.room} ${i+1}`;};
+  const label=(id:string)=>{const i=activeBuilding.rooms.findIndex(r=>r.id===id);return activeBuilding.rooms[i]?.name||`${t.room} ${i+1}`;};
   function receive(value:unknown){
     if(!value||typeof value!=='object')throw new Error('invalid-event');
     const event=value as {error?:string;project?:{schema:number;projectHandle:string;revision:number;building:unknown}};
@@ -28,7 +31,8 @@
     if(revision!==result.revision||projectHandle!==result.projectHandle){
       building=decode(JSON.stringify(result.building));
       revision=result.revision;projectHandle=result.projectHandle;
-      if(!building.rooms.some(r=>r.id===selected))selected='';
+      if(levelId!=='ground'&&!building.levels?.some(l=>l.id===levelId))levelId='ground';
+      if(!activeBuilding.rooms.some(r=>r.id===selected))selected='';
     }
     live=true;failed=false;
   }
@@ -95,7 +99,7 @@
   }
 </script>
 <div class="tools">
-  <span class="project">{revision===null?t.sample:t.project} · {building.rooms.length} {t.room.toLowerCase()} · {t.area}: {fmt(building.rooms.reduce((n,r)=>n+netRoomArea(r,building.wallThickness,physicalWalls),0))} m² · {fmt(outer.width/1000)} × {fmt(outer.height/1000)} m</span>
+  <span class="project">{revision===null?t.sample:t.project} · {activeBuilding.rooms.length} {t.room.toLowerCase()} · {activeLevel?t.footprintArea:t.area}: {fmt(activeBuilding.rooms.reduce((n,r)=>n+netRoomArea(r,activeBuilding.wallThickness,physicalWalls),0))} m² · {fmt(outer.width/1000)} × {fmt(outer.height/1000)} m</span>
   <div class="actions">
     {#if revision!==null}<span class="revision">{t.revision} {revision}</span>{/if}
     <button onclick={()=>zoom=clamp(zoom/1.2,.25,8)} aria-label={t.zoomOut}>−</button>
@@ -103,16 +107,25 @@
     <button onclick={()=>zoom=clamp(zoom*1.2,.25,8)} aria-label={t.zoomIn}>+</button>
   </div>
 </div>
+{#if building.levels?.length}
+  <div class="level-picker" aria-label={t.level}>
+    <button class={{levelActive:levelId==='ground'}} aria-pressed={levelId==='ground'} onclick={()=>{levelId='ground';selected='';reset();}}>{t.ground}</button>
+    {#each building.levels as level(level.id)}
+      <button class={{levelActive:levelId===level.id}} aria-pressed={levelId===level.id} onclick={()=>{levelId=level.id;selected='';reset();}}>{level.name}</button>
+    {/each}
+  </div>
+{/if}
+{#if activeLevel}<p class="hint">{t.atticHint}</p>{/if}
 <div class="badges"><span>{live?t.liveProject:failed?t.projectOffline:t.sampleOnly}</span><span>{t.engineeringUnchecked}</span></div>
 <section class="canvas" aria-label={view==='2d'?t.view2d:t.view3d}>
   <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions (The custom camera application is keyboard and pointer operable.) -->
   <div class="viewport" role="application" aria-label={view==='2d'?t.navigationHint:t.orbitHint} tabindex="0"
        onpointerdown={down} onpointermove={move} onpointerup={release} onpointercancel={release} onpointerleave={()=>{if(!pointer)return;release();}}
        {@attach wheelNavigation} onkeydown={key}>
-    {#if building.rooms.length}
+    {#if activeBuilding.rooms.length}
       <div class="projection" style:transform={`translate(${panX}px,${panY}px) scale(${zoom})`}>
-      {#if view==='2d'}<FloorPlan {building} {selected} roomLabel={label} select={id=>selected=id} locale={language}/>
-      {:else}<SpatialPreview {building} roomLabel={label} {yaw} {pitch}/>{/if}
+      {#if view==='2d'}<FloorPlan building={activeBuilding} {selected} roomLabel={label} select={id=>selected=id} locale={language}/>
+      {:else}<SpatialPreview building={activeBuilding} roomLabel={label} {yaw} {pitch} outlineOnly={!!activeLevel} overlayLevels={activeLevel?[]:building.levels??[]}/>{/if}
       </div>
     {:else}<p>{t.emptyViewer}</p>{/if}
   </div>
@@ -120,9 +133,10 @@
 </section>
 <p class="hint">{t.aiOnly}</p>
 <style>
-  .tools,.actions,.badges{display:flex;flex-wrap:wrap;gap:8px;align-items:center;}
+  .tools,.actions,.badges,.level-picker{display:flex;flex-wrap:wrap;gap:8px;align-items:center;}
   .tools{justify-content:space-between;margin-bottom:8px}.project{font-weight:600;font-size:13px;}
   button{font:inherit;font-size:12px;color:var(--text);background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:8px;cursor:pointer}
+  .level-picker{margin-bottom:8px}.levelActive{background:var(--surface-2);font-weight:600}
   .revision,.badges{font-size:12px;color:var(--muted)}
   .badges{margin-bottom:12px}.badges span{background:var(--surface-2);border-radius:999px;padding:6px 9px;}
   .canvas{height:clamp(380px,calc(100vh - 240px),800px);background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);display:flex;flex-direction:column;overflow:hidden;padding:8px;min-width:0;}

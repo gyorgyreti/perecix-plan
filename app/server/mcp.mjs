@@ -26,14 +26,16 @@ const command={oneOf:[
   obj({type:kind('updateOpening'),id:str,patch:openingPatch}),
   obj({type:kind('removeOpening'),id:str}),
   obj({type:kind('wallDimensions'),thickness:integer,height:integer}),
-  obj({type:kind('exteriorWallThickness'),thickness:integer})
+  obj({type:kind('exteriorWallThickness'),thickness:integer}),
+  obj({type:kind('addLevel'),id:str,name:str,kind:kind('attic'),elevation:integer,room}),
+  obj({type:kind('removeLevel'),id:str})
 ]};
 const revision={type:'integer',minimum:0};
 const handle={type:'string',pattern:'^[a-f0-9]{64}$'};
 const tools=[
   {name:'get_project',description:'Read the selected local project and revision. Geometry coordinates and room bounds are wall centre-line integer millimetres; displayed room dimensions are clear internal sizes. Engineering compliance is not verified.',inputSchema:obj({}),annotations:{readOnlyHint:true}},
   {name:'get_history',description:'Read the most recent 50 revision records.',inputSchema:obj({}),annotations:{readOnlyHint:true}},
-  {name:'apply_commands',description:'Atomically apply 1–50 validated building commands to the exact expected revision. Read the project handle and revision first. setRoomOutline replaces a room with a simple orthogonal boundary of absolute mm vertices; existing changed openings must be explicitly reassigned. splitRoom divides the chosen room at an offset along its x or y axis and preserves valid physical openings. If any command is invalid nothing is saved. Structural and regulatory compliance is not verified.',inputSchema:obj({expectedProject:handle,expectedRevision:revision,commands:{type:'array',minItems:1,maxItems:50,items:command}}),annotations:{readOnlyHint:false,destructiveHint:true,idempotentHint:false,openWorldHint:false}},
+  {name:'apply_commands',description:'Atomically apply 1–50 validated building commands to the exact expected revision. Read the project handle and revision first. addLevel adds an independent attic footprint above ground, not a designed roof or habitable floor. setRoomOutline replaces a room with a simple orthogonal boundary of absolute mm vertices; existing changed openings must be explicitly reassigned. splitRoom divides the chosen room at an offset along its x or y axis and preserves valid physical openings. If any command is invalid nothing is saved. Structural and regulatory compliance is not verified.',inputSchema:obj({expectedProject:handle,expectedRevision:revision,commands:{type:'array',minItems:1,maxItems:50,items:command}}),annotations:{readOnlyHint:false,destructiveHint:true,idempotentHint:false,openWorldHint:false}},
   {name:'undo',description:'Undo one committed change, creating a new revision. Read the project first.',inputSchema:obj({expectedProject:handle,expectedRevision:revision}),annotations:{readOnlyHint:false,destructiveHint:true,idempotentHint:false,openWorldHint:false}}
 ];
 const rpc=(id,result)=>({jsonrpc:'2.0',id,result});

@@ -2,7 +2,9 @@
 // Rectangular and simple orthogonal polygon rooms; shared edges are physical walls.
 export type Room = { id: string; name: string; x: number; y: number; width: number; depth: number; outline?: Point[] };
 export type Opening = { id: string; wallId: string; kind: 'door' | 'window'; offset: number; width: number; sill: number; height: number };
-export type Building = { schema: 1; rooms: Room[]; openings: Opening[]; wallThickness: number; wallHeight: number; exteriorWallThickness?: number };
+export type Building = { schema: 1; rooms: Room[]; openings: Opening[]; wallThickness: number; wallHeight: number; exteriorWallThickness?: number; levels?: Level[] };
+// An attic is a level footprint only; the roof, usable height and slab are not yet specified.
+export type Level = {id:string; name:string; kind:"attic"; elevation:number; floor:Building};
 export type Point = { x: number; y: number };
 export type Wall = { id: string; a: Point; b: Point; roomIds: string[]; length: number; thickness: number };
 export type Command =
@@ -15,7 +17,9 @@ export type Command =
   | { type: 'updateOpening'; id: string; patch: Partial<Omit<Opening,'id'>> }
   | { type: 'removeOpening'; id: string }
   | { type: 'wallDimensions'; thickness: number; height: number }
-  | { type: 'exteriorWallThickness'; thickness:number };
+  | { type: 'exteriorWallThickness'; thickness:number }
+  | { type: 'addLevel'; id:string; name:string; kind:'attic'; elevation:number; room:Room }
+  | { type: 'removeLevel'; id:string };
 
 const MAX = 100_000;
 const integer = (n: unknown, min: number, max: number): n is number => typeof n === 'number' && Number.isSafeInteger(n) && n >= min && n <= max;
@@ -103,6 +107,19 @@ export function validate(building: Building): void {
   requireValid(building.rooms.length <= 100 && building.openings.length <= 500);
   requireValid(integer(building.wallThickness,50,1000) && integer(building.wallHeight,1800,6000));
   requireValid(building.exteriorWallThickness===undefined||integer(building.exteriorWallThickness,50,1000));
+  if(building.levels!==undefined){
+    requireValid(Array.isArray(building.levels)&&building.levels.length<=8);
+    const levelIds=new Set<string>(),elevations=new Set<number>();
+    for(const level of building.levels){
+      requireValid(level&&idValid(level.id)&&level.id!=='ground'&&!levelIds.has(level.id)&&
+        typeof level.name==='string'&&level.name.length<=120&&level.kind==='attic'&&
+        integer(level.elevation,building.wallHeight,50000)&&!elevations.has(level.elevation));
+      levelIds.add(level.id);elevations.add(level.elevation);
+      requireValid(level.floor&&level.floor.levels===undefined);
+      validate(level.floor);
+      requireValid(level.floor.rooms.length===1&&level.floor.openings.length===0);
+    }
+  }
   const ids = new Set<string>();
   for (const r of building.rooms) {
     requireValid(r && idValid(r.id) && !ids.has(r.id) && typeof r.name === 'string' && r.name.length <= 120);
@@ -198,6 +215,19 @@ export function applyCommand(building: Building, command: Command): Building {
       break;
     }
     case 'removeOpening': requireValid(next.openings.some(o=>o.id===command.id)); next.openings=next.openings.filter(o=>o.id!==command.id); break;
+    case 'addLevel': {
+      requireValid(!next.levels?.some(l=>l.id===command.id));
+      const floor:Building={schema:1,rooms:[clone(command.room)],openings:[],wallThickness:next.wallThickness,wallHeight:next.wallHeight,
+        ...(next.exteriorWallThickness===undefined?{}:{exteriorWallThickness:next.exteriorWallThickness})};
+      next.levels=[...(next.levels??[]),{id:command.id,name:command.name,kind:command.kind,elevation:command.elevation,floor}].sort((a,b)=>a.elevation-b.elevation);
+      break;
+    }
+    case 'removeLevel': {
+      requireValid(next.levels?.some(l=>l.id===command.id));
+      next.levels=next.levels!.filter(l=>l.id!==command.id);
+      if(!next.levels.length)delete next.levels;
+      break;
+    }
     case 'exteriorWallThickness':next.exteriorWallThickness=command.thickness;break;
     case 'wallDimensions': next.wallThickness=command.thickness; next.wallHeight=command.height; break;
     default: throw new Error('invalid-command');
@@ -221,6 +251,7 @@ export function decode(text: string): Building {
   validate(input);
   // Reconstruct only fields in the documented schema, never carry untrusted extra properties.
   return { schema:1, wallThickness:input.wallThickness, wallHeight:input.wallHeight, ...(input.exteriorWallThickness===undefined?{}:{exteriorWallThickness:input.exteriorWallThickness}),
+    ...(input.levels===undefined?{}:{levels:input.levels.map(({id,name,kind,elevation,floor})=>({id,name,kind,elevation,floor:decode(JSON.stringify(floor))}))}),
     rooms:input.rooms.map(({id,name,x,y,width,depth,outline})=>({id,name,x,y,width,depth,...(outline?{outline:outline.map(({x,y})=>({x,y}))}:{})})),
     openings:input.openings.map(({id,wallId,kind,offset,width,sill,height})=>({id,wallId,kind,offset,width,sill,height})) };
 }
