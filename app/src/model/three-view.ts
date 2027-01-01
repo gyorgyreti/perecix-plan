@@ -474,7 +474,7 @@ export class ThreePlanView{
   resetCamera(){
     if(!this.building)return;const b={...outerBoundsOf(this.building)};
     if(this.whole&&this.building.terrain){
-      for(const p of this.building.terrain.boundary){
+      for(const p of [...this.building.terrain.boundary,...(this.building.terrain.publicSpace?.boundary??[])]){
         const right=Math.max(b.x+b.width,p.x),bottom=Math.max(b.y+b.height,p.y);
         b.x=Math.min(b.x,p.x);b.y=Math.min(b.y,p.y);b.width=right-b.x;b.height=bottom-b.y;
       }

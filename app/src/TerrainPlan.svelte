@@ -1,9 +1,10 @@
 <script lang="ts">
   import {terrainColor,type Terrain} from './model/terrain';
+  import {vehicleGeometry} from './model/vehicle-plan';
   import type {Point} from './model/building';
   let {terrain:t,locale,objects}:{terrain:Terrain;locale:string;objects:boolean}=$props();
   const points=(ps:Point[])=>ps.map(p=>p.x+','+p.y).join(' ');
-  const names={grass:'Fű',soil:'Talaj',gravel:'Kavics',concrete:'Beton',pavers:'Térkő',walkway:'Járda',driveway:'Bejáró',area:'Terület',tree:'Fa',hedge:'Sövény',gate:'Kapu',fence:'Kerítés',bench:'Pad'};
+  const names={asphalt:'Aszfalt',road:'Úttest',car:'Személyautó',van:'Furgon',grass:'Fű',soil:'Talaj',gravel:'Kavics',concrete:'Beton',pavers:'Térkő',walkway:'Járda',driveway:'Bejáró',area:'Terület',tree:'Fa',hedge:'Sövény',gate:'Kapu',fence:'Kerítés',bench:'Pad'};
   const label=(k:keyof typeof names)=>locale==='hu'?names[k]:k;
 </script>
 <g class="terrain">
@@ -19,7 +20,9 @@
     {#each t.objects as o}
       <g transform={`translate(${o.x} ${o.y}) rotate(${o.angle})`} stroke="#384c36" stroke-width="20">
         <title>{o.estimated?'≈ ':''}{label(o.kind)} · {o.id}</title>
-        {#if o.kind==='tree'}
+        {#if o.kind==='car'||o.kind==='van'}
+          {#each vehicleGeometry(o).plan as part}<path d={part.d} fill={part.fill}/>{/each}
+        {:else if o.kind==='tree'}
           <ellipse rx={o.width/2} ry={o.depth/2} fill="#56854e"/><circle r={Math.min(o.width,o.depth)*.08} fill="#71472e"/>
         {:else}
           <rect x={-o.width/2} y={-o.depth/2} width={o.width} height={o.depth} fill={o.kind==='hedge'?'#557643':o.kind==='gate'?'#555e63':'#966844'}/>

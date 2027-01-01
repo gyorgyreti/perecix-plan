@@ -1,3 +1,4 @@
+import {vehicleModel} from './vehicles.ts';
 import * as T from 'three';
 import {displayRoomOutline,externalStairPlans,wallPolyline,wallsOf,type Building,type Point} from './building.ts';
 import {cross,edges,elevation,positive,terrainColor,terrainFaces,terrainHeight,type FinishAdapter,type Terrain} from './terrain.ts';
@@ -30,6 +31,9 @@ export function partition(poly:Point[],mask:Point[]){
 }
 
 function furniture(parent:T.Group,o:Terrain['objects'][number],z:number){
+  if(o.kind==='car'||o.kind==='van'){
+    const model=vehicleModel(o);model.position.set(o.x,z,o.y);parent.add(model);return;
+  }
   const g=new T.Group();parent.add(g);
   g.position.set(o.x,z,o.y);g.rotation.y=-o.angle*Math.PI/180;
   g.scale.set(o.width,o.height,o.depth);
@@ -46,15 +50,26 @@ function furniture(parent:T.Group,o:Terrain['objects'][number],z:number){
     case 'bench':
       for(const x of [-.38,.38])part(wood,x,.23,0,.08,.46,.74);
       part(wood,0,.5,0,1,.08,1);part(wood,0,.77,-.44,1,.46,.12);break;
-    default:
-      for(const x of [-.46,.46])part(wood,x,.5,0,.08,1,1);
-      for(const y of [.3,.8])part(wood,0,y,0,1,.1,.5);
-      if(o.kind==='gate')for(let i=-3;i<=3;i++)part(0x455353,i*.11,.5,0,.05,.85,.4);
+    default:{
+      const gate=o.kind==='gate',bays=gate?1:Math.ceil(o.width/2200);
+      const post=Math.min(.12,120/o.width),rail=gate?0x374947:wood;
+      for(let i=0;i<=bays;i++)part(rail,(i/bays-.5)*(1-post),.5,0,post,1,1);
+      for(const y of [.23,.78])part(rail,0,y,0,1,.066,.5);
+      if(gate){
+        const bars=Math.ceil(o.width/175);
+        for(let i=1;i<bars;i++)part(rail,i/bars-.5,.49,0,.28/bars,.88,.4);
+      }
+    }
   }
 }
 
 export function drawTerrain(parent:T.Group,building:Building,showObjects:boolean,color:FinishAdapter=terrainColor){
-  const t=building.terrain;if(!t)return;
+  const terrain=building.terrain;if(!terrain)return;
+  const parcel=drawRegion(parent,building,terrain,showObjects,color);
+  const street=terrain.publicSpace&&drawRegion(parent,building,terrain.publicSpace,showObjects,color);
+  return (p:Point)=>parcel(p)??street?.(p);
+}
+function drawRegion(parent:T.Group,building:Building,t:Terrain,showObjects:boolean,color:FinishAdapter){
   const root=new T.Group();root.scale.setScalar(.001);parent.add(root);
   const faces=terrainFaces(t);
   const floors=[building,...(building.outbuildings??[]).map(o=>o.floor)];

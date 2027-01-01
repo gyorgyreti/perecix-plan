@@ -6,7 +6,7 @@
   import {roomAnnotation,dimensionGeometry,clearRoomFaces,faceDimension,arrangeDimensions,textBox,wallLabelObstacles,defaultAnnotations,type AnnotationOptions,type DimensionSpec} from './model/annotations';
   import {kindLabel,routeColor,type ServiceView} from './model/services';
   let { building, selected, roomLabel, select, locale, accesses=[],services={routes:[],devices:[]},schematic=false,stairs=[],annotations=defaultAnnotations,objects=[],chimneys=[],annexLadders=[] }: {building:Building; selected:string; roomLabel:(id:string)=>string;select:(id:string)=>void;locale:string;accesses?:AtticAccess[];services?:ServiceView;schematic?:boolean;stairs?:ReturnType<typeof externalStairPlans>;annotations?:AnnotationOptions;objects?:PlacedObject[];chimneys?:ChimneyView[];annexLadders?:ReturnType<typeof annexLadderPlans>}=$props();
-  let bounds=$derived.by(()=>{const b=outerBoundsOf(building),points=[...(building.terrain?.boundary??[]),...services.routes.flatMap(r=>[r.a,r.b]),...services.devices.map(d=>d.position),...stairs.flatMap(s=>[...s.landing,...s.flight]),...annexLadders.flatMap(s=>[{x:s.x,y:s.y},{x:s.x+s.width,y:s.y+s.depth}])];if(!points.length)return b;const x=Math.min(b.x,...points.map(p=>p.x)),y=Math.min(b.y,...points.map(p=>p.y));return {...b,x,y,width:Math.max(b.x+b.width,...points.map(p=>p.x))-x,height:Math.max(b.y+b.height,...points.map(p=>p.y))-y};});
+  let bounds=$derived.by(()=>{const b=outerBoundsOf(building),points=[...(building.terrain?.publicSpace?.boundary??[]),...(building.terrain?.boundary??[]),...services.routes.flatMap(r=>[r.a,r.b]),...services.devices.map(d=>d.position),...stairs.flatMap(s=>[...s.landing,...s.flight]),...annexLadders.flatMap(s=>[{x:s.x,y:s.y},{x:s.x+s.width,y:s.y+s.depth}])];if(!points.length)return b;const x=Math.min(b.x,...points.map(p=>p.x)),y=Math.min(b.y,...points.map(p=>p.y));return {...b,x,y,width:Math.max(b.x+b.width,...points.map(p=>p.x))-x,height:Math.max(b.y+b.height,...points.map(p=>p.y))-y};});
   let walls=$derived(wallsOf(building));
 
   let font=$derived(Math.max(110,Math.min(300,Math.max(bounds.width,bounds.height)/75)));
@@ -22,6 +22,7 @@
 <svg class="plan" viewBox={`${bounds.x-margin} ${bounds.y-margin} ${bounds.width+2*margin} ${bounds.height+2*margin}`} aria-label={locale==='hu'?'Méretezett alaprajz':'Dimensioned floor plan'}>
   <defs><pattern id="grid" width="500" height="500" patternUnits="userSpaceOnUse"><path d="M500 0H0V500" fill="none" stroke="var(--border)" stroke-width="8"/></pattern></defs>
   <rect x={bounds.x-margin} y={bounds.y-margin} width={bounds.width+2*margin} height={bounds.height+2*margin} fill="url(#grid)"/>
+  {#if building.terrain?.publicSpace}<TerrainPlan terrain={building.terrain.publicSpace} {locale} objects={annotations.objects}/>{/if}
   {#if building.terrain}<TerrainPlan terrain={building.terrain} {locale} objects={annotations.objects}/>{/if}
   <g opacity={schematic?.38:1}>
   {#each building.rooms as r(r.id)}

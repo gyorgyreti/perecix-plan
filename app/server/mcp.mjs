@@ -1,3 +1,4 @@
+import {vehicleSpecs} from '../src/model/vehicle-spec.ts';
 import {finishes,outdoorKinds} from '../src/model/terrain.ts';
 import {catalog as objects, categories} from '../src/model/object-catalog/catalog.mjs';
 import {schema as technicalSchema} from '../src/model/object-catalog/technical.mjs';
@@ -21,11 +22,16 @@ const kind=v=>({const:v,type:'string'});
 const terrainXY={x:integer,y:integer},estimated={type:'boolean'},finish={enum:finishes};
 const spot=obj({...terrainXY,z:integer,estimated});
 const list=(items,maxItems,minItems=0)=>({type:'array',items,minItems,maxItems});
-const terrainSchema={...obj({
+const outdoor={id:str,...terrainXY,width:integer,depth:integer,height:integer,angle:integer,estimated};
+const region={
   boundary:list(spot,48,3),points:list(spot,128),finish,
-  surfaces:list(obj({id:str,kind:{enum:['walkway','driveway','area']},finish,estimated,outline:list(obj(terrainXY),48,3)}),64),
-  objects:list(obj({id:str,kind:{enum:outdoorKinds},...terrainXY,width:integer,depth:integer,height:integer,angle:integer,estimated}),200)
-}),description:'Replace entire site. Strictly convex rings without closing duplicate. Interior spots only. Integer mm, z relative to ground floor. Objects centered, clockwise degrees.'};
+  surfaces:list(obj({id:str,kind:{enum:['walkway','driveway','area','road']},finish,estimated,outline:list(obj(terrainXY),48,3)}),64),
+  objects:list({oneOf:[obj({...outdoor,kind:{enum:outdoorKinds}}),...Object.entries(vehicleSpecs).map(([id,spec])=>{
+    const range=([minimum,maximum])=>({...integer,minimum,maximum});
+    return obj({...outdoor,kind:kind(id),width:range(spec.width),depth:range(spec.depth),height:range(spec.height),color:{type:'string',pattern:'^#[0-9a-fA-F]{6}$'}});
+  })]},200)
+};
+const terrainSchema={...obj({...region,publicSpace:obj(region)},Object.keys(region)),description:'Replace entire site. Optional publicSpace outside parcel with separate boundary. Vehicle front points along +Y at 0 degrees. Strictly convex rings without closing duplicate. Interior spots only. Integer mm, z relative to ground floor. Objects centered, clockwise degrees.'};
 const room=obj({id:str,name:str,x:integer,y:integer,width:integer,depth:integer});
 const patch=obj({name:str,x:integer,y:integer,width:integer,depth:integer},[]);
 const side={enum:['left','right']};
