@@ -7,6 +7,7 @@
   import {defaultAnnotations,clearRoomFaces,type AnnotationOptions} from './model/annotations';
   import FloorPlan from './FloorPlan.svelte';
   import SpatialPreview from './SpatialPreview.svelte';
+  import {placedObjects} from './model/placed-objects';
   import ThreeViewport from './ThreeViewport.svelte';
   let {language,view,discipline='architecture',mechanicalOverlay=false,electricalOverlay=false}:{language:Language;view:'2d'|'3d'|'real3d';discipline?:Discipline;mechanicalOverlay?:boolean;electricalOverlay?:boolean}=$props();
   let serviceFilter=$state<ServiceKind|'all'>('all');
@@ -15,6 +16,7 @@
   let building=$state<Building>(sampleBuilding());
   let levelId=$state('ground');
   let activeLevel=$derived(building.levels?.find(l=>l.id===levelId));
+  let activeObjects=$derived(placedObjects(building,levelId));
   let activeBuilding=$derived(activeLevel?.floor??siteGround(building));
   let stairs=$derived(externalStairPlans(building,levelId));
   let activeAccesses=$derived((building.accesses??[]).filter(a=>!activeLevel||a.levelId===activeLevel.id));
@@ -160,7 +162,7 @@
   {#if selectedRoom}<div class="details"><strong>{label(selectedRoom.id)}</strong><span>{fmt(roomNetArea(activeBuilding,selectedRoom,physicalWalls))} m²</span>{#if selectedDimensions}<span>{fmt(selectedDimensions.width/1000)} × {fmt(selectedDimensions.depth/1000)} m</span>{/if}<span>{language==='hu'?'Falszakaszok (belméret):':'Wall segments (clear face):'} {selectedWalls.map(w=>`${w.curve?(language==='hu'?'ív ':'arc '):''}${fmt(w.length/1000)} m`).join(' · ')}</span><button aria-label={language==='hu'?'Kijelölés törlése':'Clear selection'} onclick={()=>selected=''}>×</button></div>{/if}
 {/if}
 {#if view==='real3d'}
-  {#key levelId}<ThreeViewport building={activeBuilding} accesses={activeAccesses} attic={isAttic} {language} services={activeServices} {schematic} wholeBuilding={building} {levelId}/>{/key}
+  {#key levelId}<ThreeViewport building={activeBuilding} accesses={activeAccesses} attic={isAttic} {language} services={activeServices} {schematic} wholeBuilding={building} {levelId} objects={activeObjects}/>{/key}
 {:else}
 <section class="canvas" aria-label={view==='2d'?t.view2d:t.view3d}>
   <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions (The custom camera application is keyboard and pointer operable.) -->
@@ -169,7 +171,7 @@
        {@attach wheelNavigation} onkeydown={key}>
     {#if activeBuilding.rooms.length}
       <div class="projection" style:transform={`translate(${panX}px,${panY}px) scale(${zoom})`}>
-      {#if view==='2d'}<FloorPlan building={activeBuilding} accesses={activeAccesses} {selected} roomLabel={label} select={id=>selected=id} locale={language} {stairs} {annotations} services={activeServices} {schematic}/>
+      {#if view==='2d'}<FloorPlan building={activeBuilding} accesses={activeAccesses} {selected} roomLabel={label} select={id=>selected=id} locale={language} {stairs} {annotations} objects={activeObjects} services={activeServices} {schematic}/>
       {:else}<SpatialPreview building={activeBuilding} roomLabel={label} {yaw} {pitch} outlineOnly={isAttic} accesses={activeAccesses} overlayLevels={activeLevel?[]:(building.levels??[]).filter(l=>l.elevation>0)}/>{/if}
       </div>
     {:else}<p>{t.emptyViewer}</p>{/if}

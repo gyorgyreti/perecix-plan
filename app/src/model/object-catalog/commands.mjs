@@ -15,6 +15,7 @@ const placement = obj(
     position: obj({ levelId: string, x: integer, y: integer, z: integer }),
     link: obj({ systemId: string, deviceId: string }),
     parameters: { type: 'object', additionalProperties: { type: ['string', 'integer'] } },
+    documents:{type:'array',maxItems:8,items:obj({id:string,title:string,version:string,manufacturer:string,model:string,variant:string,kind:{enum:['datasheet','installation','dimensions','declaration']},url:string,family:string,scope:{type:'object',additionalProperties:{oneOf:[{type:'string'},{type:'number'},{type:'array',items:{type:'number'},minItems:2,maxItems:2}]}},sha256:string},['id','title','version','manufacturer','model','variant','kind','url','family','scope'])},
     technical: {
       type: 'object',
       additionalProperties: obj(

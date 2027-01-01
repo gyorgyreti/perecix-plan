@@ -1,9 +1,10 @@
 <script lang="ts">
+  import type {PlacedObject} from './model/placed-objects';
   import { divisions } from './model/catalog';
   import { outerBoundsOf, wallsOf, pointAlong, wallPath, wallStrokePaths, roomNetArea, netRoomDimensions, displayRoomOutline, roomLabelBox, openingFrame, openingLeaves, type AtticAccess, type Building, externalStairPlans } from './model/building';
   import {roomAnnotation,dimensionGeometry,clearRoomFaces,faceDimension,arrangeDimensions,textBox,wallLabelObstacles,defaultAnnotations,type AnnotationOptions,type DimensionSpec} from './model/annotations';
   import {kindLabel,routeColor,type ServiceView} from './model/services';
-  let { building, selected, roomLabel, select, locale, accesses=[],services={routes:[],devices:[]},schematic=false,stairs=[],annotations=defaultAnnotations }: {building:Building; selected:string; roomLabel:(id:string)=>string;select:(id:string)=>void;locale:string;accesses?:AtticAccess[];services?:ServiceView;schematic?:boolean;stairs?:ReturnType<typeof externalStairPlans>;annotations?:AnnotationOptions}=$props();
+  let { building, selected, roomLabel, select, locale, accesses=[],services={routes:[],devices:[]},schematic=false,stairs=[],annotations=defaultAnnotations,objects=[] }: {building:Building; selected:string; roomLabel:(id:string)=>string;select:(id:string)=>void;locale:string;accesses?:AtticAccess[];services?:ServiceView;schematic?:boolean;stairs?:ReturnType<typeof externalStairPlans>;annotations?:AnnotationOptions;objects?:PlacedObject[]}=$props();
   let bounds=$derived.by(()=>{const b=outerBoundsOf(building),points=[...services.routes.flatMap(r=>[r.a,r.b]),...services.devices.map(d=>d.position),...stairs.flatMap(s=>[...s.landing,...s.flight])];if(!points.length)return b;const x=Math.min(b.x,...points.map(p=>p.x)),y=Math.min(b.y,...points.map(p=>p.y));return {...b,x,y,width:Math.max(b.x+b.width,...points.map(p=>p.x))-x,height:Math.max(b.y+b.height,...points.map(p=>p.y))-y};});
   let walls=$derived(wallsOf(building));
 
@@ -30,6 +31,17 @@
     </g>
 
   {/each}
+  {#if annotations.objects}
+  {#each objects as object(object.item.id)}
+    <g class="placed-object" transform={`translate(${object.position.x} ${object.position.y}) rotate(${object.item.rotation})`} pointer-events="none">
+      <title>{object.label.split('|')[locale==='hu'?0:1]} · {object.item.id}</title>
+      {#each [...object.parts].sort((a,b)=>a.z+a.h-b.z-b.h) as part}
+        {#if part.oval}<ellipse cx={part.x+part.w/2} cy={part.y+part.d/2} rx={part.w/2} ry={part.d/2} fill={part.color} opacity={part.opacity}/>
+        {:else}<rect x={part.x} y={part.y} width={part.w} height={part.d} fill={part.color} opacity={part.opacity}/>{/if}
+      {/each}
+    </g>
+  {/each}
+  {/if}
   {#each wallStrokePaths(building,walls) as stroke(stroke.id)}
     <path d={stroke.path} fill="none" stroke="var(--text)" stroke-width={stroke.thickness} stroke-linecap="square" stroke-linejoin="round" pointer-events="none"/>
   {/each}
@@ -101,7 +113,7 @@
       {#if r.crossLevel||r.a.x===r.b.x&&r.a.y===r.b.y}<circle cx={r.a.x} cy={r.a.y} r="105" fill="var(--surface)" stroke={routeColor(r.systemKind,r.route.kind)} stroke-width="38"/><text x={r.a.x} y={r.a.y+48} font-size="120" text-anchor="middle">↕</text>{/if}
     </g>
   {/each}
-  {#each (annotations.objects?services.devices:[]) as d (d.systemId+':'+d.device.id)}
+  {#each (annotations.objects?services.devices.filter(d=>!objects.some(o=>o.item.link?.systemId===d.systemId&&o.item.link.deviceId===d.device.id)):[]) as d (d.systemId+':'+d.device.id)}
     <g><title>{d.device.name} · {kindLabel(d.device.kind,locale==='hu')} · z {units(d.position.z)}{d.device.estimated?(locale==='hu'?' · becsült':' · estimated'):''}</title>
       <rect x={d.position.x-160} y={d.position.y-115} width="320" height="230" rx="25" fill="var(--surface)" stroke={['heating','cooling','ventilation'].includes(d.systemKind)?'#bd5937':'#7752c2'} stroke-width="38" stroke-dasharray={d.device.estimated?'65 40':undefined}/>
       <text x={d.position.x} y={d.position.y+45} text-anchor="middle" font-size="110">{kindLabel(d.device.kind,locale==='hu').slice(0,3).toUpperCase()}</text>

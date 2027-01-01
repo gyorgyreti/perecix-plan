@@ -2,6 +2,8 @@ import {divisions} from './catalog.ts';
 import * as T from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {externalStairPlans,wallsOf,outerBoundsOf,coreBoundsOf,siteGround,displayRoomOutline,pointAlong,openingFrame,openingLeaves,inwardNormal,type Building,type Opening,type Point,type AtticAccess,type Wall,type Room} from './building';
+import {placedObjects,type PlacedObject} from './placed-objects';
+import {model as objectModel} from './object-catalog/preview.mjs';
 import {routeColor,type ServiceView} from './services';
 import {wallPieces,segmentObstacle,doorObstacle,walkStep,walkControls,type Obstacle} from './scene-geometry';
 
@@ -68,21 +70,21 @@ export class ThreePlanView{
       const path=new T.Path();path.moveTo(m(a.x),-m(a.y));path.lineTo(m(a.x),-m(a.y+a.depth));path.lineTo(m(a.x+a.width),-m(a.y+a.depth));path.lineTo(m(a.x+a.width),-m(a.y));path.closePath();shape.holes.push(path);
     }return shape;
   }
-  setModel(building:Building,accesses:AtticAccess[],attic:boolean,services:ServiceView={routes:[],devices:[]},schematic=false){
+  setModel(building:Building,accesses:AtticAccess[],attic:boolean,services:ServiceView={routes:[],devices:[]},schematic=false,objects:PlacedObject[]=[]){
     if(this.disposed)return;
     const first=!this.model||this.isAttic!==attic||this.whole||!!this.walkProject;this.whole=false;this.walkProject=null;this.travel=null;this.ground.visible=true;
     const oldStates=new Map([...this.units].map(([id,u])=>[id,{state:u.state,passiveOpen:u.passiveOpen}]));
     if(this.model){this.scene.remove(this.model);this.disposeObject(this.model);}
     this.units.clear();this.obstacles=[];this.building=building;this.access=accesses;this.isAttic=attic;
     const root=new T.Group();this.model=root;this.scene.add(root);
-    this.populateFloor(root,building,accesses,attic,services,schematic,oldStates);
+    this.populateFloor(root,building,accesses,attic,services,schematic,oldStates,true,objects);
     if(first){
       if(attic)this.setMode('orbit');
       else this.resetCamera();
     }
     if(this.mode==='walk'&&attic)this.setMode('orbit');
   }
-  private populateFloor(root:T.Group,building:Building,accesses:AtticAccess[],attic:boolean,services:ServiceView,schematic:boolean,oldStates:Map<string,{state:Unit['state'];passiveOpen?:boolean}>,drawAccesses=true){
+  private populateFloor(root:T.Group,building:Building,accesses:AtticAccess[],attic:boolean,services:ServiceView,schematic:boolean,oldStates:Map<string,{state:Unit['state'];passiveOpen?:boolean}>,drawAccesses=true,objects:PlacedObject[]=[]){
     const floor=material(0xb18a61),wallMat=material(0xe1dfd7),white=material(0xf1eee6),wood=material(0x9a6e42),metal=material(0x5e635c);
     const glass=new T.MeshStandardMaterial({color:0x9dcedd,transparent:true,opacity:.38,roughness:.25,side:T.DoubleSide});
     this.ceiling=new T.Group();root.add(this.ceiling);this.ceiling.visible=this.mode==='walk'&&!attic;
@@ -119,31 +121,40 @@ export class ThreePlanView{
       }
     }
     if(drawAccesses)for(const a of accesses){const unit=this.makeHatch(root,a,attic?0:m(building.wallHeight),m(building.wallHeight),wood,metal);unit.state=oldStates.get(unit.id)?.state??'closed';this.units.set(unit.id,unit);}
+    for(const object of objects){
+      const group=objectModel(object.parts);group.scale.setScalar(.001);
+      group.position.set(m(object.position.x),m(object.position.z),m(object.position.y));group.rotation.y=-object.item.rotation*Math.PI/180;
+      root.add(group);group.updateMatrixWorld(true);
+      const b=new T.Box3().setFromObject(group);
+      if(object.position.z<Math.min(1700,building.wallHeight-220)&&object.parts.some(p=>p.z+p.h+object.position.z>100)){
+        this.obstacles.push({minX:b.min.x*1000,maxX:b.max.x*1000,minY:b.min.z*1000,maxY:b.max.z*1000});
+      }
+    }
     if(schematic){
       // X-ray schematic: buried routes remain visible without pretending to be actual diameters.
       root.traverse(o=>{if(o instanceof T.Mesh&&!o.userData.openingTarget){for(const mat of Array.isArray(o.material)?o.material:[o.material]){mat.transparent=true;mat.opacity=.18;mat.depthWrite=false;}}});
       const pos=(p:{x:number;y:number;z:number})=>new T.Vector3(m(p.x),m(p.z),m(p.y));
       const line=(a:T.Vector3,b:T.Vector3,radius:number,color:string)=>{const axis=b.clone().sub(a);if(axis.length()<.0001)return;const mesh=new T.Mesh(new T.CylinderGeometry(radius,radius,axis.length(),8),new T.MeshBasicMaterial({color,depthTest:false,depthWrite:false,transparent:true}));mesh.position.copy(a.clone().add(b).multiplyScalar(.5));mesh.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),axis.normalize());mesh.renderOrder=10;root.add(mesh);};
       for(const r of services.routes){const a=pos(r.a),b=pos(r.b),radius=m(r.route.diameter??40)/2,color=routeColor(r.systemKind,r.route.kind);if(r.route.estimated){const count=Math.max(1,Math.ceil(a.distanceTo(b)/.2));for(let i=0;i<count;i++)line(a.clone().lerp(b,i/count),a.clone().lerp(b,(i+.65)/count),radius,color);}else line(a,b,radius,color);}
-      for(const d of services.devices){const point=pos(d.position),mat=new T.MeshBasicMaterial({color:['power','lighting','data'].includes(d.systemKind)?0x7752c2:0xbd5937,depthTest:false,depthWrite:false,transparent:true,opacity:d.device.estimated?.6:1});const box=this.box(root,.22,.22,.22,point.x,point.y,point.z,mat);box.renderOrder=11;}
+      for(const d of services.devices.filter(d=>!objects.some(o=>o.item.link?.systemId===d.systemId&&o.item.link.deviceId===d.device.id))){const point=pos(d.position),mat=new T.MeshBasicMaterial({color:['power','lighting','data'].includes(d.systemKind)?0x7752c2:0xbd5937,depthTest:false,depthWrite:false,transparent:true,opacity:d.device.estimated?.6:1});const box=this.box(root,.22,.22,.22,point.x,point.y,point.z,mat);box.renderOrder=11;}
     }
   }
-  setWholeModel(building:Building,showRoof=true){
+  setWholeModel(building:Building,showRoof=true,showObjects=true){
     if(this.disposed)return;
     const first=!this.whole;
     if(this.model){this.scene.remove(this.model);this.disposeObject(this.model);}
     this.whole=true;this.walkProject=null;this.travel=null;this.ground.visible=false;this.mode='orbit';this.orbit.enabled=true;this.keyset.clear();
     this.units.clear();this.obstacles=[];this.isAttic=false;
     const site=new T.Group();this.model=site;this.scene.add(site);
-    const add=(floor:Building,elevation:number,attic=false)=>{
+    const add=(floor:Building,elevation:number,attic=false,objects:PlacedObject[]=[])=>{
       this.building=floor;
       const group=new T.Group();group.position.y=m(elevation);site.add(group);
-      this.populateFloor(group,floor,[],attic,{routes:[],devices:[]},false,new Map());
+      this.populateFloor(group,floor,[],attic,{routes:[],devices:[]},false,new Map(),true,objects);
       if(this.ceiling)this.ceiling.visible=false;
     };
-    add(building,0);
+    add(building,0,false,showObjects?placedObjects(building,'ground'):[]);
     for(const outbuilding of building.outbuildings??[])add(outbuilding.floor,0);
-    for(const level of building.levels??[])add(level.floor,level.elevation,level.kind==='attic');
+    for(const level of building.levels??[])add(level.floor,level.elevation,level.kind==='attic',showObjects?placedObjects(building,level.id):[]);
     // Estimated roof: rectangular gable follows the main attic/core footprint, never the annex.
     const attic=(building.levels??[]).find(l=>l.kind==='attic');
     const top=attic??(building.levels??[]).filter(l=>l.elevation>0).sort((a,b)=>b.elevation-a.elevation)[0];
@@ -165,7 +176,7 @@ export class ThreePlanView{
     const l=this.walkProject?.levels?.find(x=>x.id===level);
     return l?.kind==='basement'?Math.min(1.7,m(l.floor.wallHeight)-.22):l?.kind==='attic'?1.0:ceilingHeight;
   }
-  setWalkSite(project:Building,initialLevel='ground'){
+  setWalkSite(project:Building,initialLevel='ground',showObjects=true){
     if(this.disposed)return;
     const first=!this.walkProject;
     const oldStates=new Map([...this.units].map(([id,u])=>[id,{state:u.state,passiveOpen:u.passiveOpen}]));
@@ -177,7 +188,7 @@ export class ThreePlanView{
       this.building=floor;this.obstacles=[];
       const group=new T.Group();group.position.y=m(elevation);site.add(group);
       const oldKeys=new Set(this.units.keys());
-      this.populateFloor(group,floor,(project.accesses??[]).filter(a=>id==='ground'||a.levelId===id),attic,{routes:[],devices:[]},false,oldStates,!attic);
+      this.populateFloor(group,floor,(project.accesses??[]).filter(a=>id==='ground'||a.levelId===id),attic,{routes:[],devices:[]},false,oldStates,!attic,showObjects?placedObjects(project,id):[]);
       this.walkBarriers.set(id,[...this.obstacles]);
       for(const key of this.units.keys())if(!oldKeys.has(key))this.unitLevels.set(key,id);
       if(attic)this.addGable(group,floor,0,true);
@@ -308,6 +319,8 @@ export class ThreePlanView{
       this.box(panel,span-2*bar,h-2*bar,o.kind==='door'?d*.8:.012,span/2,h/2,0,o.kind==='door'?wood:glass,o.id);
       if(profile.type==='tilt')this.box(panel,.10,.018,d+.06,span/2,h-bar/2,0,metal,o.id);
       else this.box(panel,.10,.022,d+.06,span-bar/2-.04,m(profile.handleHeight),0,metal,o.id);
+      const targetMat=new T.MeshBasicMaterial({transparent:true,opacity:0,depthWrite:false,colorWrite:false});
+      const target=this.box(fixture,span,h,.006,width/2,bottom+h/2,0,targetMat,o.id);target.userData.openingTarget=true;
       const tiltOnly=profile.type==='tilt';
       if(o.kind==='door'){
         const first=Math.hypot(frame.a.x-leaf.hinge.x,frame.a.y-leaf.hinge.y)<o.width/2;

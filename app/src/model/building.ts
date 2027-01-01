@@ -1,3 +1,4 @@
+import {applyObjectCommand,normalizeObjects,type ObjectCommand,type ObjectInstance} from './placed-objects.ts';
 import {validDocuments,type OpeningDocument} from './opening-documents.ts';
 import {fitsOpening,type CatalogOperation} from './catalog.ts';
 import {validateServices, type ServiceSystem} from './services.ts';
@@ -10,7 +11,7 @@ export type OpeningOperation =
   | {type:'double-casement';direction:'inward';view:'inside';handles:'both'}
   | {type:'asymmetric-double';passiveSide:'left'|'right';passiveWidth:number;passiveOpenable:boolean;passiveHandle:boolean;direction:'inward';view:'outside'};
 export type Opening = { id: string; wallId: string; kind: 'door' | 'window' | 'passage'; offset: number; width: number; sill: number; height: number; documents?:OpeningDocument[]; operation?:OpeningOperation; framePosition?:'exterior-face'|'center' };
-export type Building = { schema: 1; rooms: Room[]; openings: Opening[]; wallThickness: number; wallHeight: number; exteriorWallThickness?: number; levels?: Level[]; accesses?: AtticAccess[]; bays?: CurvedBay[]; services?:ServiceSystem[]; outbuildings?:Outbuilding[]; externalStairs?:ExternalStair[] };
+export type Building = { schema: 1; rooms: Room[]; openings: Opening[]; wallThickness: number; wallHeight: number; exteriorWallThickness?: number; levels?: Level[]; accesses?: AtticAccess[]; bays?: CurvedBay[]; services?:ServiceSystem[]; outbuildings?:Outbuilding[]; externalStairs?:ExternalStair[]; objects?:ObjectInstance[] };
 // An attic is a level footprint only; the roof, usable height and slab are not yet specified.
 export type LevelKind='attic'|'basement'|'storey'|'garage';
 export type Level = {id:string; name:string; kind:LevelKind; elevation:number; floor:Building; elevationEstimated?:boolean};
@@ -23,7 +24,7 @@ export type Point = { x: number; y: number };
 export type CurvedBay={id:string;wallId:string;offset:number;chord:number;rise:number;dimensionsEstimated:boolean};
 export type Arc={center:Point;outward:Point;tangent:Point;radius:number;halfAngle:number};
 export type Wall = { id: string; a: Point; b: Point; roomIds: string[]; length: number; thickness: number; curve?:Arc };
-export type Command =
+export type Command = ObjectCommand
   | { type: 'addRoom'; room: Room }
   | { type: 'updateRoom'; id: string; patch: Partial<Pick<Room, 'name' | 'x' | 'y' | 'width' | 'depth'>> }
   | { type: 'setRoomOutline'; id: string; outline: Point[] }
@@ -266,11 +267,12 @@ export function validate(building: Building,minimumHeight=1800): void {
         (level.kind==='basement'?integer(level.elevation,-50000,-1000):integer(level.elevation,building.wallHeight,50000))&&!elevations.has(level.elevation)&&
         (level.elevationEstimated===undefined||typeof level.elevationEstimated==='boolean'));
       levelIds.add(level.id);elevations.add(level.elevation);
-      requireValid(level.floor&&level.floor.levels===undefined&&level.floor.accesses===undefined&&level.floor.bays===undefined&&level.floor.services===undefined&&level.floor.outbuildings===undefined&&level.floor.externalStairs===undefined);
+      requireValid(level.floor&&level.floor.levels===undefined&&level.floor.accesses===undefined&&level.floor.bays===undefined&&level.floor.services===undefined&&level.floor.outbuildings===undefined&&level.floor.externalStairs===undefined&&level.floor.objects===undefined);
       validate(level.floor,level.kind==='basement'?1000:1800);
       requireValid(level.floor.rooms.length===1&&(level.kind!=='attic'||level.floor.openings.length===0));
     }
   }
+  if(building.objects!==undefined)normalizeObjects(building,building.objects);
   if(building.services!==undefined)validateServices(building.services,[{id:'ground',elevation:0},...(building.levels??[])]);
   const ids = new Set<string>();
   for (const r of building.rooms) {
@@ -318,7 +320,7 @@ export function validate(building: Building,minimumHeight=1800): void {
     const occupied=[outerBoundsOf(building)];
     for(const o of building.outbuildings){
       requireValid(o&&idValid(o.id)&&!ids.has(o.id)&&typeof o.name==='string'&&o.name.length<=120&&typeof o.dimensionsEstimated==='boolean');ids.add(o.id);
-      requireValid(o.floor&&o.floor.levels===undefined&&o.floor.outbuildings===undefined&&o.floor.services===undefined&&o.floor.accesses===undefined&&o.floor.bays===undefined&&o.floor.externalStairs===undefined);
+      requireValid(o.floor&&o.floor.levels===undefined&&o.floor.outbuildings===undefined&&o.floor.services===undefined&&o.floor.accesses===undefined&&o.floor.bays===undefined&&o.floor.externalStairs===undefined&&o.floor.objects===undefined);
       validate(o.floor);requireValid(o.floor.rooms.length===1);
       for(const opening of o.floor.openings){requireValid(!ids.has(opening.id));ids.add(opening.id);}
 
@@ -469,6 +471,7 @@ export function applyCommand(building: Building, command: Command): Building {
     case 'removeLevelOpening':{const level=next.levels?.find(l=>l.id===command.levelId);requireValid(level?.floor.openings.some(o=>o.id===command.id));level!.floor.openings=level!.floor.openings.filter(o=>o.id!==command.id);break;}
     case 'removeOutbuilding':requireValid(next.outbuildings?.some(o=>o.id===command.id));next.outbuildings=next.outbuildings!.filter(o=>o.id!==command.id);if(!next.outbuildings.length)delete next.outbuildings;break;
     case 'upsertServiceSystem':next.services=[...(next.services??[]).filter(s=>s.id!==command.system.id),clone(command.system)];break;
+    case 'addObject':case 'replaceObject':case 'removeObject':next.objects=applyObjectCommand(next,command);if(!next.objects.length)delete next.objects;break;
     case 'removeServiceSystem':requireValid(next.services?.some(s=>s.id===command.id));next.services=next.services!.filter(s=>s.id!==command.id);if(!next.services.length)delete next.services;break;
     case 'addBay':next.bays=[...(next.bays??[]),clone(command.bay)];break;
     case 'removeBay':requireValid(next.bays?.some(b=>b.id===command.id));next.bays=next.bays!.filter(b=>b.id!==command.id);if(!next.bays.length)delete next.bays;break;
@@ -514,6 +517,7 @@ export function decode(text: string,minimumHeight=1800): Building {
     ...(input.externalStairs===undefined?{}:{externalStairs:input.externalStairs.map(({id,levelId,doorId,wallId,offset,width,run,direction,estimated})=>({id,levelId,doorId,wallId,offset,width,run,direction,estimated}))}),
     ...(input.outbuildings===undefined?{}:{outbuildings:input.outbuildings.map(({id,name,floor,dimensionsEstimated})=>({id,name,floor:decode(JSON.stringify(floor)),dimensionsEstimated}))}),
     ...(input.services===undefined?{}:{services:clone(input.services)}),
+    ...(input.objects===undefined?{}:{objects:normalizeObjects(input,input.objects)}),
     ...(input.bays===undefined?{}:{bays:input.bays.map(({id,wallId,offset,chord,rise,dimensionsEstimated})=>({id,wallId,offset,chord,rise,dimensionsEstimated}))}),
     ...(input.accesses===undefined?{}:{accesses:input.accesses.map(({id,fromRoom,levelId,kind,x,y,width,depth,dimensionsEstimated})=>({id,fromRoom,levelId,kind,x,y,width,depth,dimensionsEstimated}))}),
     rooms:input.rooms.map(({id,name,x,y,width,depth,outline})=>({id,name,x,y,width,depth,...(outline?{outline:outline.map(({x,y})=>({x,y}))}:{})})),

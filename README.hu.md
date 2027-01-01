@@ -18,3 +18,5 @@ Az MCP `get_opening_catalog` eszköze és az `app/dot-mac.sh openings` mintákat
 - Jogosult fejlesztőknek: [közös szabályok](https://github.com/gyorgyreti/perecix-internal/blob/main/kozos/szabalyok.md), [Plan projektterv](https://github.com/gyorgyreti/perecix-internal/blob/main/plan/README.md), [fejlesztési napló](https://github.com/gyorgyreti/perecix-internal/blob/main/plan/development-log.md) (privát).
 
 MIT · info@perecix.hu
+
+Az Objektumlabor indítása: `cd app && ./lab-mac.sh`; helyi cím `http://127.0.0.1:14784/lab.html`. Az MCP `get_object_catalog` és `dot-mac.sh objects` katalógusolvasást, az `addObject`, `replaceObject`, `removeObject` revíziózott tervmódosítást biztosít. A labor nem ír a projektre.

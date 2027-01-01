@@ -18,3 +18,5 @@ Use MCP `get_opening_catalog` or `app/dot-mac.sh openings` for opening templates
 - Authorized maintainers: [shared development rules](https://github.com/gyorgyreti/perecix-internal/blob/main/kozos/szabalyok.md), [Plan project guide](https://github.com/gyorgyreti/perecix-internal/blob/main/plan/README.md), [development log](https://github.com/gyorgyreti/perecix-internal/blob/main/plan/development-log.md) (private).
 
 MIT · info@perecix.hu
+
+Start Object Lab with `cd app && ./lab-mac.sh`; local URL `http://127.0.0.1:14784/lab.html`. MCP `get_object_catalog` and `dot-mac.sh objects` list generic objects; `addObject`, `replaceObject`, `removeObject` are revision-checked project commands. The Lab cannot edit projects.

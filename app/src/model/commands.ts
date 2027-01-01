@@ -111,6 +111,8 @@ export function parseCommand(value: unknown): Command {
     case 'removeLevelOpening':exact(x,['type','levelId','id']);string(x.levelId);string(x.id);break;
     case 'removeExternalStair':exact(x,['type','id']);string(x.id);break;
     case 'addExternalStair':{exact(x,['type','stair']);const s=exact(x.stair,['id','levelId','doorId','wallId','offset','width','run','direction','estimated']);for(const k of ['id','levelId','doorId','wallId','direction'])string(s[k]);for(const k of ['offset','width','run'])integer(s[k]);boolean(s.estimated);break;}
+    case 'addObject':case 'replaceObject':exact(x,['type','id','object']);string(x.id);object(x.object);break;
+    case 'removeObject':exact(x,['type','id']);string(x.id);break;
     case 'removeOutbuilding':exact(x,['type','id']);string(x.id);break;
     case 'upsertServiceSystem':exact(x,['type','system']);validateServiceShape(x.system);break;
     case 'removeServiceSystem':exact(x,['type','id']);string(x.id);break;

@@ -1,14 +1,15 @@
 <script lang="ts">
   import {onMount} from 'svelte';
+  import type {PlacedObject} from './model/placed-objects';
   import type {ThreePlanView} from './model/three-view';
   import type {Building,AtticAccess} from './model/building';
   import type {Language} from './i18n';
   import {walkStartPoints} from './model/walk-levels';
   import type {ServiceView} from './model/services';
-  let {building,accesses,attic,language,services={routes:[],devices:[]},schematic=false,wholeBuilding=null,levelId='ground'}:{building:Building;accesses:AtticAccess[];attic:boolean;language:Language;services?:ServiceView;schematic?:boolean;wholeBuilding?:Building|null;levelId?:string}=$props();
+  let {building,accesses,attic,language,services={routes:[],devices:[]},schematic=false,wholeBuilding=null,levelId='ground',objects=[]}:{building:Building;accesses:AtticAccess[];attic:boolean;language:Language;services?:ServiceView;schematic?:boolean;wholeBuilding?:Building|null;levelId?:string;objects?:PlacedObject[]}=$props();
   let host:HTMLDivElement;
   let controller=$state.raw<ThreePlanView|null>(null);
-  let mode=$state<'orbit'|'walk'|'whole'>('orbit'),showRoof=$state(true),startSpot=$state('entry'),message=$state(''),failed=$state(false);
+  let mode=$state<'orbit'|'walk'|'whole'>('orbit'),showRoof=$state(true),showObjects=$state(true),startSpot=$state('entry'),message=$state(''),failed=$state(false);
   const words=$derived(language==='hu'?{
     orbit:'Körbejárás',walk:'Belső séta',whole:'Teljes épület',roof:'Becsült nyeregtető',wholeHint:'Minden szint együtt · a tető alakja, iránya és magassága becsült · csak bemutató',reset:'Kamera visszaállítása',intro:'Forgatás: húzás · nagyítás: görgetés · nyílászáró: kattintás',
     walkHint:'WASD: járás · nyilak / húzás: körülnézés · kattintás / E: célzott nyitás-zárás · F: lépcső/feljáró közelében szintváltás · T: bukó állás · Shift+kattintás: passzív ajtószárny',
@@ -22,10 +23,10 @@
   });
   function select(next:'orbit'|'walk'|'whole'){
     if(schematic&&next==='walk'||next==='whole'&&(!wholeBuilding||schematic))return;
-    if(next==='orbit'&&(mode==='whole'||mode==='walk'))controller?.setModel(building,accesses,attic,services,schematic);
+    if(next==='orbit'&&(mode==='whole'||mode==='walk'))controller?.setModel(building,accesses,attic,services,schematic,showObjects?objects:[]);
     mode=next;message='';
-    if(next==='whole'&&wholeBuilding)controller?.setWholeModel(wholeBuilding,showRoof);
-    else if(next==='walk'&&wholeBuilding)controller?.setWalkSite(wholeBuilding,levelId);
+    if(next==='whole'&&wholeBuilding)controller?.setWholeModel(wholeBuilding,showRoof,showObjects);
+    else if(next==='walk'&&wholeBuilding)controller?.setWalkSite(wholeBuilding,levelId,showObjects);
     else if(next!=='whole')controller?.setMode(next);
     controller?.renderer.domElement.focus();
   }
@@ -35,9 +36,9 @@
     return()=>{cancelled=true;controller?.dispose();controller=null;};
   });
   $effect(()=>{const c=controller;if(c){
-    if(mode==='whole'&&wholeBuilding&&!schematic){c.setWholeModel(wholeBuilding,showRoof);return;}
-    if(mode==='walk'&&wholeBuilding&&!schematic){c.setWalkSite(wholeBuilding,levelId);return;}
-    c.setModel(building,accesses,attic,services,schematic);
+    if(mode==='whole'&&wholeBuilding&&!schematic){c.setWholeModel(wholeBuilding,showRoof,showObjects);return;}
+    if(mode==='walk'&&wholeBuilding&&!schematic){c.setWalkSite(wholeBuilding,levelId,showObjects);return;}
+    c.setModel(building,accesses,attic,services,schematic,showObjects?objects:[]);
     if(schematic&&mode==='walk'||mode==='whole'){mode='orbit';c.setMode('orbit');}
   }});
   let spots=$derived(wholeBuilding?walkStartPoints(wholeBuilding):[]);
@@ -52,6 +53,7 @@
   {#if wholeBuilding&&!schematic}<button class={{active:mode==='whole'}} aria-pressed={mode==='whole'} onclick={()=>select('whole')}>{words.whole}</button>{/if}
   {#if mode==='walk'&&spots.length>1}<label class="roof-toggle">{language==='hu'?'Séta kezdőpontja':'Walk starting point'} <select bind:value={startSpot} onchange={startAt}>{#each spots as spot}<option value={spot.id}>{spotName(spot.name)}</option>{/each}</select></label>{/if}
   {#if mode==='whole'}<label class="roof-toggle"><input type="checkbox" bind:checked={showRoof}/>{words.roof}</label>{/if}
+  <label class="roof-toggle"><input type="checkbox" bind:checked={showObjects}/>{language==='hu'?'Objektumok':'Objects'}</label>
   <button onclick={()=>{controller?.resetCamera();controller?.renderer.domElement.focus();}}>{words.reset}</button>
   <span aria-live="polite">{status}</span>
 </div>

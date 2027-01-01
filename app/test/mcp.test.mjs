@@ -25,9 +25,31 @@ test('real stdio MCP subprocess discovers, edits, rejects stale revision and und
   const get=id=>responses.find(x=>x.id===id).result;
   const data=id=>JSON.parse(get(id).content[0].text);
   assert.equal(get(1).protocolVersion,'2025-11-25');
-  assert.equal(get(2).tools.length,5);assert.equal(data(3).revision,0);assert.equal(data(4).revision,1);
+  assert.equal(get(2).tools.length,6);assert.equal(data(3).revision,0);assert.equal(data(4).revision,1);
   assert.equal(data(4).building.rooms[1].name,'MCP study');assert.equal(get(5).isError,true);
   assert.equal(data(5).code,'revision-conflict');assert.equal(data(6).revision,2);assert.equal(data(7).length,3);
   const store=new ProjectStore(path,{readOnly:true});t.after(()=>store.close());
   assert.equal(store.read().building.rooms[1].name,'');
+});
+test('catalog placement, documents, linked references and undo are real revisioned MCP changes',t=>{
+  const dir=mkdtempSync(join(tmpdir(),'plan-object-mcp-')),path=join(dir,'test.sqlite');t.after(()=>rmSync(dir,{recursive:true,force:true}));
+  createProject(path,sampleBuilding());
+  const initial=new ProjectStore(path,{readOnly:true}),expectedProject=initial.read().projectHandle;initial.close();
+  const rpc=(id,method,params={})=>({jsonrpc:'2.0',id,method,params});
+  const call=(id,name,args={})=>rpc(id,'tools/call',{name,arguments:args});
+  const object={type:'sofa',rotation:90,position:{levelId:'ground',x:1000,y:1000,z:0},parameters:{layout:'L',side:'right'}};
+  const document={id:'reference',title:'User-supplied reference',version:'1',manufacturer:'Example',model:'S1',variant:'L',kind:'datasheet',url:'https://example.com/doc',family:'sofa',scope:{layout:'L'}};
+  const add={type:'addObject',id:'sofa-1',object:{...object,documents:[document]}};
+  const replace={type:'replaceObject',id:'sofa-1',object:{...object,parameters:{layout:'straight'},documents:[document]}};
+  const msgs=[rpc(1,'initialize',{protocolVersion:'2025-11-25',capabilities:{},clientInfo:{name:'test',version:'1'}}),{jsonrpc:'2.0',method:'notifications/initialized'},
+    call(2,'get_object_catalog'),call(3,'apply_commands',{expectedProject,expectedRevision:0,commands:[add]}),
+    call(4,'apply_commands',{expectedProject,expectedRevision:1,commands:[replace,{type:'addObject',id:'bad',object:{...object,position:{...object.position,levelId:'missing'}}}]}),
+    call(5,'get_project'),call(6,'apply_commands',{expectedProject,expectedRevision:1,commands:[replace]}),call(7,'undo',{expectedProject,expectedRevision:2})];
+  const result=spawnSync(process.execPath,['--experimental-strip-types',new URL('../server/mcp.mjs',import.meta.url).pathname,path],{input:msgs.map(x=>JSON.stringify(x)).join('\n')+'\n',encoding:'utf8',timeout:10000});
+  assert.equal(result.status,0,result.stderr);const responses=result.stdout.trim().split('\n').map(line=>JSON.parse(line)),get=id=>responses.find(x=>x.id===id).result,data=id=>JSON.parse(get(id).content[0].text);
+  assert.equal(data(2).objects.length,51);assert.equal(data(3).building.objects.length,1);assert.equal(data(3).building.objects[0].documents[0].title,document.title);
+  assert.equal(get(4).isError,true);assert.equal(data(5).revision,1);assert.equal(data(5).building.objects[0].parameters.layout,'L');
+  assert.equal(data(6).building.objects[0].parameters.layout,'straight');assert.equal(data(7).building.objects[0].parameters.layout,'L');
+  const stored=new ProjectStore(path,{readOnly:true});t.after(()=>stored.close());
+  assert.equal(stored.read().building.objects[0].position.levelId,'ground');
 });

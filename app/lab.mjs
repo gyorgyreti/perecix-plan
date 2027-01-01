@@ -1,11 +1,12 @@
 import * as T from 'three';
-import { OrbitControls } from 'orbit';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { household, dispose } from './src/model/object-catalog/preview.mjs';
 import { resolve, search, variants } from './src/model/object-catalog/catalog.mjs';
 import { schema, match, validDocument, validateData } from './src/model/object-catalog/technical.mjs';
 const providers = [household];
 const items = providers.flatMap((p) => p.items);
 const $ = (s) => document.querySelector(s);
+const draftDocuments=new Map();
 let en = false,
   current = items.find((i) => i.id === 'wardrobe'),
   params,
@@ -57,12 +58,13 @@ function documents() {
   docs.replaceChildren();
   const labels = {
     unknown: 'Nincs igazolva|Unverified',
-    match: 'Paraméteregyezés|Matching parameters',
+    match: 'Megadott paraméteregyezés (nem igazolt gyártói adat)|Supplied parameters match (not manufacturer verified)',
     mismatch: 'Nem illeszkedik|Mismatch',
   };
-  if (!current.documents.length)
+  const allDocuments=[...current.documents,...(draftDocuments.get(current.id)??[])];
+  if (!allDocuments.length)
     docs.textContent = t('Nincs gyártói dokumentum • nincs igazolva|No manufacturer document • unverified');
-  for (const d of current.documents) {
+  for (const d of allDocuments) {
     docs.append(element('strong', labels[match(current, params, data, d)]));
     if (!validDocument(d)) continue;
     const a = element('a');
@@ -219,6 +221,11 @@ function translate() {
   document.documentElement.lang = en ? 'en' : 'hu';
   for (const [id, label] of Object.entries({
     title: 'Objektumlabor|Object Lab',
+    'openings-link': 'Nyílászárók|Openings',
+    'doc-form-title':'Dokumentum társítása|Attach document',
+    'doc-title-label':'Cím|Title',
+    'doc-version-label':'Dokumentum verziója|Document version',
+    'doc-add':'Társítás az aktuális paraméterekhez|Attach to current parameters',
     lang: 'EN|HU',
     reset: 'Alaphelyzet|Reset',
     params: 'Paraméterek|Parameters',
@@ -240,6 +247,14 @@ function translate() {
   );
   c.value = value;
 }
+$('#doc-add').onclick=()=>{
+  const doc={id:'local-'+Date.now(),title:$('#doc-title').value,url:$('#doc-url').value,version:$('#doc-version').value,
+    kind:'datasheet',family:current.id,manufacturer:data.manufacturer?.value,model:data.model?.value,variant:data.variant?.value,scope:{...params}};
+  if(!validDocument(doc)){ $('#doc-error').textContent=t('Adj meg gyártót, modellt és változatot a műszaki adatoknál, címet, verziót és HTTPS URL-t.|Enter manufacturer, model and variant under technical data, plus title, version and HTTPS URL.');return;}
+  const existing=draftDocuments.get(current.id)??[];
+  if(existing.length>=8){$('#doc-error').textContent=t('Legfeljebb 8 dokumentum.|At most 8 documents.');return;}
+  draftDocuments.set(current.id,[...existing,doc]);$('#doc-error').textContent=t('Csak átmeneti, felhasználó által megadott társítás.|Temporary, user-provided association.');documents();
+};
 $('#lang').onclick = () => {
   en = !en;
   translate();

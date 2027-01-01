@@ -61,7 +61,7 @@ export function validDocument(doc) {
       ) &&
       ['datasheet', 'installation', 'dimensions', 'declaration'].includes(doc.kind) &&
       typeof doc.url === 'string' &&
-      new URL(doc.url).protocol === 'https:' &&
+      new URL(doc.url).protocol === 'https:' && !new URL(doc.url).username && !new URL(doc.url).password && doc.url.length<=1024 &&
       (doc.sha256 === undefined || (typeof doc.sha256 === 'string' && /^[0-9a-f]{64}$/i.test(doc.sha256)))
     );
   } catch {
@@ -104,6 +104,19 @@ export function match(o, params, data, doc) {
     else if (data[k].value !== v) return 'mismatch';
   }
   return missing ? 'unknown' : 'match';
+}
+export function validateDocuments(def,documents=[]){
+  check(Array.isArray(documents)&&documents.length<=8,'documents');
+  const ids=new Set();
+  for(const doc of documents){
+    check(validDocument(doc)&&doc.family===def.id&&record(doc.scope)&&!ids.has(doc.id)&&Object.keys(doc).every(k=>['id','title','version','manufacturer','model','variant','kind','url','sha256','family','scope'].includes(k)),'documents');
+    for(const [k,v] of Object.entries(doc.scope)){
+      check(Object.hasOwn(def.fields,k)||Object.hasOwn(schema(def),k),'scope');
+      check(typeof v==='string'||Number.isFinite(v)||Array.isArray(v)&&v.length===2&&v.every(Number.isFinite)&&v[0]<=v[1],'scope');
+    }
+    ids.add(doc.id);
+  }
+  return structuredClone(documents);
 }
 export function validateData(o, params, data = {}) {
   const fields = schema(o);
