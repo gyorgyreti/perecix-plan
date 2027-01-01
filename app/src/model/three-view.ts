@@ -87,7 +87,7 @@ export class ThreePlanView{
     const root=new T.Group();this.model=root;this.scene.add(root);
     this.populateFloor(root,building,accesses,attic,services,schematic,oldStates,true,objects);
     this.drawChimneys(root,chimneys);
-    if(annex?.attic&&attic)this.drawAnnexGable(root,annex,0,false);
+    if(annex?.attic&&attic)this.drawAnnexGable(root,annex,0,false,false);
     if(first){
       if(attic)this.setMode('orbit');
       else this.resetCamera();
@@ -333,13 +333,13 @@ export class ThreePlanView{
     for(const side of [-1,1])this.box(root,.055,h+.35,.055,x+side*w/2,(h+.35)/2,z,mat);
     for(let y=.22;y<h+.25;y+=.26)this.box(root,w,.045,.055,x,y,z,mat);
   }
-  private drawAnnexGable(root:T.Group,annex:Outbuilding,elevation:number,inside:boolean){
+  private drawAnnexGable(root:T.Group,annex:Outbuilding,elevation:number,inside:boolean,showRoof=true){
     const a=annex.attic,level=annexAtticLevel(annex);if(!a||!level)return;
     const floor=level.floor,b=coreBoundsOf(floor),x0=m(b.x),x1=m(b.x+b.width),z0=m(b.y),z1=m(b.y+b.height),h=m(elevation),ridge=h+m(a.rise),mid=(x0+x1)/2;
     const group=new T.Group();group.position.y=h;root.add(group);
-    const roof=new T.BufferGeometry(),verts=[x0-.2,0,z0-.2,mid,m(a.rise),z0-.2,x1+.2,0,z0-.2,x0-.2,0,z1+.2,mid,m(a.rise),z1+.2,x1+.2,0,z1+.2];
+    if(showRoof){const roof=new T.BufferGeometry(),verts=[x0-.2,0,z0-.2,mid,m(a.rise),z0-.2,x1+.2,0,z0-.2,x0-.2,0,z1+.2,mid,m(a.rise),z1+.2,x1+.2,0,z1+.2];
     roof.setAttribute('position',new T.Float32BufferAttribute(verts,3));roof.setIndex([0,3,4,0,4,1,1,4,5,1,5,2]);roof.computeVertexNormals();
-    group.add(new T.Mesh(roof,new T.MeshStandardMaterial({color:inside?0xc0ad93:0x815545,side:T.DoubleSide,roughness:.9})));
+    group.add(new T.Mesh(roof,new T.MeshStandardMaterial({color:inside?0xc0ad93:0x815545,side:T.DoubleSide,roughness:.9})));}
     const mat=new T.MeshStandardMaterial({color:0xe1dfd7,side:T.DoubleSide});
     for(const north of [true,false]){
       const shape=new T.Shape();shape.moveTo(x0,0);
