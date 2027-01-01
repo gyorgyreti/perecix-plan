@@ -106,7 +106,7 @@ export class ThreePlanView{
     if(this.mode==='walk'&&attic)this.setMode('orbit');
   }
   private makeOpening(root:T.Group,building:Building,w:Wall,o:Opening,frameMat:T.Material,wood:T.Material,glass:T.Material,metal:T.Material):Unit{
-    const n=inwardNormal(building,w),frame=openingFrame(building,w,o);
+    const n=inwardNormal(building,w),frame=openingFrame(building,w,o,80);
     const turn=(from:Point,to:Point)=>Math.atan2(-(to.y-from.y),to.x-from.x);
     const closedAngle=turn(frame.a,frame.b);
     const fixture=new T.Group();fixture.position.set(m(frame.a.x),m(o.sill),m(frame.a.y));fixture.rotation.y=closedAngle;root.add(fixture);
@@ -115,7 +115,7 @@ export class ThreePlanView{
     this.box(fixture,trim,height,.08,width-trim/2,height/2,0,frameMat,o.id);
     this.box(fixture,width,trim,.08,width/2,height-trim/2,0,frameMat,o.id);
     if(o.kind==='window')this.box(fixture,width,trim,.08,width/2,trim/2,0,frameMat,o.id);
-    const defined=openingLeaves(building,w,o);
+    const defined=openingLeaves(building,w,o,80);
     const leaves=defined.length?defined:[{hinge:frame.a,latch:frame.b,tip:{x:frame.a.x+n.x*o.width,y:frame.a.y+n.y*o.width},passive:false,sweep:0}];
     const parts:Unit['parts']=[];
     for(const leaf of leaves){

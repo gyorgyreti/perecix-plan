@@ -128,14 +128,14 @@ export function inwardNormal(building:Building,w:Wall):Point{
   const inside=cells.some(c=>m.x+n.x>=c.x&&m.x+n.x<=c.x+c.width&&m.y+n.y>=c.y&&m.y+n.y<=c.y+c.depth);
   return inside?n:{x:-n.x,y:-n.y};
 }
-export function openingFrame(building:Building,w:Wall,o:Opening):{a:Point;b:Point}{
-  const n=inwardNormal(building,w),offset=o.framePosition==='exterior-face'?-w.thickness/2:0;
+export function openingFrame(building:Building,w:Wall,o:Opening,frameDepth=0):{a:Point;b:Point}{
+  const n=inwardNormal(building,w),offset=o.framePosition==='exterior-face'?-w.thickness/2+frameDepth/2:0;
   const shift=(p:Point)=>({x:p.x+n.x*offset,y:p.y+n.y*offset});
   return {a:shift(pointAlong(w,o.offset)),b:shift(pointAlong(w,o.offset+o.width))};
 }
-export function openingLeaves(building:Building,w:Wall,o:Opening):{hinge:Point;latch:Point;tip:Point;sweep:number;passive:boolean}[]{
+export function openingLeaves(building:Building,w:Wall,o:Opening,frameDepth=0):{hinge:Point;latch:Point;tip:Point;sweep:number;passive:boolean}[]{
   const op=o.operation;if(!op)return [];
-  const n=inwardNormal(building,w),{a,b}=openingFrame(building,w,o);
+  const n=inwardNormal(building,w),{a,b}=openingFrame(building,w,o,frameDepth);
   const insideLeftAtA=(b.x-a.x)*(-n.y)+(b.y-a.y)*n.x<0;
   const leaf=(hinge:Point,latch:Point,passive:boolean)=>{
     const dx=latch.x-hinge.x,dy=latch.y-hinge.y,length=Math.hypot(dx,dy);

@@ -130,6 +130,7 @@ test('opening operation and exterior frame are persisted with meaningful hinge d
   model=applyCommand(model,{type:'updateOpening',id:'door-1',patch:{operation:door}});
   const w=model.openings.find(o=>o.id==='window-1'),ww=wallsOf(model).find(x=>x.id===w.wallId);
   assert.equal(openingFrame(model,ww,w).a.y,-300);
+  assert.equal(openingFrame(model,ww,w,80).a.y-40,-300);
   const [leaf]=openingLeaves(model,ww,w);assert.equal(leaf.hinge.x,1500);assert.ok(leaf.tip.y>leaf.hinge.y);
   const d=model.openings.find(o=>o.id==='door-1'),dw=wallsOf(model).find(x=>x.id===d.wallId);
   const [passive,active]=openingLeaves(model,dw,d);
