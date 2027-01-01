@@ -4,7 +4,7 @@
   import BuildingViewer from './BuildingViewer.svelte';
   import { copy, type Language } from './i18n';
 
-  type View = '2d' | '3d' | 'settings';
+  type View = '2d' | '3d' | 'real3d' | 'settings';
   type Theme = 'light' | 'dark';
   let language = $state<Language>('hu');
   let theme = $state<Theme>('light');
@@ -26,20 +26,22 @@
   <div class="nav-title">{t.workspace}</div>
   <NavItem text={t.view2d} icon={icon2d} active={view === '2d'} onclick={() => (view = '2d')} />
   <NavItem text={t.view3d} icon={icon3d} active={view === '3d'} onclick={() => (view = '3d')} />
+  <NavItem text={t.real3d} icon={icon3d} active={view === 'real3d'} onclick={() => (view = 'real3d')} />
 {/snippet}
 {#snippet foot()}
   <NavItem text={t.settings} icon={iconSettings} active={view === 'settings'} onclick={() => (view = 'settings')} />
   <small class="local">{t.local}</small>
 {/snippet}
 <AppWindow {logo} navLabel={t.nav} {nav} {foot}>
-  <header class="header"><div><div class="eyebrow">{t.preview}</div><h1>{view === '2d' ? t.view2d : view === '3d' ? t.view3d : t.settings}</h1></div><span class="status">{t.local}</span></header>
+  <header class="header"><div><div class="eyebrow">{t.preview}</div><h1>{view === '2d' ? t.view2d : view === '3d' ? t.view3d : view==='real3d'?t.real3d:t.settings}</h1></div><span class="status">{t.local}</span></header>
   {#if view === 'settings'}
     <section class="panel settings" aria-label={t.settings}>
       <div class="row"><b>{t.language}</b><div class="choices"><button class={["btn", { on: language === 'hu' }]} aria-pressed={language === 'hu'} onclick={() => (language = 'hu')}>Magyar</button><button class={["btn", { on: language === 'en' }]} aria-pressed={language === 'en'} onclick={() => (language = 'en')}>English</button></div></div>
       <div class="row"><b>{t.theme}</b><div class="choices"><button class={["btn", { on: theme === 'light' }]} aria-pressed={theme === 'light'} onclick={() => (theme = 'light')}>{t.light}</button><button class={["btn", { on: theme === 'dark' }]} aria-pressed={theme === 'dark'} onclick={() => (theme = 'dark')}>{t.dark}</button></div></div>
+      <div class="row"><b>{t.licenseTitle}</b><a href="/third-party/three-LICENSE.txt" target="_blank" rel="noopener noreferrer">Three.js · MIT</a></div>
     </section>
   {/if}
-  <div hidden={view==='settings'}><BuildingViewer {language} view={view==='3d'?'3d':'2d'}/></div>
+  <div hidden={view==='settings'}><BuildingViewer {language} view={view==='settings'?'2d':view}/></div>
 </AppWindow>
 
 <style>

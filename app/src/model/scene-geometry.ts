@@ -1,0 +1,42 @@
+import {pointAlong,type Building,type Opening,type Point,type Wall} from './building.ts';
+export type WallPiece={wall:Wall;a:Point;b:Point;low:number;high:number};
+export type Obstacle={minX:number;maxX:number;minY:number;maxY:number};
+export function wallPieces(building:Building,wall:Wall):WallPiece[]{
+  const openings=building.openings.filter(o=>o.wallId===wall.id).sort((a,b)=>a.offset-b.offset);
+  const pieces:WallPiece[]=[];
+  const add=(start:number,end:number,low:number,high:number)=>{
+    if(end>start&&high>low)pieces.push({wall,a:pointAlong(wall,start),b:pointAlong(wall,end),low,high});
+  };
+  let at=0;
+  for(const o of openings){
+    add(at,o.offset,0,building.wallHeight);
+    add(o.offset,o.offset+o.width,0,o.sill);
+    add(o.offset,o.offset+o.width,o.sill+o.height,building.wallHeight);
+    at=o.offset+o.width;
+  }
+  add(at,wall.length,0,building.wallHeight);
+  return pieces;
+}
+export function segmentObstacle(a:Point,b:Point,thickness:number):Obstacle{
+  const t=thickness/2;
+  return {minX:Math.min(a.x,b.x)-(a.x===b.x?t:0),maxX:Math.max(a.x,b.x)+(a.x===b.x?t:0),
+    minY:Math.min(a.y,b.y)-(a.y===b.y?t:0),maxY:Math.max(a.y,b.y)+(a.y===b.y?t:0)};
+}
+export function doorObstacle(wall:Wall,opening:Opening):Obstacle{
+  return segmentObstacle(pointAlong(wall,opening.offset),pointAlong(wall,opening.offset+opening.width),wall.thickness);
+}
+export function circleHits(p:Point,r:number,o:Obstacle):boolean{
+  const x=Math.max(o.minX,Math.min(p.x,o.maxX)),y=Math.max(o.minY,Math.min(p.y,o.maxY));
+  return Math.hypot(p.x-x,p.y-y)<r;
+}
+export function walkStep(p:Point,delta:Point,r:number,obstacles:Obstacle[]):Point{
+  const free=(q:Point)=>!obstacles.some(o=>circleHits(q,r,o));
+  // Small substeps prevent crossing even an unusually thin partition in one frame.
+  const steps=Math.max(1,Math.ceil(Math.hypot(delta.x,delta.y)/40));
+  let out={...p};
+  for(let i=0;i<steps;i++){
+    const x={x:out.x+delta.x/steps,y:out.y};if(free(x))out=x;
+    const y={x:out.x,y:out.y+delta.y/steps};if(free(y))out=y;
+  }
+  return out;
+}

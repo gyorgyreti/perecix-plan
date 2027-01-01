@@ -5,7 +5,8 @@
   import {copy,type Language} from './i18n';
   import FloorPlan from './FloorPlan.svelte';
   import SpatialPreview from './SpatialPreview.svelte';
-  let {language,view}:{language:Language;view:'2d'|'3d'}=$props();
+  import ThreeViewport from './ThreeViewport.svelte';
+  let {language,view}:{language:Language;view:'2d'|'3d'|'real3d'}=$props();
   let t=$derived(copy[language]);
   let building=$state<Building>(sampleBuilding());
   let levelId=$state('ground');
@@ -103,9 +104,9 @@
   <span class="project">{revision===null?t.sample:t.project} · {activeBuilding.rooms.length} {t.room.toLowerCase()} · {activeLevel?t.footprintArea:t.area}: {fmt(activeBuilding.rooms.reduce((n,r)=>n+netRoomArea(r,activeBuilding.wallThickness,physicalWalls),0))} m² · {fmt(outer.width/1000)} × {fmt(outer.height/1000)} m</span>
   <div class="actions">
     {#if revision!==null}<span class="revision">{t.revision} {revision}</span>{/if}
-    <button onclick={()=>zoom=clamp(zoom/1.2,.25,8)} aria-label={t.zoomOut}>−</button>
+    {#if view!=='real3d'}<button onclick={()=>zoom=clamp(zoom/1.2,.25,8)} aria-label={t.zoomOut}>−</button>
     <button onclick={reset} title={t.resetView}>{Math.round(zoom*100)}%</button>
-    <button onclick={()=>zoom=clamp(zoom*1.2,.25,8)} aria-label={t.zoomIn}>+</button>
+    <button onclick={()=>zoom=clamp(zoom*1.2,.25,8)} aria-label={t.zoomIn}>+</button>{/if}
   </div>
 </div>
 {#if building.levels?.length}
@@ -118,6 +119,9 @@
 {/if}
 {#if activeLevel}<p class="hint">{t.atticHint}</p>{/if}
 <div class="badges"><span>{live?t.liveProject:failed?t.projectOffline:t.sampleOnly}</span><span>{t.engineeringUnchecked}</span></div>
+{#if view==='real3d'}
+  <ThreeViewport building={activeBuilding} accesses={activeAccesses} attic={!!activeLevel} {language}/>
+{:else}
 <section class="canvas" aria-label={view==='2d'?t.view2d:t.view3d}>
   <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions (The custom camera application is keyboard and pointer operable.) -->
   <div class="viewport" role="application" aria-label={view==='2d'?t.navigationHint:t.orbitHint} tabindex="0"
@@ -132,6 +136,7 @@
   </div>
   <div class="hint">{view==='2d'?t.planHint:t.spatialHint} · {view==='2d'?t.navigationHint:t.orbitHint}</div>
 </section>
+{/if}
 <p class="hint">{t.aiOnly}</p>
 <style>
   .tools,.actions,.badges,.level-picker{display:flex;flex-wrap:wrap;gap:8px;align-items:center;}

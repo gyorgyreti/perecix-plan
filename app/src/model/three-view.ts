@@ -1,0 +1,256 @@
+import * as T from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import {wallsOf,outerBoundsOf,roomOutline,pointAlong,openingFrame,openingLeaves,inwardNormal,type Building,type Opening,type Point,type AtticAccess,type Wall,type Room} from './building';
+import {wallPieces,segmentObstacle,doorObstacle,walkStep,type Obstacle} from './scene-geometry';
+
+type Mode='orbit'|'walk';
+type Unit={id:string;kind:'door'|'window'|'ladder';parts:{pivot:T.Group;closed:number;open:number;tilt?:T.Group;passive?:boolean;length:number;collision?:Obstacle;tiltSign:number}[];state:'closed'|'open'|'tilted';obstacle?:Obstacle;fold?:T.Group;ladder?:T.Group;openable:boolean;passiveOpen?:boolean;passiveOpenable?:boolean;canTilt?:boolean};
+const m=(mm:number)=>mm/1000;
+const material=(color:number)=>new T.MeshStandardMaterial({color,roughness:.82});
+const geometry=(x:number,y:number,z:number)=>new T.BoxGeometry(Math.max(x,.001),Math.max(y,.001),Math.max(z,.001));
+const normalAngle=(a:number)=>Math.atan2(Math.sin(a),Math.cos(a));
+const ceilingHeight=1.7; // camera eye, not a design dimension
+export class ThreePlanView{
+  readonly renderer:T.WebGLRenderer;
+  readonly scene=new T.Scene();
+  readonly camera=new T.PerspectiveCamera(60,1,.04,150);
+  readonly orbit:OrbitControls;
+  private model:T.Group|null=null;
+  private ceiling:T.Group|null=null;
+  private readonly ray=new T.Raycaster();
+  private units=new Map<string,Unit>();private obstacles:Obstacle[]=[];
+  private keyset=new Set<string>();private mode:Mode='orbit';private building:Building|null=null;
+  private access:AtticAccess[]=[];private isAttic=false;
+  private frame=0;private last=0;private observer:ResizeObserver;
+  private drag:{x:number;y:number;startX:number;startY:number;id:number}|null=null;
+  private yaw=0;private pitch=0;private disposed=false;
+  private stateMessage:(s:string)=>void;
+  private readonly euler=new T.Euler(0,0,0,'YXZ');
+  constructor(private host:HTMLElement,report:(s:string)=>void){
+    this.stateMessage=report;
+    this.renderer=new T.WebGLRenderer({antialias:true,alpha:false});
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio,2));
+    this.renderer.setClearColor(0xe4e9e9);
+    this.renderer.domElement.tabIndex=0;
+    this.renderer.domElement.setAttribute('aria-label','3D scene');
+    host.appendChild(this.renderer.domElement);
+    this.scene.add(new T.HemisphereLight(0xfffaf0,0x939789,2.4));
+    const sun=new T.DirectionalLight(0xffffff,2.1);sun.position.set(6,14,-4);this.scene.add(sun);
+    const ground=new T.Mesh(new T.PlaneGeometry(200,200),material(0xd0d5c8));ground.rotateX(-Math.PI/2);ground.position.y=-.035;this.scene.add(ground);
+    this.camera.position.set(13,11,15);
+    this.orbit=new OrbitControls(this.camera,this.renderer.domElement);
+    this.orbit.enableDamping=true;this.orbit.minDistance=.5;this.orbit.maxDistance=60;this.orbit.maxPolarAngle=Math.PI*.48;
+    this.observer=new ResizeObserver(()=>this.resize());this.observer.observe(host);
+    const canvas=this.renderer.domElement;
+    canvas.addEventListener('pointerdown',this.down);canvas.addEventListener('pointermove',this.move);
+    canvas.addEventListener('pointerup',this.up);canvas.addEventListener('pointercancel',this.cancel);
+    canvas.addEventListener('keydown',this.keyDown);canvas.addEventListener('keyup',this.keyUp);canvas.addEventListener('blur',this.blur);
+    this.resize();this.frame=requestAnimationFrame(this.tick);
+  }
+  private resize(){
+    const w=this.host.clientWidth,h=this.host.clientHeight;if(!w||!h)return;
+    this.renderer.setSize(w,h,false);this.camera.aspect=w/h;this.camera.updateProjectionMatrix();
+  }
+  private disposeObject(obj:T.Object3D){const mats=new Set<T.Material>(),geos=new Set<T.BufferGeometry>();obj.traverse(o=>{if(o instanceof T.Mesh){geos.add(o.geometry);for(const mat of Array.isArray(o.material)?o.material:[o.material])mats.add(mat);}});for(const g of geos)g.dispose();for(const mat of mats)mat.dispose();}
+  private box(parent:T.Group,w:number,h:number,d:number,x:number,y:number,z:number,mat:T.Material,id?:string){
+    const object=new T.Mesh(geometry(w,h,d),mat);object.position.set(x,y,z);if(id)object.userData.unit=id;parent.add(object);return object;
+  }
+  private shape(room:Room,holes:AtticAccess[]=[]){
+    const shape=new T.Shape();roomOutline(room).forEach((p,i)=>i?shape.lineTo(m(p.x),-m(p.y)):shape.moveTo(m(p.x),-m(p.y)));shape.closePath();
+    for(const a of holes){
+      const path=new T.Path();path.moveTo(m(a.x),-m(a.y));path.lineTo(m(a.x),-m(a.y+a.depth));path.lineTo(m(a.x+a.width),-m(a.y+a.depth));path.lineTo(m(a.x+a.width),-m(a.y));path.closePath();shape.holes.push(path);
+    }return shape;
+  }
+  setModel(building:Building,accesses:AtticAccess[],attic:boolean){
+    if(this.disposed)return;
+    const first=!this.model||this.isAttic!==attic;
+    const oldStates=new Map([...this.units].map(([id,u])=>[id,{state:u.state,passiveOpen:u.passiveOpen}]));
+    if(this.model){this.scene.remove(this.model);this.disposeObject(this.model);}
+    this.units.clear();this.obstacles=[];this.building=building;this.access=accesses;this.isAttic=attic;
+    const root=new T.Group();this.model=root;this.scene.add(root);
+    const floor=material(0xb18a61),wallMat=material(0xe1dfd7),white=material(0xf1eee6),wood=material(0x9a6e42),metal=material(0x5e635c);
+    const glass=new T.MeshStandardMaterial({color:0x9dcedd,transparent:true,opacity:.38,roughness:.25,side:T.DoubleSide});
+    this.ceiling=new T.Group();root.add(this.ceiling);this.ceiling.visible=this.mode==='walk'&&!attic;
+    for(const r of building.rooms){
+      const holes=attic?accesses:[],mesh=new T.Mesh(new T.ShapeGeometry(this.shape(r,holes)),floor);
+      mesh.rotateX(-Math.PI/2);mesh.position.y=.006;root.add(mesh);
+      if(!attic){
+        const cover=new T.Mesh(new T.ShapeGeometry(this.shape(r,accesses.filter(a=>a.fromRoom===r.id))),new T.MeshStandardMaterial({color:0xe9e5db,roughness:.9,side:T.DoubleSide}));
+        cover.rotateX(-Math.PI/2);cover.position.y=m(building.wallHeight);this.ceiling.add(cover);
+      }
+    }
+    const walls=wallsOf(building);
+    if(!attic){
+      for(const w of walls){
+        for(const piece of wallPieces(building,w)){
+          const isHorizontal=w.a.y===w.b.y;
+          const startCap=piece.a.x===w.a.x&&piece.a.y===w.a.y?w.thickness/2:0;
+          const endCap=piece.b.x===w.b.x&&piece.b.y===w.b.y?w.thickness/2:0;
+          const len=Math.hypot(piece.b.x-piece.a.x,piece.b.y-piece.a.y)+startCap+endCap;
+          const shift=(endCap-startCap)/2;
+          this.box(root,m(isHorizontal?len:w.thickness),m(piece.high-piece.low),m(isHorizontal?w.thickness:len),
+            m((piece.a.x+piece.b.x)/2+(isHorizontal?shift:0)),m((piece.low+piece.high)/2),m((piece.a.y+piece.b.y)/2+(isHorizontal?0:shift)),wallMat);
+          if(piece.low<ceilingHeight*1000&&piece.high>100)this.obstacles.push(segmentObstacle(piece.a,piece.b,w.thickness));
+        }
+        for(const o of building.openings.filter(o=>o.wallId===w.id)){
+          const u=this.makeOpening(root,building,w,o,white,wood,glass,metal);
+          u.state=oldStates.get(u.id)?.state??'closed';u.passiveOpen=oldStates.get(u.id)?.passiveOpen??false;this.units.set(u.id,u);
+        }
+      }
+    }
+    for(const a of accesses){const unit=this.makeHatch(root,a,attic?0:m(building.wallHeight),m(building.wallHeight),wood,metal);unit.state=oldStates.get(unit.id)?.state??'closed';this.units.set(unit.id,unit);}
+    if(first){
+      if(attic)this.setMode('orbit');
+      else this.resetCamera();
+    }
+    if(this.mode==='walk'&&attic)this.setMode('orbit');
+  }
+  private makeOpening(root:T.Group,building:Building,w:Wall,o:Opening,frameMat:T.Material,wood:T.Material,glass:T.Material,metal:T.Material):Unit{
+    const n=inwardNormal(building,w),frame=openingFrame(building,w,o);
+    const turn=(from:Point,to:Point)=>Math.atan2(-(to.y-from.y),to.x-from.x);
+    const closedAngle=turn(frame.a,frame.b);
+    const fixture=new T.Group();fixture.position.set(m(frame.a.x),m(o.sill),m(frame.a.y));fixture.rotation.y=closedAngle;root.add(fixture);
+    const width=m(o.width),height=m(o.height),trim=.045;
+    this.box(fixture,trim,height,.08,trim/2,height/2,0,frameMat,o.id);
+    this.box(fixture,trim,height,.08,width-trim/2,height/2,0,frameMat,o.id);
+    this.box(fixture,width,trim,.08,width/2,height-trim/2,0,frameMat,o.id);
+    if(o.kind==='window')this.box(fixture,width,trim,.08,width/2,trim/2,0,frameMat,o.id);
+    const defined=openingLeaves(building,w,o);
+    const leaves=defined.length?defined:[{hinge:frame.a,latch:frame.b,tip:{x:frame.a.x+n.x*o.width,y:frame.a.y+n.y*o.width},passive:false,sweep:0}];
+    const parts:Unit['parts']=[];
+    for(const leaf of leaves){
+      const len=m(Math.hypot(leaf.latch.x-leaf.hinge.x,leaf.latch.y-leaf.hinge.y));
+      const hinge=new T.Group();hinge.position.set(m(leaf.hinge.x),m(o.sill),m(leaf.hinge.y));root.add(hinge);
+      const closed=turn(leaf.hinge,leaf.latch),open=closed+normalAngle(turn(leaf.hinge,leaf.tip)-closed);hinge.rotation.y=closed;
+      const tilt=new T.Group();hinge.add(tilt);
+      if(o.kind==='door'){
+        this.box(tilt,len-.035,height-.035,.045,len/2,height/2,0,wood,o.id).userData.passive=leaf.passive;
+        if(!leaf.passive||o.operation?.type==='asymmetric-double'&&o.operation.passiveHandle)this.box(tilt,.12,.028,.12,len-.10,Math.min(1.05,height*.52),0,metal,o.id);
+      }else{
+        this.box(tilt,len-.06,height-.07,.025,len/2,height/2,0,glass,o.id);
+        this.box(tilt,.05,height,.065,.025,height/2,0,frameMat,o.id);
+        this.box(tilt,.05,height,.065,len-.025,height/2,0,frameMat,o.id);
+        this.box(tilt,len,.05,.065,len/2,.025,0,frameMat,o.id);
+        this.box(tilt,len,.05,.065,len/2,height-.025,0,frameMat,o.id);
+      }
+      parts.push({pivot:hinge,closed,open,tilt:o.kind==='window'?tilt:undefined,passive:leaf.passive,length:len,collision:o.kind==='door'?segmentObstacle(leaf.hinge,leaf.latch,w.thickness):undefined,tiltSign:Math.sign(Math.sin(open-closed))||1});
+    }
+    return {id:o.id,kind:o.kind,parts,state:'closed',openable:true,obstacle:o.kind==='door'?doorObstacle(w,o):undefined,passiveOpen:false,passiveOpenable:o.operation?.type==='asymmetric-double'&&o.operation.passiveOpenable,canTilt:o.operation?.type==='tilt-turn'};
+  }
+  private makeHatch(root:T.Group,a:AtticAccess,y:number,dropHeight:number,wood:T.Material,metal:T.Material):Unit{
+    const fold=new T.Group();fold.position.set(m(a.x+a.width/2),y,m(a.y));root.add(fold);
+    const w=m(a.width),d=m(a.depth);
+    this.box(fold,w,.06,d,0,-.015,d/2,wood,a.id);
+    const ladder=new T.Group();fold.add(ladder);
+    // A deliberately schematic ladder; not a clearance or load-bearing simulation.
+    const length=dropHeight/Math.sin(1.1);this.box(ladder,.07,.07,length,-w*.31,.07,length/2,wood,a.id);
+    this.box(ladder,.07,.07,length,w*.31,.07,length/2,wood,a.id);
+    for(let i=1;i<9;i++)this.box(ladder,w*.62,.055,.06,0,.07,length*i/9,metal,a.id);
+    ladder.visible=false;
+    return {id:a.id,kind:'ladder',parts:[],state:'closed',fold,ladder,openable:true};
+  }
+  resetCamera(){
+    if(!this.building)return;const b=outerBoundsOf(this.building),x=m(b.x+b.width/2),z=m(b.y+b.height/2),size=m(Math.max(b.width,b.height));
+    if(this.mode==='walk'){
+      const door=this.building.openings.find(o=>o.kind==='door'&&wallsOf(this.building!).some(w=>w.id===o.wallId&&w.roomIds.length===1));
+      const wall=door&&wallsOf(this.building).find(w=>w.id===door.wallId);
+      if(door&&wall){const c=pointAlong(wall,door.offset+door.width/2),n=inwardNormal(this.building,wall);
+        this.camera.position.set(m(c.x-n.x*(wall.thickness/2+1400)),ceilingHeight,m(c.y-n.y*(wall.thickness/2+1400)));
+        this.yaw=Math.atan2(-n.x,-n.y);this.pitch=-.02;
+      }else{this.camera.position.set(x,ceilingHeight,z+size/2+2);this.yaw=0;this.pitch=0;}
+      this.applyLook();
+    }else{
+      this.orbit.target.set(x,.7,z);this.camera.position.set(x+size*.8,size*.80,z+size*.85);this.orbit.update();
+    }
+  }
+  setMode(mode:Mode){this.mode=this.isAttic?'orbit':mode;this.orbit.enabled=this.mode==='orbit';if(this.ceiling)this.ceiling.visible=this.mode==='walk';this.keyset.clear();this.resetCamera();}
+  private applyLook(){this.euler.set(this.pitch,this.yaw,0,'YXZ');this.camera.quaternion.setFromEuler(this.euler);}
+  private hit(x?:number,y?:number){
+    if(!this.model)return undefined;
+    const rect=this.renderer.domElement.getBoundingClientRect();
+    this.ray.setFromCamera(new T.Vector2(x===undefined?0:((x-rect.left)/rect.width)*2-1,y===undefined?0:1-((y-rect.top)/rect.height)*2),this.camera);
+    const hits=this.ray.intersectObject(this.model,true);
+    for(const hit of hits){
+      if(this.mode==='walk'&&hit.distance>3.5)break;
+      let object:T.Object3D|null=hit.object,visible=true;
+      while(object){if(!object.visible){visible=false;break;}object=object.parent;}
+      if(!visible)continue;
+      const id=hit.object.userData.unit as string|undefined;
+      if(id){const unit=this.units.get(id);if(unit)return {unit,passive:hit.object.userData.passive===true};}
+      // A wall in front of a leaf is not clickable through.
+      if(hit.object instanceof T.Mesh&&!(hit.object.material instanceof T.Material&&hit.object.material.transparent))break;
+    }
+  }
+  toggle(tilt=false,x?:number,y?:number){
+    const hit=this.hit(x,y);if(!hit){this.stateMessage('no-target');return;}
+    const {unit,passive}=hit;
+    if(unit.kind==='door'&&unit.passiveOpenable&&(passive||tilt)){unit.passiveOpen=!unit.passiveOpen;this.stateMessage(unit.passiveOpen?'opened':'closed');return;}
+    unit.state=tilt&&unit.canTilt?(unit.state==='tilted'?'closed':'tilted'):(unit.state==='closed'?'open':'closed');
+    this.stateMessage(unit.state==='closed'?'closed':unit.state==='tilted'?'tilted':'opened');
+  }
+  private down=(e:PointerEvent)=>{
+    this.renderer.domElement.focus();if(e.button!==0)return;
+    this.drag={x:e.clientX,y:e.clientY,startX:e.clientX,startY:e.clientY,id:e.pointerId};
+    if(this.mode==='walk')this.renderer.domElement.setPointerCapture(e.pointerId);
+  };
+  private move=(e:PointerEvent)=>{
+    if(this.mode!=='walk'||!this.drag||this.drag.id!==e.pointerId)return;
+    this.yaw-= (e.clientX-this.drag.x)*.004;this.pitch=T.MathUtils.clamp(this.pitch-(e.clientY-this.drag.y)*.004,-1.45,1.45);
+    this.drag.x=e.clientX;this.drag.y=e.clientY;this.applyLook();
+  };
+  private up=(e:PointerEvent)=>{
+    if(this.drag&&this.drag.id===e.pointerId&&Math.hypot(e.clientX-this.drag.startX,e.clientY-this.drag.startY)<5)this.toggle(e.shiftKey,e.clientX,e.clientY);
+    this.drag=null;
+  };
+  private cancel=()=>{this.drag=null;};private blur=()=>{this.keyset.clear();this.drag=null;};
+  private keyDown=(e:KeyboardEvent)=>{
+    if(this.mode!=='walk')return;
+    const key=e.key.toLowerCase();
+    if(['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright','e','t'].includes(key)){
+      e.preventDefault();this.keyset.add(key);
+      if(!e.repeat&&key==='e')this.toggle();
+      if(!e.repeat&&key==='t')this.toggle(true);
+    }
+  };
+  private keyUp=(e:KeyboardEvent)=>{this.keyset.delete(e.key.toLowerCase());};
+  private tick=(now:number)=>{
+    if(this.disposed)return;
+    const dt=Math.min(.05,Math.max(0,(now-(this.last||now))/1000));this.last=now;
+    const lerp=1-Math.exp(-dt*12);
+    for(const u of this.units.values()){
+      for(const leaf of u.parts){
+        const leafOpened=leaf.passive?u.passiveOpen:u.state==='open';
+        const angle=leafOpened?leaf.open:leaf.closed;
+        leaf.pivot.rotation.y+=normalAngle(angle-leaf.pivot.rotation.y)*lerp;
+        if(leaf.tilt)leaf.tilt.rotation.x+=((u.state==='tilted'?-.22*leaf.tiltSign:0)-leaf.tilt.rotation.x)*lerp;
+      }
+      if(u.fold){u.fold.rotation.x+=((u.state==='open'?1.1:0)-u.fold.rotation.x)*lerp;if(u.ladder)u.ladder.visible=u.state==='open'||u.fold.rotation.x>.08;}
+    }
+    if(this.mode==='orbit')this.orbit.update();
+    else{
+      const k=this.keyset,f=Number(k.has('w')||k.has('arrowup'))-Number(k.has('s')||k.has('arrowdown')),s=Number(k.has('d')||k.has('arrowright'))-Number(k.has('a')||k.has('arrowleft'));
+      if(f||s){
+        const v=new T.Vector3(-Math.sin(this.yaw)*f+Math.cos(this.yaw)*s,0,-Math.cos(this.yaw)*f-Math.sin(this.yaw)*s).normalize().multiplyScalar(dt*1500);
+        const barriers=[...this.obstacles];
+        for(const u of this.units.values())if(u.kind==='door'){
+          for(const leaf of u.parts){
+            if(!leaf.collision)continue;
+            const angle=leaf.pivot.rotation.y;
+            if(Math.abs(normalAngle(angle-leaf.closed))<.15){barriers.push(leaf.collision);continue;}
+            const a={x:leaf.pivot.position.x*1000,y:leaf.pivot.position.z*1000},b={x:a.x+Math.cos(angle)*leaf.length*1000,y:a.y-Math.sin(angle)*leaf.length*1000};
+            barriers.push({minX:Math.min(a.x,b.x)-25,maxX:Math.max(a.x,b.x)+25,minY:Math.min(a.y,b.y)-25,maxY:Math.max(a.y,b.y)+25});
+          }
+        }
+        const next=walkStep({x:this.camera.position.x*1000,y:this.camera.position.z*1000},{x:v.x,y:v.z},220,barriers);
+        this.camera.position.set(m(next.x),ceilingHeight,m(next.y));
+      }
+    }
+    this.renderer.render(this.scene,this.camera);this.frame=requestAnimationFrame(this.tick);
+  };
+  dispose(){
+    if(this.disposed)return;this.disposed=true;cancelAnimationFrame(this.frame);this.observer.disconnect();this.orbit.dispose();
+    const c=this.renderer.domElement;c.removeEventListener('pointerdown',this.down);c.removeEventListener('pointermove',this.move);c.removeEventListener('pointerup',this.up);
+    c.removeEventListener('pointercancel',this.cancel);c.removeEventListener('keydown',this.keyDown);c.removeEventListener('keyup',this.keyUp);c.removeEventListener('blur',this.blur);
+    this.disposeObject(this.scene);this.renderer.dispose();c.remove();
+  }
+}
