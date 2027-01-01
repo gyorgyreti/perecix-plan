@@ -1,4 +1,5 @@
 <script lang="ts">
+  import {planSymbol} from './model/object-catalog/symbol.mjs';
   import type {PlacedObject} from './model/placed-objects';
   import { divisions } from './model/catalog';
   import { outerBoundsOf, wallsOf, pointAlong, wallPath, wallStrokePaths, roomNetArea, netRoomDimensions, displayRoomOutline, roomLabelBox, openingFrame, openingLeaves, type AtticAccess, type Building,type ChimneyView,annexLadderPlans, externalStairPlans } from './model/building';
@@ -33,12 +34,17 @@
   {/each}
   {#if annotations.objects}
   {#each objects as object(object.item.id)}
+    {const symbol=$derived(planSymbol(object.item.type,object.item.parameters))}
     <g class="placed-object" transform={`translate(${object.position.x} ${object.position.y}) rotate(${object.item.rotation})`} pointer-events="none">
       <title>{object.label.split('|')[locale==='hu'?0:1]} · {object.item.id}</title>
+      {#if symbol}
+        {#each symbol as path}<path d={path.d} fill={path.fill} stroke={path.stroke} stroke-width={path.strokeWidth} stroke-linejoin="round"/>{/each}
+      {:else}
       {#each [...object.parts].sort((a,b)=>a.z+a.h-b.z-b.h) as part}
         {#if part.oval}<ellipse cx={part.x+part.w/2} cy={part.y+part.d/2} rx={part.w/2} ry={part.d/2} fill={part.color} opacity={part.opacity}/>
         {:else}<rect x={part.x} y={part.y} width={part.w} height={part.d} fill={part.color} opacity={part.opacity}/>{/if}
       {/each}
+      {/if}
     </g>
   {/each}
   {/if}

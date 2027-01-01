@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { parts } from './geometry.mjs';
+import { planSymbol } from './symbol.mjs';
 import { catalog, categories } from './catalog.mjs';
 // Decorative pieces may intentionally layer on a shared plane. Resolve precisely
 // those overlapping same-facing surfaces deterministically, without moving model dimensions.
@@ -50,7 +51,8 @@ export function dispose(group) {
     if (o.material) for (const m of [o.material].flat()) m.dispose();
   });
 }
-export function projection(shapes) {
+export function projection(shapes,symbol=null) {
+  if(symbol)return symbol.map(p=>{const el=document.createElementNS('http://www.w3.org/2000/svg','path');for(const [k,v] of Object.entries({d:p.d,fill:p.fill,stroke:p.stroke,'stroke-width':p.strokeWidth,'stroke-linejoin':'round'}))el.setAttribute(k,String(v));return el;});
   return shapes
     .slice()
     .sort((a, b) => a.z + a.h - b.z - b.h)
@@ -70,7 +72,7 @@ export const household = {
   items: catalog,
   preview(o, p) {
     const shapes = parts(o, p);
-    return { group: model(shapes), plan: projection(shapes) };
+    return { group: model(shapes), plan: projection(shapes,planSymbol(o.id,p)) };
   },
 };
 
@@ -93,6 +95,6 @@ export function placedPreview(item, { levels, services = [] }) {
     group,
     levelId: pos.levelId,
     transform: 'translate(' + pos.x + ' ' + pos.y + ') rotate(' + item.rotation + ')',
-    plan: () => projection(shapes),
+    plan: () => projection(shapes,planSymbol(o.id,item.parameters)),
   };
 }
