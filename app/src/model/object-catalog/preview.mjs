@@ -1,3 +1,4 @@
+import {sanitary} from './models/sanitary.mjs';
 import * as T from 'three';
 import { parts } from './geometry.mjs';
 import { planSymbol } from './symbol.mjs';
@@ -23,7 +24,9 @@ export function coplanarDepthRanks(shapes) {
   }
   return ranks;
 }
-export function model(shapes) {
+export function model(shapes, {quality='visual'}={}) {
+  const {id,p}=shapes.design??{};
+  if(['bath','basin','corner-bath','wc','tap','bath-vanity','sink'].includes(id))return sanitary(id,p,quality);
   const group = new T.Group();
   const ranks=coplanarDepthRanks(shapes);
   for (const [index,s] of shapes.entries()) {

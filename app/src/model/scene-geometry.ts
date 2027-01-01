@@ -31,6 +31,13 @@ export function doorObstacle(wall:Wall,opening:Opening):Obstacle{
 export function objectObstacles(parts:ShapePart[],position:Point&{z:number},rotation:number,walkerHeight:number):Obstacle[]{
   const t=rotation*Math.PI/180,c=Math.cos(t),s=Math.sin(t),axisAligned=Math.abs(Math.sin(t*2))<.000001;
   const world=(x:number,y:number)=>({x:position.x+x*c-y*s,y:position.y+x*s+y*c});
+  const outline=parts[0]?.outline;
+  if(outline){
+    const first=parts[0];
+    if(position.z>=walkerHeight||position.z+first.h<=100)return [];
+    const polygon=outline.map(([x,y])=>world(x,y));
+    return [{polygon,minX:Math.min(...polygon.map(q=>q.x)),maxX:Math.max(...polygon.map(q=>q.x)),minY:Math.min(...polygon.map(q=>q.y)),maxY:Math.max(...polygon.map(q=>q.y)),clearanceScale:.75}];
+  }
   return parts.filter(p=>position.z+p.z<walkerHeight&&position.z+p.z+p.h>100&&p.opacity>.05).map(p=>{
     const polygon=p.oval?Array.from({length:48},(_,i)=>{const a=i*Math.PI/24;return world(p.x+p.w/2+p.w*Math.cos(a)/2,p.y+p.d/2+p.d*Math.sin(a)/2);}):[world(p.x,p.y),world(p.x+p.w,p.y),world(p.x+p.w,p.y+p.d),world(p.x,p.y+p.d)];
     const bounds={minX:Math.min(...polygon.map(q=>q.x)),maxX:Math.max(...polygon.map(q=>q.x)),minY:Math.min(...polygon.map(q=>q.y)),maxY:Math.max(...polygon.map(q=>q.y))};

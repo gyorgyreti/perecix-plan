@@ -354,5 +354,9 @@ export function parts(def, input = {}) {
     default:
       throw new Error(def.kind);
   }
+  if(id==='corner-bath'){
+    out[0].outline=[[0,0],...Array.from({length:65},(_,i)=>[w*Math.cos(i*Math.PI/128),d*Math.sin(i*Math.PI/128)])];
+  }
+  Object.defineProperty(out, "design", {value:{id,p}});
   return out;
 }

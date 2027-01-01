@@ -1,0 +1,93 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as T from 'three';
+import { catalog, resolve } from '../src/model/object-catalog/catalog.mjs';
+import { parts } from '../src/model/object-catalog/geometry.mjs';
+import { model, dispose } from '../src/model/object-catalog/preview.mjs';
+import { planSymbol } from '../src/model/object-catalog/symbol.mjs';
+import { objectObstacles, penetrationDepth } from '../src/model/scene-geometry.ts';
+const get = (id) => catalog.find((o) => o.id === id);
+const near = (a, b) => assert.ok(Math.abs(a - b) < 0.002, a + ' vs ' + b);
+test('sofa plan, orthographic projection and collision agree in local mm after rotation', () => {
+  for (const layout of ['straight', 'L'])
+    for (const side of ['left', 'right'])
+      for (const seats of [3, 5, 8])
+        for (const angle of [0, 90, 137, 270]) {
+          const width = 2600,
+            depth = 1030,
+            p = { width, depth, layout, side, seats };
+          const s = parts(get('sofa'), p),
+            g = model(s);
+          const theta = T.MathUtils.degToRad(angle);
+          g.rotation.y = -theta;
+          g.position.set(123, 0, -456);
+          g.updateMatrixWorld();
+          const camera = new T.OrthographicCamera(0, width, 0, -depth, 1, 4000);
+          camera.position.set(123, 2500, -456);
+          camera.up.set(Math.sin(theta), 0, -Math.cos(theta));
+          camera.lookAt(123, 0, -456);
+          camera.updateMatrixWorld();
+          const projected = new T.Box3();
+          for (const mesh of g.children) {
+            const v = mesh.geometry.attributes.position;
+            for (let i = 0; i < v.count; i++)
+              projected.expandByPoint(
+                mesh.localToWorld(new T.Vector3().fromBufferAttribute(v, i)).project(camera),
+              );
+          }
+          near(projected.min.x, -1);
+          near(projected.max.x, 1);
+          near(projected.min.y, -1);
+          near(projected.max.y, 1);
+          const outline = planSymbol('sofa', p)[0].d;
+          const vertices = Array.from(outline.matchAll(/Q([\d.]+) ([\d.]+)/g), (m) => [+m[1], +m[2]]);
+          near(Math.max(...vertices.map((v) => v[1])), depth);
+          near(Math.max(...vertices.map((v) => v[0])), width);
+          const obstacles = objectObstacles(s, { x: 123, y: -456, z: 0 }, angle, 1700);
+          for (let i = 0; i < seats; i++) {
+            const x = ((i + 0.5) * width) / seats;
+            const extended = layout === 'straight' || i === (side === 'left' ? 0 : seats - 1);
+            const edge = extended ? depth : 0.55 * depth;
+            const crossings = vertices.filter(([a, b], j) => {
+              const [u, v] = vertices[(j + 1) % vertices.length];
+              return b === v && x > Math.min(a, u) && x < Math.max(a, u);
+            });
+            near(Math.max(...crossings.map((v) => v[1])), edge);
+            for (const delta of [-5, 5]) {
+              const point = g.localToWorld(new T.Vector3(x, 1800, edge + delta));
+              const hit =
+                new T.Raycaster(point, new T.Vector3(0, -1, 0)).intersectObjects(g.children).length > 0;
+              assert.equal(hit, delta < 0);
+              assert.equal(
+                obstacles.some((o) => penetrationDepth({ x: point.x, y: point.z }, 1, o) > 0),
+                hit,
+              );
+            }
+          }
+          dispose(g);
+        }
+});
+test('sanitary shells have recessed surfaces, exact extents and smooth normals in both modes', () => {
+  for (const id of ['bath', 'basin', 'corner-bath', 'bath-vanity', 'sink', 'wc', 'tap'])
+    for (const quality of ['fast', 'visual']) {
+      const o = get(id),
+        p = resolve(o.fields),
+        group = model(parts(o, p), { quality });
+      const b = new T.Box3().setFromObject(group);
+      near(b.min.length(), 0);
+      near(b.max.distanceTo(new T.Vector3(p.width, p.height, p.depth)), 0);
+      for (const m of group.children) assert.ok(m.geometry.attributes.normal.array.every(Number.isFinite));
+      if (id !== 'tap') {
+        const ray = new T.Raycaster(
+          new T.Vector3(p.width * 0.44, p.height * 2, p.depth * 0.51),
+          new T.Vector3(0, -1, 0),
+        );
+        const hit = ray.intersectObjects(group.children)[0];
+        assert.ok(hit && hit.point.y < p.height * (id === 'bath-vanity' ? 0.82 : 0.5), id);
+      }
+      dispose(group);
+    }
+  const obs = objectObstacles(parts(get('corner-bath')), { x: 0, y: 0, z: 0 }, 0, 1600);
+  assert.equal(obs.length, 1);
+  assert.equal(penetrationDepth({ x: 1100, y: 1100 }, 5, obs[0]), 0);
+});
