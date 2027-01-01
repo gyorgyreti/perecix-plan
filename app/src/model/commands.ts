@@ -26,6 +26,9 @@ function openingDetail(key:string,value:unknown){
   if(op.type==='tilt-turn'){
     exact(op,['type','hingeSide','direction','view']);
     if(!['left','right'].includes(op.hingeSide as string)||op.direction!=='inward'||op.view!=='inside')throw new Error('invalid-command');
+  }else if(op.type==='double-casement'){
+    exact(op,['type','direction','view','handles']);
+    if(op.direction!=='inward'||op.view!=='inside'||op.handles!=='both')throw new Error('invalid-command');
   }else if(op.type==='asymmetric-double'){
     exact(op,['type','passiveSide','passiveWidth','passiveOpenable','passiveHandle','direction','view']);
     if(!['left','right'].includes(op.passiveSide as string)||op.direction!=='inward'||op.view!=='outside')throw new Error('invalid-command');

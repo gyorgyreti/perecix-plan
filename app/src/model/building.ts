@@ -3,6 +3,7 @@
 export type Room = { id: string; name: string; x: number; y: number; width: number; depth: number; outline?: Point[] };
 export type OpeningOperation =
   | {type:'tilt-turn';hingeSide:'left'|'right';direction:'inward';view:'inside'}
+  | {type:'double-casement';direction:'inward';view:'inside';handles:'both'}
   | {type:'asymmetric-double';passiveSide:'left'|'right';passiveWidth:number;passiveOpenable:boolean;passiveHandle:boolean;direction:'inward';view:'outside'};
 export type Opening = { id: string; wallId: string; kind: 'door' | 'window' | 'passage'; offset: number; width: number; sill: number; height: number; operation?:OpeningOperation; framePosition?:'exterior-face'|'center' };
 export type Building = { schema: 1; rooms: Room[]; openings: Opening[]; wallThickness: number; wallHeight: number; exteriorWallThickness?: number; levels?: Level[]; accesses?: AtticAccess[]; bays?: CurvedBay[] };
@@ -101,6 +102,20 @@ export function wallPolyline(w:Wall,start=0,end=w.length):Point[]{
 export function wallPath(w:Wall,start=0,end=w.length):string{
   return wallPolyline(w,start,end).map((p,i)=>`${i?'L':'M'}${p.x} ${p.y}`).join(' ');
 }
+// Paint the three portions of a bay host as one uninterrupted stroke, so
+// independent square caps cannot protrude at the circular-to-straight junction.
+export function wallStrokePaths(building:Building,walls=wallsOf(building)){
+  const grouped=new Set<string>(),result:{id:string;thickness:number;path:string}[]=[];
+  for(const bay of building.bays??[]){
+    const chain=[bay.wallId,`${bay.id}:arc`,`${bay.wallId}:after-${bay.id}`].map(id=>walls.find(w=>w.id===id)).filter((w):w is Wall=>!!w);
+    if(chain.length!==3)continue;
+    for(const w of chain)grouped.add(w.id);
+    const points=chain.flatMap((w,i)=>wallPolyline(w).slice(i?1:0));
+    result.push({id:bay.id,thickness:chain[0].thickness,path:points.map((p,i)=>`${i?'L':'M'}${p.x} ${p.y}`).join(' ')});
+  }
+  for(const w of walls)if(!grouped.has(w.id))result.push({id:w.id,thickness:w.thickness,path:wallPath(w)});
+  return result;
+}
 export function displayRoomOutline(building:Building,r:Room):Point[]{
   const pts=roomOutline(r),base=baseWallsOf(building);
   const bays=(building.bays??[]).flatMap(bay=>{
@@ -163,7 +178,7 @@ function rectangleInside(a:Cell,r:Room,walls:Wall[]):boolean{
   });
 }
 function cleanOperation(op:OpeningOperation):OpeningOperation{
-  return op.type==='tilt-turn'?{type:op.type,hingeSide:op.hingeSide,direction:op.direction,view:op.view}:
+  return op.type==='tilt-turn'?{type:op.type,hingeSide:op.hingeSide,direction:op.direction,view:op.view}:op.type==='double-casement'?{type:op.type,direction:op.direction,view:op.view,handles:op.handles}:
     {type:op.type,passiveSide:op.passiveSide,passiveWidth:op.passiveWidth,passiveOpenable:op.passiveOpenable,passiveHandle:op.passiveHandle,direction:op.direction,view:op.view};
 }
 export function inwardNormal(building:Building,w:Wall):Point{
@@ -192,6 +207,7 @@ export function openingLeaves(building:Building,w:Wall,o:Opening,frameDepth=0):{
     const hingeAtA=op.hingeSide==='left'?insideLeftAtA:!insideLeftAtA;
     return [hingeAtA?leaf(a,b,false):leaf(b,a,false)];
   }
+  if(op.type==='double-casement'){const joint={x:(a.x+b.x)/2,y:(a.y+b.y)/2};return [leaf(a,joint,false),leaf(b,joint,true)];}
   const outsideLeftAtA=!insideLeftAtA;
   const passiveAtA=op.passiveSide==='left'?outsideLeftAtA:!outsideLeftAtA;
   const ratio=op.passiveWidth/o.width,split=passiveAtA?ratio:1-ratio;
@@ -288,6 +304,7 @@ export function validate(building: Building): void {
       const op=o.operation;
       requireValid(op&&w?.roomIds.length===1&&op.direction==='inward');
       if(op.type==='tilt-turn')requireValid(o.kind==='window'&&op.view==='inside'&&(op.hingeSide==='left'||op.hingeSide==='right'));
+      else if(op.type==='double-casement')requireValid(o.kind==='window'&&op.view==='inside'&&op.handles==='both');
       else if(op.type==='asymmetric-double')requireValid(o.kind==='door'&&op.view==='outside'&&(op.passiveSide==='left'||op.passiveSide==='right')&&integer(op.passiveWidth,200,o.width-200)&&typeof op.passiveOpenable==='boolean'&&typeof op.passiveHandle==='boolean');
       else requireValid(false);
     }

@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {sampleBuilding,emptyBuilding,validate,applyCommand,wallsOf,encode,decode,roomArea,netRoomArea,netRoomDimensions,outerBoundsOf,coreBoundsOf,displayRoomOutline,roomNetArea,wallPolyline,openingFrame,openingLeaves,pointAlong} from '../src/model/building.ts';
+import {sampleBuilding,emptyBuilding,validate,applyCommand,wallsOf,encode,decode,roomArea,netRoomArea,netRoomDimensions,outerBoundsOf,coreBoundsOf,displayRoomOutline,wallStrokePaths,roomNetArea,wallPolyline,openingFrame,openingLeaves,pointAlong} from '../src/model/building.ts';
 test('sample is valid, shared edge is a single wall, area is metric',()=>{
   const b=sampleBuilding(); validate(b); assert.equal(wallsOf(b).length,7);
   const shared=wallsOf(b).find(w=>w.roomIds.length===2);
@@ -175,6 +175,7 @@ test('a circular external bay preserves core dimensions and replaces the chord w
   assert.equal(wallsOf(b).find(w=>w.id==='room-1:west:after-bow').length,1000);
   assert.ok(displayRoomOutline(b,b.rooms[0]).some(p=>p.x<-990));
   assert.ok(wallPolyline(arc).length>=30);
+  const strokes=wallStrokePaths(b);assert.equal(strokes.length,wallsOf(b).length-2);assert.equal(strokes.find(p=>p.id==='bow').path.split('M').length,2);
   assert.ok(roomNetArea(b,b.rooms[0])>roomNetArea(base,base.rooms[0]));
   const withWindow=applyCommand(b,{type:'addOpening',opening:{id:'bay-window',wallId:arc.id,kind:'window',offset:1000,width:650,sill:900,height:1200}});
   assert.deepEqual(decode(encode(withWindow)),withWindow);
@@ -182,4 +183,16 @@ test('a circular external bay preserves core dimensions and replaces the chord w
   assert.throws(()=>applyCommand(base,{type:'addBay',bay:{...bay,wallId:'room-1:east'}}));
   assert.throws(()=>applyCommand(base,{type:'addBay',bay:{...bay,rise:1100}}));
   assert.deepEqual(applyCommand(b,{type:'removeBay',id:'bow'}),base);
+});
+
+test('double casement has independent opposite hinges and both handles',()=>{
+  const base=sampleBuilding();
+  const operation={type:'double-casement',direction:'inward',view:'inside',handles:'both'};
+  const b=applyCommand(base,{type:'updateOpening',id:'window-1',patch:{operation}});
+  const o=b.openings.find(o=>o.id==='window-1'),w=wallsOf(b).find(w=>w.id===o.wallId);
+  const [a,c]=openingLeaves(b,w,o);
+  assert.deepEqual(a.latch,c.latch);assert.notDeepEqual(a.hinge,c.hinge);
+  assert.ok(a.tip.y>a.hinge.y&&c.tip.y>c.hinge.y);
+  assert.deepEqual(decode(encode(b)),b);
+  assert.throws(()=>applyCommand(base,{type:'updateOpening',id:'door-1',patch:{operation}}));
 });

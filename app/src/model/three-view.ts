@@ -81,11 +81,14 @@ export class ThreePlanView{
     }
     const walls=wallsOf(building);
     if(!attic){
+      const junctions=walls.filter(w=>w.curve).flatMap(w=>[w.a,w.b].map(p=>({p,t:w.thickness})));
+      const joins=(p:Point)=>junctions.some(j=>j.p.x===p.x&&j.p.y===p.y);
+      for(const j of junctions){const column=new T.Mesh(new T.CylinderGeometry(m(j.t/2),m(j.t/2),m(building.wallHeight),24),wallMat);column.position.set(m(j.p.x),m(building.wallHeight/2),m(j.p.y));root.add(column);}
       for(const w of walls){
         for(const piece of wallPieces(building,w)){
           const dx=piece.b.x-piece.a.x,dz=piece.b.y-piece.a.y,d=Math.hypot(dx,dz);
-          const startCap=piece.a.x===w.a.x&&piece.a.y===w.a.y?w.thickness/2:w.curve?12:0;
-          const endCap=piece.b.x===w.b.x&&piece.b.y===w.b.y?w.thickness/2:w.curve?12:0;
+          const startCap=piece.a.x===w.a.x&&piece.a.y===w.a.y?(joins(piece.a)?0:w.thickness/2):w.curve?12:0;
+          const endCap=piece.b.x===w.b.x&&piece.b.y===w.b.y?(joins(piece.b)?0:w.thickness/2):w.curve?12:0;
           const shift=(endCap-startCap)/2;
           const mesh=this.box(root,m(d+startCap+endCap),m(piece.high-piece.low),m(w.thickness),
             m((piece.a.x+piece.b.x)/2+dx/d*shift),m((piece.low+piece.high)/2),m((piece.a.y+piece.b.y)/2+dz/d*shift),wallMat);
@@ -130,15 +133,16 @@ export class ThreePlanView{
         this.box(tilt,len-.035,height-.035,.045,len/2,height/2,0,wood,o.id).userData.passive=leaf.passive;
         if(!leaf.passive||o.operation?.type==='asymmetric-double'&&o.operation.passiveHandle)this.box(tilt,.12,.028,.12,len-.10,Math.min(1.05,height*.52),0,metal,o.id);
       }else{
-        this.box(tilt,len-.06,height-.07,.025,len/2,height/2,0,glass,o.id);
+        this.box(tilt,len-.06,height-.07,.025,len/2,height/2,0,glass,o.id).userData.passive=leaf.passive;
         this.box(tilt,.05,height,.065,.025,height/2,0,frameMat,o.id);
         this.box(tilt,.05,height,.065,len-.025,height/2,0,frameMat,o.id);
         this.box(tilt,len,.05,.065,len/2,.025,0,frameMat,o.id);
         this.box(tilt,len,.05,.065,len/2,height-.025,0,frameMat,o.id);
+        if(o.operation?.type==='double-casement')this.box(tilt,.028,.12,.08,len-.10,height/2,0,metal,o.id).userData.passive=leaf.passive;
       }
       parts.push({pivot:hinge,closed,open,tilt:o.kind==='window'?tilt:undefined,passive:leaf.passive,length:len,collision:o.kind==='door'?segmentObstacle(leaf.hinge,leaf.latch,w.thickness):undefined,tiltSign:Math.sign(Math.sin(open-closed))||1});
     }
-    return {id:o.id,kind:o.kind==='window'?'window':'door',parts,state:'closed',openable:true,obstacle:o.kind==='door'?doorObstacle(w,o):undefined,passiveOpen:false,passiveOpenable:o.operation?.type==='asymmetric-double'&&o.operation.passiveOpenable,canTilt:o.operation?.type==='tilt-turn'};
+    return {id:o.id,kind:o.kind==='window'?'window':'door',parts,state:'closed',openable:true,obstacle:o.kind==='door'?doorObstacle(w,o):undefined,passiveOpen:false,passiveOpenable:o.operation?.type==='double-casement'||o.operation?.type==='asymmetric-double'&&o.operation.passiveOpenable,canTilt:o.operation?.type==='tilt-turn'};
   }
   private makeHatch(root:T.Group,a:AtticAccess,y:number,dropHeight:number,wood:T.Material,metal:T.Material):Unit{
     const fold=new T.Group();fold.position.set(m(a.x+a.width/2),y,m(a.y));root.add(fold);
@@ -187,7 +191,7 @@ export class ThreePlanView{
   toggle(tilt=false,x?:number,y?:number){
     const hit=this.hit(x,y);if(!hit){this.stateMessage('no-target');return;}
     const {unit,passive}=hit;
-    if(unit.kind==='door'&&unit.passiveOpenable&&(passive||tilt)){unit.passiveOpen=!unit.passiveOpen;this.stateMessage(unit.passiveOpen?'opened':'closed');return;}
+    if(unit.passiveOpenable&&(passive||(unit.kind==='door'&&tilt))){unit.passiveOpen=!unit.passiveOpen;this.stateMessage(unit.passiveOpen?'opened':'closed');return;}
     unit.state=tilt&&unit.canTilt?(unit.state==='tilted'?'closed':'tilted'):(unit.state==='closed'?'open':'closed');
     this.stateMessage(unit.state==='closed'?'closed':unit.state==='tilted'?'tilted':'opened');
   }

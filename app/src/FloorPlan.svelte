@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { outerBoundsOf, wallsOf, pointAlong, wallPath, roomNetArea, netRoomDimensions, displayRoomOutline, roomLabelPoint, openingFrame, openingLeaves, type AtticAccess, type Building } from './model/building';
+  import { outerBoundsOf, wallsOf, pointAlong, wallPath, wallStrokePaths, roomNetArea, netRoomDimensions, displayRoomOutline, roomLabelPoint, openingFrame, openingLeaves, type AtticAccess, type Building } from './model/building';
   let { building, selected, roomLabel, select, locale, accesses=[] }: {building:Building; selected:string; roomLabel:(id:string)=>string;select:(id:string)=>void;locale:string;accesses?:AtticAccess[]}=$props();
   let bounds=$derived(outerBoundsOf(building));
   let walls=$derived(wallsOf(building));
@@ -23,8 +23,10 @@
     <text class="dimension" x={r.x+font*2.9} y={r.y+r.depth/2} font-size={font} text-anchor="middle" transform={`rotate(-90 ${r.x+font*2.9} ${r.y+r.depth/2})`}>↔ {units(net.depth)}</text>
     {/if}
   {/each}
+  {#each wallStrokePaths(building,walls) as stroke(stroke.id)}
+    <path d={stroke.path} fill="none" stroke="var(--text)" stroke-width={stroke.thickness} stroke-linecap="square" stroke-linejoin="round" pointer-events="none"/>
+  {/each}
   {#each walls as w(w.id)}
-    <path d={wallPath(w)} fill="none" stroke="var(--text)" stroke-width={w.thickness} stroke-linecap="square" stroke-linejoin="round" pointer-events="none"/>
     {#each building.openings.filter(o=>o.wallId===w.id) as o(o.id)}
       {const a=$derived(pointAlong(w,o.offset))}
       {const b=$derived(pointAlong(w,o.offset+o.width))}
