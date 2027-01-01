@@ -1,3 +1,4 @@
+import {finishes,outdoorKinds} from '../src/model/terrain.ts';
 import {catalog as objects, categories} from '../src/model/object-catalog/catalog.mjs';
 import {schema as technicalSchema} from '../src/model/object-catalog/technical.mjs';
 import {objectOperations} from '../src/model/object-catalog/commands.mjs';
@@ -17,6 +18,14 @@ const capabilities={tools:{}};
 const integer={type:'integer'}, str={type:'string'};
 const obj=(properties,required=Object.keys(properties))=>({type:'object',properties,required,additionalProperties:false});
 const kind=v=>({const:v,type:'string'});
+const terrainXY={x:integer,y:integer},estimated={type:'boolean'},finish={enum:finishes};
+const spot=obj({...terrainXY,z:integer,estimated});
+const list=(items,maxItems,minItems=0)=>({type:'array',items,minItems,maxItems});
+const terrainSchema={...obj({
+  boundary:list(spot,48,3),points:list(spot,128),finish,
+  surfaces:list(obj({id:str,kind:{enum:['walkway','driveway','area']},finish,estimated,outline:list(obj(terrainXY),48,3)}),64),
+  objects:list(obj({id:str,kind:{enum:outdoorKinds},...terrainXY,width:integer,depth:integer,height:integer,angle:integer,estimated}),200)
+}),description:'Replace entire site. Strictly convex rings without closing duplicate. Interior spots only. Integer mm, z relative to ground floor. Objects centered, clockwise degrees.'};
 const room=obj({id:str,name:str,x:integer,y:integer,width:integer,depth:integer});
 const patch=obj({name:str,x:integer,y:integer,width:integer,depth:integer},[]);
 const side={enum:['left','right']};
@@ -61,6 +70,7 @@ const command={oneOf:[
   obj({type:kind('addLevelOpening'),levelId:str,opening}),
   obj({type:kind('setOutbuildingAttic'),outbuildingId:str,attic:obj({id:str,name:str,rise:integer,doorId:str,doorWidth:integer,doorHeight:integer,ladderWidth:integer,dimensionsEstimated:{type:'boolean'}})}),
   obj({type:kind('removeOutbuildingAttic'),outbuildingId:str}),
+  obj({type:kind('setTerrain'),terrain:terrainSchema}),obj({type:kind('removeTerrain')}),
   obj({type:kind('upsertChimney'),chimney:obj({id:str,name:str,x:integer,y:integer,width:integer,depth:integer,baseLevelId:str,topElevation:integer,dimensionsEstimated:{type:'boolean'},material:{enum:['masonry','metal','concrete']},flueCount:integer,flueDiameter:integer,reference:str,status:{enum:['existing','new','removed','unknown']},isExternal:{type:'boolean'},loadBearing:{type:'boolean'},thermalTransmittance:{type:'number',minimum:0},fireRating:str,technicalDocument:{type:'string',pattern:'^https://'}},['id','name','x','y','width','depth','baseLevelId','topElevation','dimensionsEstimated'])}),
   obj({type:kind('removeChimney'),id:str}),
   obj({type:kind('addOutbuildingOpening'),outbuildingId:str,opening}),
