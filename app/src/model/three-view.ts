@@ -1,4 +1,4 @@
-import {clearance,toSite,roofVertices,type Roof} from './site';
+import {clearance,ladderGable,soffit,toSite,roofVertices,type Roof} from './site';
 import {Surfaces,taperArc,boxUV} from './materials/render';
 import {drawTerrain} from './terrain-view';
 import {radiatorDoorSide} from './object-catalog/door-side';
@@ -10,12 +10,12 @@ import {ladderAnchor,rectangleInside,allLevels,annexAtticLevel,annexLadderGeomet
 import {placedObjects,type PlacedObject} from './placed-objects';
 import {model as objectModel} from './object-catalog/preview.mjs';
 import {routeColor,type ServiceView} from './services';
-import {wallPieces,segmentObstacle,doorObstacle,objectObstacles,walkStep,clearLanding,walkControls,walkSpeed,canReachOpening,type Obstacle} from './scene-geometry';
+import {wallPieces,segmentObstacle,leafObstacle,doorObstacle,objectObstacles,walkStep,clearLanding,walkControls,walkSpeed,canReachOpening,type Obstacle} from './scene-geometry';
 
 import {atticPath,stairPath,stairTreads,walkPointAlong,containsPoint,distance,garageStart,floorContains,walkerEye,walkGait,followCameraOffset,annexAtticPath,type WalkPoint} from './walk-levels';
 type Mode='orbit'|'walk';
 export type WalkHints={opening?:'open-door'|'close-door'|'open-window'|'close-window'|'open-hatch'|'close-hatch';access?:'up'|'down'|'hatch-closed'};
-type Unit={motion?:(open:boolean,blend:number)=>Obstacle[];id:string;kind:'door'|'window'|'ladder';parts:{pivot:T.Group;closed:number;open:number;tilt?:T.Group;passive?:boolean;length:number;collision?:Obstacle;tiltSign:number}[];state:'closed'|'open'|'tilted';obstacle?:Obstacle;fold?:T.Group;ladder?:T.Group;openable:boolean;tiltOnly?:boolean;passiveOpen?:boolean;passiveOpenable?:boolean;canTilt?:boolean};
+type Unit={motion?:(open:boolean,blend:number)=>Obstacle[];id:string;kind:'door'|'window'|'ladder';parts:{pivot:T.Group;closed:number;open:number;tilt?:T.Group;passive?:boolean;length:number;panelDepth?:number;collision?:Obstacle;tiltSign:number}[];state:'closed'|'open'|'tilted';obstacle?:Obstacle;fold?:T.Group;ladder?:T.Group;openable:boolean;tiltOnly?:boolean;passiveOpen?:boolean;passiveOpenable?:boolean;canTilt?:boolean};
 const m=(mm:number)=>mm/1000;
 const material=sceneMaterial;
 const geometry=(x:number,y:number,z:number)=>new T.BoxGeometry(Math.max(x,.001),Math.max(y,.001),Math.max(z,.001));
@@ -250,7 +250,12 @@ export class ThreePlanView{
   }
   private eye(_level=this.walkLevel){return this.walkProject?walkerEye(this.walkHeight):ceilingHeight;}
   setWalkerSettings(perspective:'first'|'third',height:1000|1700){
-    const changed=this.walkHeight!==height;this.perspective=perspective;this.walkHeight=height;
+    const changed=this.walkHeight!==height;
+    if(changed&&this.mode==='walk'&&height===1700&&!this.travel&&
+      clearance(this.walkRoofs.get(this.walkLevel)??[],{x:this.walker.x*1000,y:this.walker.z*1000},this.walkElevation,160)<height){
+      this.stateMessage('low-roof');return false;
+    }
+    this.perspective=perspective;this.walkHeight=height;
     if(this.mode!=='walk')return;
     if(changed&&this.walkProject){this.setWalkSite(this.walkProject,'ground',this.walkObjectsVisible);}
     this.eyeNow=this.eye();this.walker.y=m(this.walkElevation)+this.eyeNow;this.applyLook();
@@ -274,7 +279,8 @@ export class ThreePlanView{
       distance=Math.min(distance,Math.max(.09,hit.distance-.12));break;
     }
     this.camera.position.copy(this.walker).addScaledVector(delta.normalize(),distance);
-    const cap=clearance(this.walkRoofs.get(this.walkLevel)??[],{x:this.camera.position.x*1000,y:this.camera.position.z*1000},this.walkElevation);
+    const roofs=this.walkRoofs.get(this.walkLevel)??this.walkRoofs.get(this.travel?.to??'')??[];
+    const cap=clearance(roofs,{x:this.camera.position.x*1000,y:this.camera.position.z*1000},this.walkElevation);
     this.camera.position.y=Math.min(this.camera.position.y,m(this.walkElevation+cap-60));
     const forward=new T.Vector3(0,0,-1).applyEuler(this.euler);
     this.camera.lookAt(this.walker.clone().addScaledVector(forward,3.5).add(new T.Vector3(0,-.28*scale,0)));
@@ -322,7 +328,7 @@ export class ThreePlanView{
       this.walkLevel='ground';this.walkElevation=0;this.travel=null;this.keyset.clear();
       if(initialLevel!=='ground'&&allLevels(project).some(l=>l.id===initialLevel)){
         const l=allLevels(project).find(l=>l.id===initialLevel)!;
-        const b=l.floor.rooms[0];this.placeWalk({x:b.x+b.width/2,y:b.y+b.depth/2,z:l.elevation},l.elevation===0?'ground':l.id,0);
+        const b=l.floor.rooms[0];if(!b){this.resetCamera();return;}this.placeWalk({x:b.x+b.width/2,y:b.y+b.depth/2,z:l.elevation},l.elevation===0?'ground':l.id,0);
       }else this.resetCamera();
     }
     if(!first&&!this.travel){
@@ -450,13 +456,14 @@ export class ThreePlanView{
   }
   private drawAnnexGable(root:T.Group,annex:Outbuilding,elevation:number,inside:boolean){
     const a=annex.attic,level=annexAtticLevel(annex);if(!a||!level)return;
-    const floor=level.floor,b=coreBoundsOf(floor),x0=m(b.x),x1=m(b.x+b.width),z0=m(b.y),z1=m(b.y+b.height),h=m(elevation),ridge=h+m(a.rise),mid=(x0+x1)/2;
+    const floor=level.floor,b=coreBoundsOf(floor),gable=ladderGable(annex)!;
+    const x0=m(gable.left),x1=m(gable.right),z0=m(b.y),z1=m(b.y+b.height),h=m(elevation),mid=(x0+x1)/2;
     const group=new T.Group();group.position.y=h;root.add(group);
     const mat=new T.MeshStandardMaterial({color:0xe1dfd7,side:T.DoubleSide});
     for(const north of [true,false]){
       const shape=new T.Shape();shape.moveTo(x0,0);
       if(north){const center=m(ladderAnchor(annex).x),left=center-m(a.doorWidth)/2,right=center+m(a.doorWidth)/2;shape.lineTo(left,0);shape.lineTo(left,m(a.doorHeight));shape.lineTo(right,m(a.doorHeight));shape.lineTo(right,0);}
-      shape.lineTo(x1,0);shape.lineTo(mid,m(a.rise));shape.closePath();
+      shape.lineTo(x1,0);shape.lineTo(mid,m(gable.rise));shape.closePath();
       const mesh=new T.Mesh(new T.ShapeGeometry(shape),mat);mesh.position.z=north?z0:z1;group.add(mesh);
     }
     const door=floor.openings.find(d=>d.id===a.doorId)!,wall=wallsOf(floor).find(w=>w.id===door.wallId)!;
@@ -471,10 +478,20 @@ export class ThreePlanView{
   }
   private drawRoofs(root:T.Group,building:Building,inside:boolean){
     for(const structure of toSite(building).buildings){
-      for(const roof of structure.roofs)this.addGable(root,roof,inside,!!structure.ladder);
+      for(const roof of structure.roofs){
+        this.addRoof(root,roof,inside,!!structure.ladder&&roof.ridgeAxis==='y');
+        for(const level of structure.levels){
+          const rim=soffit(roof,level);
+          if(!rim.length)continue;
+          const finish=material(0x9d8e78);
+          for(const [x,y,right,bottom] of rim){
+            this.box(root,m(right-x),.02,m(bottom-y),m((x+right)/2),m(level.elevation)-.01,m((y+bottom)/2),finish);
+          }
+        }
+      }
     }
   }
-  private addGable(root:T.Group,roof:Roof,walkInterior:boolean,hasGableWalls:boolean){
+  private addRoof(root:T.Group,roof:Roof,walkInterior:boolean,hasGableWalls:boolean){
     const geom=new T.BufferGeometry();
     geom.setAttribute('position',new T.Float32BufferAttribute(roofVertices(roof),3));
     const indices=[0,3,4,0,4,1,1,4,5,1,5,2];
@@ -572,7 +589,7 @@ export class ThreePlanView{
           segmentObstacle(frame.b,first?leaf.latch:leaf.hinge,profile.frameDepth));
       }
       return {id:o.id,kind:o.kind==='door'?'door':'window',state:'closed',openable:true,tiltOnly,canTilt:tiltOnly,
-        parts:[{pivot,closed,open,tilt:tiltOnly?panel:undefined,length:span,tiltSign:Math.sign(Math.sin(open-closed)),
+        parts:[{pivot,closed,open,tilt:tiltOnly?panel:undefined,length:span,panelDepth:d*1000,tiltSign:Math.sign(Math.sin(open-closed)),
           collision:o.kind==='door'?segmentObstacle(leaf.hinge,leaf.latch,profile.frameDepth):undefined}]};
     }
     const defined=openingLeaves(building,w,o,80);
@@ -656,7 +673,7 @@ export class ThreePlanView{
       let object:T.Object3D|null=hit.object,visible=true;
       while(object){if(!object.visible){visible=false;break;}object=object.parent;}
       if(!visible)continue;
-      if(hit.object.userData.openingTarget&&this.mode!=='walk')continue;
+      if(hit.object.userData.openingTarget&&this.mode!=='walk'&&!this.units.get(hit.object.userData.unit)?.motion)continue;
       const id=hit.object.userData.unit as string|undefined;
       if(id){const unit=this.units.get(id);if(unit){if(this.mode==='walk'&&!canReachOpening(hit.point.distanceTo(this.walker),unit.kind))return;return {unit,passive:hit.object.userData.passive===true};}}
       // A wall in front of a leaf is not clickable through.
@@ -735,9 +752,9 @@ export class ThreePlanView{
           for(const leaf of u.parts){
             if(!leaf.collision)continue;
             const angle=leaf.pivot.rotation.y;
-            if(Math.abs(normalAngle(angle-leaf.closed))<.15){barriers.push(leaf.collision);continue;}
+            if(Math.abs(normalAngle(angle-leaf.closed))<.001){barriers.push(leaf.collision);continue;}
             const a={x:leaf.pivot.position.x*1000,y:leaf.pivot.position.z*1000},b={x:a.x+Math.cos(angle)*leaf.length*1000,y:a.y-Math.sin(angle)*leaf.length*1000};
-            barriers.push({minX:Math.min(a.x,b.x)-25,maxX:Math.max(a.x,b.x)+25,minY:Math.min(a.y,b.y)-25,maxY:Math.max(a.y,b.y)+25});
+            barriers.push(leafObstacle(a,b,leaf.panelDepth??45));
           }
         }
         const next=walkStep({x:this.walker.x*1000,y:this.walker.z*1000},{x:v.x,y:v.z},this.walkHeight===1700?220:140,barriers);

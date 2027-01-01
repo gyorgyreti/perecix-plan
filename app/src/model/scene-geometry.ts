@@ -23,6 +23,15 @@ export function segmentObstacle(a:Point,b:Point,thickness:number):Obstacle{
   return {minX:Math.min(a.x,b.x)-(a.x===b.x||diagonal?t:0),maxX:Math.max(a.x,b.x)+(a.x===b.x||diagonal?t:0),
     minY:Math.min(a.y,b.y)-(a.y===b.y||diagonal?t:0),maxY:Math.max(a.y,b.y)+(a.y===b.y||diagonal?t:0)};
 }
+// A partially open door occupies its rotated panel, not the whole swing sector.
+export function leafObstacle(a:Point,b:Point,thickness:number):Obstacle{
+  const length=Math.hypot(b.x-a.x,b.y-a.y);
+  if(!length)return segmentObstacle(a,b,thickness);
+  const x=(a.y-b.y)*thickness/(2*length),y=(b.x-a.x)*thickness/(2*length);
+  const polygon=[{x:a.x+x,y:a.y+y},{x:b.x+x,y:b.y+y},{x:b.x-x,y:b.y-y},{x:a.x-x,y:a.y-y}];
+  return {minX:Math.min(a.x,b.x)-Math.abs(x),maxX:Math.max(a.x,b.x)+Math.abs(x),
+    minY:Math.min(a.y,b.y)-Math.abs(y),maxY:Math.max(a.y,b.y)+Math.abs(y),polygon};
+}
 export function doorObstacle(wall:Wall,opening:Opening):Obstacle{
   return segmentObstacle(pointAlong(wall,opening.offset),pointAlong(wall,opening.offset+opening.width),wall.thickness);
 }
