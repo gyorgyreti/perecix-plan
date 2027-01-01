@@ -1,0 +1,170 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { Box3, Vector3 } from 'three';
+import { catalog, variants, resolve, externalAssets, search } from '../src/model/object-catalog/catalog.mjs';
+import { parts } from '../src/model/object-catalog/geometry.mjs';
+import { model, dispose } from '../src/model/object-catalog/preview.mjs';
+import { match, schema, validateData, validDocument } from '../src/model/object-catalog/technical.mjs';
+import { applyObjects } from '../src/model/object-catalog/commands.mjs';
+const get = (id) => catalog.find((o) => o.id === id);
+test('inventory, sources, filters and stable keys', () => {
+  assert.equal(new Set(catalog.map((o) => o.id)).size, 51);
+  assert.deepEqual(externalAssets, []);
+  for (const o of catalog) {
+    assert.equal(o.source.license, 'MIT');
+    assert.equal(o.source.author, 'Perecix');
+    assert.equal(o.source.kind, 'procedural');
+    assert.equal(o.documents.length, 0);
+    assert.ok(o.estimated && o.label.includes('|'));
+  }
+  assert.equal(search('hoszivattyu', 'hvac')[0].id, 'heat-pump');
+  assert.equal(search('washing machine')[0].id, 'washer');
+  assert.deepEqual(search('sofa', 'kitchen'), []);
+});
+test('all closed variants have distinct geometry and exact millimetre bounds', () => {
+  assert.equal(catalog.flatMap(variants).length, 132);
+  for (const o of catalog) {
+    const seen = new Set();
+    for (const preset of variants(o)) {
+      const p = resolve(o.fields, preset.overrides);
+      const shapes = parts(o, p);
+      assert.ok(!seen.has(JSON.stringify(shapes)), o.id);
+      seen.add(JSON.stringify(shapes));
+      const group = model(shapes);
+      const b = new Box3().setFromObject(group);
+      assert.ok(
+        b.min.length() < 0.001 && b.max.distanceTo(new Vector3(p.width, p.height, p.depth)) < 0.001,
+        o.id + ' ' + JSON.stringify(b),
+      );
+      dispose(group);
+    }
+  }
+});
+test('every supported endpoint generates finite positive solids', () => {
+  for (const o of catalog)
+    for (const [k, f] of Object.entries(o.fields)) {
+      const values = f.options ? Object.keys(f.options) : f.type === 'integer' ? [f.min, f.max] : ['#010203'];
+      for (const v of values)
+        for (const s of parts(o, { [k]: v })) {
+          assert.ok(
+            [s.w, s.h, s.d].every((n) => Number.isFinite(n) && n > 0),
+            o.id,
+          );
+        }
+    }
+});
+test('configuration changes structure and movement', () => {
+  const gen = (id, p) => parts(get(id), p);
+  assert.ok(gen('wardrobe', { width: 1201 }).length > gen('wardrobe', { width: 1200 }).length);
+  assert.ok(gen('cabinet', { open: 100 }).some((s) => s.y + s.d > 450));
+  assert.notDeepEqual(
+    gen('sofa', { layout: 'L', side: 'left' }),
+    gen('sofa', { layout: 'L', side: 'right' }),
+  );
+  assert.ok(gen('radiator', { panels: 3 }).length > gen('radiator', { panels: 1 }).length);
+  for (const p of [
+    { width: NaN },
+    { seats: 1.2 },
+    { layout: 'constructor' },
+    { color: '#abc' },
+    { unknown: 1 },
+  ])
+    assert.throws(() => gen('sofa', p));
+});
+const given = (value) => ({ value, origin: 'provided' });
+test('unknown values, electrical input, thermal output, energy and period', () => {
+  const o = get('heat-pump'),
+    f = schema(o);
+  assert.deepEqual(validateData(o, {}, {}), {});
+  assert.deepEqual(
+    [f.ratedInput.unit, f.thermalOutput.unit, f.energy.unit, f.maxCurrent.unit, f.voltage.unit],
+    ['W', 'W', 'kWh', 'A', 'V'],
+  );
+  assert.throws(() => validateData(o, {}, { energy: given(42) }));
+  assert.throws(() => validateData(o, {}, { ratedInput: given(8), maxInput: given(3) }));
+  assert.throws(() => validateData(o, {}, { maxInput: given('3 kWh') }));
+  validateData(
+    o,
+    {},
+    { thermalOutput: given(20), ratedInput: given(10), energy: given(2), period: given('day') },
+  );
+  validateData(get('coffee'), {}, { maxInput: given(100) });
+  assert.throws(() => validateData(get('table'), {}, { maxInput: given(10) }));
+});
+test('product identity, complete applicability and value evidence', () => {
+  const o = structuredClone(get('coffee'));
+  const doc = {
+    id: 'test',
+    title: 'Synthetic',
+    kind: 'datasheet',
+    version: '1',
+    url: 'https://example.invalid/test',
+    manufacturer: 'A',
+    model: 'B',
+    variant: 'C',
+    family: o.id,
+    scope: { ...resolve(o.fields), width: [260, 290], maxInput: 200 },
+  };
+  o.documents.push(doc);
+  const data = {
+    manufacturer: given('A'),
+    model: given('B'),
+    variant: given('C'),
+    maxInput: { value: 200, origin: 'document', documentId: 'test' },
+  };
+  assert.equal(match(o, {}, data, doc), 'match');
+  validateData(o, {}, data);
+  assert.equal(match(o, { width: 300 }, data, doc), 'mismatch');
+  assert.equal(match(o, {}, data, { ...doc, scope: {} }), 'unknown');
+  assert.equal(match(o, {}, data, { ...doc, variant: 'D' }), 'mismatch');
+  assert.throws(() => validateData(o, { width: 300 }, data));
+  assert.throws(() => validateData(o, {}, { ...data, maxInput: { ...data.maxInput, value: 201 } }));
+  assert.ok(!validDocument({ ...doc, url: 'javascript:alert(1)' }));
+});
+test('MCP command batch is atomic, linked visuals use only the device position', () => {
+  const context = { levels: [{ id: 'l' }], services: [{ id: 's', devices: [{ id: 'd', kind: 'pump' }] }] };
+  const add = {
+    type: 'addObject',
+    id: 'a',
+    object: { type: 'desk', rotation: 90, position: { levelId: 'l', x: 1, y: 2, z: 3 } },
+  };
+  const run = (items, ...commands) => applyObjects(items, commands, context);
+  const items = run([], add);
+  const linked = {
+    type: 'replaceObject',
+    id: 'a',
+    object: { type: 'pump', rotation: 0, link: { systemId: 's', deviceId: 'd' } },
+  };
+  assert.throws(() => run(items, linked, add));
+  assert.equal(items[0].type, 'desk');
+  const result = run(items, linked);
+  assert.ok(!result[0].position);
+  assert.throws(() => run(result, { ...linked, type: 'addObject', id: 'b' }));
+  assert.throws(() => run([], { ...add, object: { ...add.object, rotation: 360 } }));
+  assert.deepEqual(run(result, { type: 'removeObject', id: 'a' }), []);
+});
+
+test('linked device follows level and rotation in plan and space', async () => {
+  const { placedPreview } = await import('../src/model/object-catalog/preview.mjs');
+  const ctx = {
+    levels: [{ id: 'l', elevation: -1000 }],
+    services: [
+      { id: 's', devices: [{ id: 'd', kind: 'radiator', position: { levelId: 'l', x: 20, y: 30, z: 100 } }] },
+    ],
+  };
+  const [item] = applyObjects(
+    [],
+    [
+      {
+        type: 'addObject',
+        id: 'r',
+        object: { type: 'radiator', link: { systemId: 's', deviceId: 'd' }, rotation: 90 },
+      },
+    ],
+    ctx,
+  );
+  const preview = placedPreview(item, ctx);
+  assert.equal(preview.transform, 'translate(20 30) rotate(90)');
+  assert.ok(preview.group.localToWorld(new Vector3(1, 0, 0)).distanceTo(new Vector3(20, -900, 31)) < 0.001);
+  dispose(preview.group);
+});
