@@ -2,8 +2,8 @@ import {inwardNormal,pointAlong,type Building,type Point,type Wall} from './buil
 // Pure layout for readable, independent room annotations, in plan millimetres.
 export type LabelBox={x:number;y:number;width:number;depth:number};
 export type LabelLine={text:string;size:number;weight:number;y:number};
-export type AnnotationOptions={names:boolean;areas:boolean;dimensions:boolean;walls:boolean;openings:boolean};
-export const defaultAnnotations:AnnotationOptions={names:true,areas:true,dimensions:false,walls:false,openings:false};
+export type AnnotationOptions={names:boolean;areas:boolean;dimensions:boolean;walls:boolean;openings:boolean;objects:boolean;accesses:boolean};
+export const defaultAnnotations:AnnotationOptions={names:true,areas:true,dimensions:false,walls:false,openings:false,objects:true,accesses:true};
 const estimatedWidth=(text:string,size:number)=>[...text].length*size*.70;
 function wrap(text:string,size:number,width:number){
   const max=Math.max(1,Math.floor(width/(size*.70)));const lines:string[]=[];let current='';

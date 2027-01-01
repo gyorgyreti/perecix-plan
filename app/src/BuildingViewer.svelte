@@ -153,6 +153,8 @@
     <label><input type="checkbox" bind:checked={annotations.dimensions}/>{language==='hu'?'Belméretek':'Clear dimensions'}</label>
     <label><input type="checkbox" bind:checked={annotations.walls}/>{language==='hu'?'Falhosszak':'Wall lengths'}</label>
     <label><input type="checkbox" bind:checked={annotations.openings}/>{language==='hu'?'Nyílászáróméretek':'Opening dimensions'}</label>
+    <label><input type="checkbox" bind:checked={annotations.objects}/>{language==='hu'?'Objektumok':'Objects'}</label>
+    <label><input type="checkbox" bind:checked={annotations.accesses}/>{language==='hu'?'Fel-/lejárók':'Access stairs'}</label>
     {#if annotations.walls}<span>{language==='hu'?'Falhossz: tengelyméret; ívnél ívhossz.':'Wall lengths: centreline; arc length for curves.'}</span>{/if}
   </div>
   {#if selectedRoom}<div class="details"><strong>{label(selectedRoom.id)}</strong><span>{fmt(roomNetArea(activeBuilding,selectedRoom,physicalWalls))} m²</span>{#if selectedDimensions}<span>{fmt(selectedDimensions.width/1000)} × {fmt(selectedDimensions.depth/1000)} m</span>{/if}<span>{language==='hu'?'Falszakaszok (tengely):':'Wall segments (centreline):'} {selectedWalls.map(w=>`${w.curve?(language==='hu'?'ív ':'arc '):''}${fmt(w.length/1000)} m`).join(' · ')}</span><button aria-label={language==='hu'?'Kijelölés törlése':'Clear selection'} onclick={()=>selected=''}>×</button></div>{/if}

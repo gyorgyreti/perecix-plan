@@ -15,14 +15,11 @@
   <rect x={bounds.x-margin} y={bounds.y-margin} width={bounds.width+2*margin} height={bounds.height+2*margin} fill="url(#grid)"/>
   <g opacity={schematic?.38:1}>
   {#each building.rooms as r(r.id)}
-    {const box=$derived(roomLabelBox(r,walls))}
     {const net=$derived(netRoomDimensions(r,building.wallThickness,walls))}
     <g role="button" tabindex="0" aria-label={roomLabel(r.id)} aria-pressed={selected===r.id} onclick={()=>select(r.id)} onkeydown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();select(r.id);}}}>
       <polygon points={displayRoomOutline(building,r).map(p=>`${p.x},${p.y}`).join(' ')} class={["room",{chosen:selected===r.id}]}/>
       <title>{roomLabel(r.id)} · {area(roomNetArea(building,r,walls))}{net?` · ${units(net.width)} × ${units(net.depth)}`:''}</title>
-      {#each roomAnnotation(box,roomLabel(r.id),area(roomNetArea(building,r,walls)),net?`${units(net.width).replace(' m','')} × ${units(net.depth)}`:null,font*1.15,annotations) as line}
-        <text class={{dimension:line.weight<600}} x={box.x+box.width/2} y={line.y} font-size={line.size} font-weight={line.weight} text-anchor="middle">{line.text}</text>
-      {/each}
+
     </g>
 
   {/each}
@@ -65,6 +62,7 @@
       {/each}
     {/each}
   {/if}
+  {#if annotations.accesses}
   {#each accesses as access(access.id)}
     <g>
       <title>{locale==='hu'?'Padlásfeljáró · méret és lenyitási hely ellenőrizendő':'Attic access · verify size and deployment clearance'}</title>
@@ -80,6 +78,7 @@
     {#each stair.steps as step}<line x1={step[0].x} y1={step[0].y} x2={step[1].x} y2={step[1].y} stroke="#587963" stroke-width="25"/>{/each}
     <text x={stair.landing[0].x+170} y={stair.landing[0].y-120} font-size={font}>{locale==='hu'?'Pincelejáró':'Basement stairs'}</text>
   </g>{/each}
+  {/if}
   </g>
   {#each services.routes as r,i (r.systemId+':'+r.route.id+':'+i)}
     <g>
@@ -88,13 +87,23 @@
       {#if r.crossLevel||r.a.x===r.b.x&&r.a.y===r.b.y}<circle cx={r.a.x} cy={r.a.y} r="105" fill="var(--surface)" stroke={routeColor(r.systemKind,r.route.kind)} stroke-width="38"/><text x={r.a.x} y={r.a.y+48} font-size="120" text-anchor="middle">↕</text>{/if}
     </g>
   {/each}
-  {#each services.devices as d (d.systemId+':'+d.device.id)}
+  {#each (annotations.objects?services.devices:[]) as d (d.systemId+':'+d.device.id)}
     <g><title>{d.device.name} · {kindLabel(d.device.kind,locale==='hu')} · z {units(d.position.z)}{d.device.estimated?(locale==='hu'?' · becsült':' · estimated'):''}</title>
       <rect x={d.position.x-160} y={d.position.y-115} width="320" height="230" rx="25" fill="var(--surface)" stroke={['heating','cooling','ventilation'].includes(d.systemKind)?'#bd5937':'#7752c2'} stroke-width="38" stroke-dasharray={d.device.estimated?'65 40':undefined}/>
       <text x={d.position.x} y={d.position.y+45} text-anchor="middle" font-size="110">{kindLabel(d.device.kind,locale==='hu').slice(0,3).toUpperCase()}</text>
       <text x={d.position.x+210} y={d.position.y-85} font-size={font}>{d.device.name}</text>
     </g>
   {/each}
+  <!-- Annotation paint order is deliberately after all symbols and geometry. -->
+  <g class="room-annotations" opacity={schematic?.72:1} pointer-events="none">
+  {#each building.rooms as r(r.id)}
+    {const box=$derived(roomLabelBox(r,walls))}
+    {const net=$derived(netRoomDimensions(r,building.wallThickness,walls))}
+    {#each roomAnnotation(box,roomLabel(r.id),area(roomNetArea(building,r,walls)),net?`${units(net.width).replace(' m','')} × ${units(net.depth)}`:null,font*1.15,annotations) as line}
+      <text class={{dimension:line.weight<600}} x={box.x+box.width/2} y={line.y} font-size={line.size} font-weight={line.weight} text-anchor="middle">{line.text}</text>
+    {/each}
+  {/each}
+  </g>
 </svg>
 <style>
   .plan{width:100%;height:100%;min-height:320px;display:block;}
@@ -102,6 +111,7 @@
   .room.chosen{fill:#8caf9c36;}
   text{fill:var(--text);pointer-events:none}
   .dimension{fill:var(--muted)}
+  .room-annotations text{paint-order:stroke;stroke:var(--surface);stroke-width:35;stroke-linejoin:round;}
   .dimension-string{color:#4a7768;stroke:currentColor;fill:currentColor;pointer-events:none}
   .wall-length{fill:#4a7768;paint-order:stroke;stroke:var(--surface);stroke-width:32;stroke-linejoin:round;font-weight:600;}
   g:focus-visible .room{stroke:#6f9884;stroke-width:35}
