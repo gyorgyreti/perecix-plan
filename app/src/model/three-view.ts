@@ -1,3 +1,4 @@
+import {divisions} from './catalog.ts';
 import * as T from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {externalStairPlans,wallsOf,outerBoundsOf,coreBoundsOf,siteGround,displayRoomOutline,pointAlong,openingFrame,openingLeaves,inwardNormal,type Building,type Opening,type Point,type AtticAccess,type Wall,type Room} from './building';
@@ -6,7 +7,7 @@ import {wallPieces,segmentObstacle,doorObstacle,walkStep,walkControls,type Obsta
 
 import {atticPath,stairPath,stairTreads,walkPointAlong,containsPoint,distance,garageStart,floorContains,type WalkPoint} from './walk-levels';
 type Mode='orbit'|'walk';
-type Unit={id:string;kind:'door'|'window'|'ladder';parts:{pivot:T.Group;closed:number;open:number;tilt?:T.Group;passive?:boolean;length:number;collision?:Obstacle;tiltSign:number}[];state:'closed'|'open'|'tilted';obstacle?:Obstacle;fold?:T.Group;ladder?:T.Group;openable:boolean;passiveOpen?:boolean;passiveOpenable?:boolean;canTilt?:boolean};
+type Unit={id:string;kind:'door'|'window'|'ladder';parts:{pivot:T.Group;closed:number;open:number;tilt?:T.Group;passive?:boolean;length:number;collision?:Obstacle;tiltSign:number}[];state:'closed'|'open'|'tilted';obstacle?:Obstacle;fold?:T.Group;ladder?:T.Group;openable:boolean;tiltOnly?:boolean;passiveOpen?:boolean;passiveOpenable?:boolean;canTilt?:boolean};
 const m=(mm:number)=>mm/1000;
 const material=(color:number)=>new T.MeshStandardMaterial({color,roughness:.82});
 const geometry=(x:number,y:number,z:number)=>new T.BoxGeometry(Math.max(x,.001),Math.max(y,.001),Math.max(z,.001));
@@ -111,7 +112,9 @@ export class ThreePlanView{
         }
         for(const o of building.openings.filter(o=>o.wallId===w.id&&o.kind!=='passage')){
           const u=this.makeOpening(root,building,w,o,white,wood,glass,metal);
-          u.state=oldStates.get(u.id)?.state??'closed';u.passiveOpen=oldStates.get(u.id)?.passiveOpen??false;this.units.set(u.id,u);
+          const previous=oldStates.get(u.id);
+          if(u.openable&&previous)u.state=previous.state==='closed'?'closed':u.tiltOnly||u.canTilt&&previous.state==='tilted'?'tilted':'open';
+          u.passiveOpen=!!(u.passiveOpenable&&previous?.passiveOpen);this.units.set(u.id,u);
         }
       }
     }
@@ -270,11 +273,51 @@ export class ThreePlanView{
     const turn=(from:Point,to:Point)=>Math.atan2(-(to.y-from.y),to.x-from.x);
     const closedAngle=turn(frame.a,frame.b);
     const fixture=new T.Group();fixture.position.set(m(frame.a.x),m(o.sill),m(frame.a.y));fixture.rotation.y=closedAngle;root.add(fixture);
-    const width=m(Math.hypot(frame.b.x-frame.a.x,frame.b.y-frame.a.y)),height=m(o.height),trim=.045;
-    this.box(fixture,trim,height,.08,trim/2,height/2,0,frameMat,o.id);
-    this.box(fixture,trim,height,.08,width-trim/2,height/2,0,frameMat,o.id);
-    this.box(fixture,width,trim,.08,width/2,height-trim/2,0,frameMat,o.id);
-    if(o.kind==='window')this.box(fixture,width,trim,.08,width/2,trim/2,0,frameMat,o.id);
+    const op=o.operation;
+    const profile=op&&'frameDepth' in op?op:undefined;
+    if(profile)frameMat=new T.MeshStandardMaterial({color:profile.color,
+      metalness:profile.material==='aluminium'?.55:0,roughness:profile.material==='wood'?.85:.45});
+    const depth=m(profile?.frameDepth??80);
+    const width=m(Math.hypot(frame.b.x-frame.a.x,frame.b.y-frame.a.y)),height=m(o.height),trim=m(profile?.frameWidth??45);
+    this.box(fixture,trim,height,depth,trim/2,height/2,0,frameMat,o.id);
+    this.box(fixture,trim,height,depth,width-trim/2,height/2,0,frameMat,o.id);
+    this.box(fixture,width,trim,depth,width/2,height-trim/2,0,frameMat,o.id);
+    if(o.kind==='window')this.box(fixture,width,trim,depth,width/2,trim/2,0,frameMat,o.id);
+    if(profile){
+      const bottom=o.kind==='door'?0:trim;
+      const span=width-2*trim,h=height-bottom-trim;
+      if(profile.type==='fixed'){
+        this.box(fixture,span,h,.012,width/2,height/2,0,glass,o.id);
+        for(const x of divisions(width,profile.columns,trim))
+          this.box(fixture,trim,h,depth,x,height/2,0,frameMat,o.id);
+        for(const y of divisions(height,profile.rows,trim))
+          this.box(fixture,span,trim,depth,width/2,y,0,frameMat,o.id);
+        return {id:o.id,kind:'window',parts:[],state:'closed',openable:false};
+      }
+      const leaf=openingLeaves(building,w,o)[0];
+      const closed=leaf?turn(leaf.hinge,leaf.latch):closedAngle;
+      const end=leaf?turn(leaf.hinge,leaf.tip):Math.atan2(-n.y,n.x);
+      const open=closed+normalAngle(end-closed);
+      const pivot=new T.Group(),panel=new T.Group();
+      pivot.position.set(m(frame.a.x)+trim*Math.cos(closedAngle),m(o.sill)+bottom,m(frame.a.y)-trim*Math.sin(closedAngle));
+      if(leaf)pivot.position.set(m(leaf.hinge.x),m(o.sill)+bottom,m(leaf.hinge.y));
+      pivot.rotation.y=closed;root.add(pivot);pivot.add(panel);
+      const bar=m(profile.sashWidth),d=depth*.75;
+      for(const x of [bar/2,span-bar/2])this.box(panel,bar,h,d,x,h/2,0,frameMat,o.id);
+      for(const y of [bar/2,h-bar/2])this.box(panel,span-2*bar,bar,d,span/2,y,0,frameMat,o.id);
+      this.box(panel,span-2*bar,h-2*bar,o.kind==='door'?d*.8:.012,span/2,h/2,0,o.kind==='door'?wood:glass,o.id);
+      if(profile.type==='tilt')this.box(panel,.10,.018,d+.06,span/2,h-bar/2,0,metal,o.id);
+      else this.box(panel,.10,.022,d+.06,span-bar/2-.04,m(profile.handleHeight),0,metal,o.id);
+      const tiltOnly=profile.type==='tilt';
+      if(o.kind==='door'){
+        const first=Math.hypot(frame.a.x-leaf.hinge.x,frame.a.y-leaf.hinge.y)<o.width/2;
+        this.obstacles.push(segmentObstacle(frame.a,first?leaf.hinge:leaf.latch,profile.frameDepth),
+          segmentObstacle(frame.b,first?leaf.latch:leaf.hinge,profile.frameDepth));
+      }
+      return {id:o.id,kind:o.kind==='door'?'door':'window',state:'closed',openable:true,tiltOnly,canTilt:tiltOnly,
+        parts:[{pivot,closed,open,tilt:tiltOnly?panel:undefined,length:span,tiltSign:Math.sign(Math.sin(open-closed)),
+          collision:o.kind==='door'?segmentObstacle(leaf.hinge,leaf.latch,profile.frameDepth):undefined}]};
+    }
     const defined=openingLeaves(building,w,o,80);
     const leaves=defined.length?defined:[{hinge:frame.a,latch:frame.b,tip:{x:frame.a.x+n.x*width*1000,y:frame.a.y+n.y*width*1000},passive:false,sweep:0}];
     const parts:Unit['parts']=[];
@@ -352,11 +395,19 @@ export class ThreePlanView{
       if(hit.object instanceof T.Mesh&&!(hit.object.material instanceof T.Material&&hit.object.material.transparent))break;
     }
   }
+  setOpeningState(id:string,state:'closed'|'open'|'tilted',passiveOpen=false){
+    const unit=this.units.get(id);
+    if(!unit||unit.kind==='ladder'||!unit.openable||state==='tilted'&&!unit.canTilt||
+       state==='open'&&unit.tiltOnly||passiveOpen&&!unit.passiveOpenable)return false;
+    unit.state=state;
+    unit.passiveOpen=passiveOpen;
+    return true;
+  }
   toggle(tilt=false,x?:number,y?:number){
-    const hit=this.hit(x,y);if(!hit){this.stateMessage('no-target');return;}
+    const hit=this.hit(x,y);if(!hit?.unit.openable){this.stateMessage('no-target');return;}
     const {unit,passive}=hit;
     if(unit.passiveOpenable&&(passive||(unit.kind==='door'&&tilt))){unit.passiveOpen=!unit.passiveOpen;this.stateMessage(unit.passiveOpen?'opened':'closed');return;}
-    unit.state=tilt&&unit.canTilt?(unit.state==='tilted'?'closed':'tilted'):(unit.state==='closed'?'open':'closed');
+    unit.state=unit.tiltOnly||tilt&&unit.canTilt?(unit.state==='tilted'?'closed':'tilted'):(unit.state==='closed'?'open':'closed');
     this.stateMessage(unit.state==='closed'?'closed':unit.state==='tilted'?'tilted':'opened');
   }
   private down=(e:PointerEvent)=>{

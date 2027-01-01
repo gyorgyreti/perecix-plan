@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { divisions } from './model/catalog';
   import { outerBoundsOf, wallsOf, pointAlong, wallPath, wallStrokePaths, roomNetArea, netRoomDimensions, displayRoomOutline, roomLabelBox, openingFrame, openingLeaves, type AtticAccess, type Building, externalStairPlans } from './model/building';
   import {roomAnnotation,dimensionGeometry,clearRoomFaces,faceDimension,arrangeDimensions,textBox,wallLabelObstacles,defaultAnnotations,type AnnotationOptions,type DimensionSpec} from './model/annotations';
   import {kindLabel,routeColor,type ServiceView} from './model/services';
@@ -47,6 +48,18 @@
       {:else if o.kind==='door'}
         {const frame=$derived(openingFrame(building,w,o,80))}
         <line x1={frame.a.x} y1={frame.a.y} x2={frame.b.x} y2={frame.b.y} stroke="#719181" stroke-width="28" stroke-dasharray="80 50" pointer-events="none"/>
+      {/if}
+      {#if o.operation && 'frameWidth' in o.operation}
+        {const profile=$derived(o.operation)}
+        {const ends=$derived(openingFrame(building,w,o))}
+        <g transform={`translate(${ends.a.x} ${ends.a.y}) rotate(${Math.atan2(ends.b.y-ends.a.y,ends.b.x-ends.a.x)*180/Math.PI})`} fill={profile.color} pointer-events="none">
+          {#each [profile.frameWidth/2,...divisions(o.width,profile.type==='fixed'?profile.columns:1,profile.frameWidth),o.width-profile.frameWidth/2] as x}
+            <rect x={x-profile.frameWidth/2} y={-profile.frameDepth/2} width={profile.frameWidth} height={profile.frameDepth}/>
+          {/each}
+          {#if profile.type==='tilt'}
+            <path d={`M${o.width/2-80} -65 l80 130 80 -130`} fill="none" stroke={profile.color} stroke-width="24"/>
+          {/if}
+        </g>
       {/if}
       {#each openingLeaves(building,w,o,80) as leaf}
         {const radius=$derived(Math.hypot(leaf.latch.x-leaf.hinge.x,leaf.latch.y-leaf.hinge.y))}

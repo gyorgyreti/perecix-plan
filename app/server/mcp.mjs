@@ -1,3 +1,5 @@
+import {bounds,textFields,documentKinds} from '../src/model/opening-documents.ts';
+import {catalog,operations} from './opening-catalog.mjs';
 // Local stdio server. One explicitly selected project; no filesystem or account tools.
 import { createInterface } from 'node:readline';
 import { ProjectStore } from './project-store.mjs';
@@ -16,13 +18,20 @@ const room=obj({id:str,name:str,x:integer,y:integer,width:integer,depth:integer}
 const patch=obj({name:str,x:integer,y:integer,width:integer,depth:integer},[]);
 const side={enum:['left','right']};
 const operation={oneOf:[
+  ...operations.map(fields=>obj(fields,Object.keys(fields).filter(k=>k!=='material'))),
   obj({type:kind('tilt-turn'),hingeSide:side,direction:kind('inward'),view:kind('inside')}),
   obj({type:kind('double-casement'),direction:kind('inward'),view:kind('inside'),handles:kind('both')}),
   obj({type:kind('asymmetric-double'),passiveSide:side,passiveWidth:integer,passiveOpenable:{type:'boolean'},passiveHandle:{type:'boolean'},direction:kind('inward'),view:kind('outside')})
 ]};
-const openingProps={wallId:str,kind:{enum:['door','window','passage']},offset:integer,width:integer,sill:integer,height:integer,operation,framePosition:{enum:['center','exterior-face']}};
+const documents={type:'array',maxItems:8,items:obj({
+  ...Object.fromEntries(textFields.map(k=>[k,{type:'string',minLength:1,maxLength:180}])),
+  kind:{enum:documentKinds},officialUrl:{type:'string',pattern:'^https://',maxLength:1024},
+  sha256:{type:'string',pattern:'^[a-fA-F0-9]{64}$'},
+  range:obj(Object.fromEntries(bounds.map(k=>[k,{type:'integer',minimum:1}])))
+},[...textFields,'kind','officialUrl'])};
+const openingProps={documents,wallId:str,kind:{enum:['door','window','passage']},offset:integer,width:integer,sill:integer,height:integer,operation,framePosition:{enum:['center','exterior-face']}};
 const opening=obj({id:str,...openingProps},['id','wallId','kind','offset','width','sill','height']);
-const openingPatch=obj(openingProps,[]);
+const openingPatch={...obj(openingProps,[]),minProperties:1};
 const accessPatchProps={kind:{enum:['folding-wood-ladder','folding-metal-ladder','telescopic-ladder','fixed-stair']},x:integer,y:integer,width:integer,depth:integer,dimensionsEstimated:{type:'boolean'}};
 const access=obj({id:str,fromRoom:str,levelId:str,...accessPatchProps});
 
@@ -63,6 +72,7 @@ const command={oneOf:[
 const revision={type:'integer',minimum:0};
 const handle={type:'string',pattern:'^[a-f0-9]{64}$'};
 const tools=[
+  {name:'get_opening_catalog',description:'Opening templates and conventions / Nyílászáróminták és jelölések',inputSchema:obj({}),annotations:{readOnlyHint:true}},
   {name:'get_project',description:'Read the selected local project and revision. Geometry coordinates and room bounds are wall centre-line integer millimetres; displayed room dimensions are clear internal sizes. Engineering compliance is not verified.',inputSchema:obj({}),annotations:{readOnlyHint:true}},
   {name:'get_history',description:'Read the most recent 50 revision records.',inputSchema:obj({}),annotations:{readOnlyHint:true}},
   {name:'apply_commands',description:'Atomically apply 1–50 validated building commands to the exact expected revision. Read the project handle and revision first. addBay inserts a circular outward bay into an exterior wall; dimensions are estimated unless measured. addLevel adds an independent level footprint (negative elevation for basement, positive for attic/storey/garage); elevationEstimated marks provisional elevation. addOutbuilding creates an independent detached ground footprint without modifying the main house bounds; its room is specified by wall centreline coordinates and its exterior thickness can be specified independently and height is provisionally inherited. addLevelOpening adds a door or window to a non-attic footprint; addOutbuildingOpening, updateOutbuildingOpening and removeOutbuildingOpening work on a specifically identified detached building; addExternalStair links a schematic exterior stair to a basement door. setRoomOutline replaces a room with a simple orthogonal boundary of absolute mm vertices; existing changed openings must be explicitly reassigned. splitRoom divides the chosen room at an offset along its x or y axis and preserves valid physical openings. upsertServiceSystem creates or replaces one complete logical system, with routes and devices; points use levelId and x/y/z millimetres, z relative to the named level, ground is ground. Estimated is explicit. No physical network connectivity/sizing/compliance is inferred. If any command is invalid nothing is saved. Structural and regulatory compliance is not verified.',inputSchema:obj({expectedProject:handle,expectedRevision:revision,commands:{type:'array',minItems:1,maxItems:50,items:command}}),annotations:{readOnlyHint:false,destructiveHint:true,idempotentHint:false,openWorldHint:false}},
@@ -95,7 +105,7 @@ function dispatch(m){
     const keys=name==='apply_commands'?['expectedProject','expectedRevision','commands']:name==='undo'?['expectedProject','expectedRevision']:[];
     if(!args||typeof args!=='object'||Array.isArray(args)||Object.keys(args).length!==keys.length||keys.some(k=>!Object.hasOwn(args,k)))throw new Error('invalid-arguments');
     if(keys.includes('expectedProject') && args.expectedProject!==store.read().projectHandle) return rpc(id,content({code:'project-mismatch',message:'Read and confirm the selected project before editing.'},true));
-    const value=name==='get_project'?store.read():name==='get_history'?store.history():name==='undo'?store.undo(args.expectedRevision):store.apply(args.expectedRevision,args.commands);
+    const value=name==='get_opening_catalog'?catalog:name==='get_project'?store.read():name==='get_history'?store.history():name==='undo'?store.undo(args.expectedRevision):store.apply(args.expectedRevision,args.commands);
     return rpc(id,content(value));
   }catch(error){return rpc(id,content({code:error.code??'invalid-request',message:error.message},true));}
 }

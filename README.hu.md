@@ -12,6 +12,8 @@ Mac fejlesztés: `cd app && npm ci && ./dev-mac.sh` (Node 22 és Tauri/Rust eszk
 
 A csatlakoztatott Macen dolgozó chatasszisztensnek az `app/dot-mac.sh read` az MCP-n keresztül olvassa a tervet, és ellenőrzi a nézegetővel való egyezést. A `tools` művelet a sémákat listázza. Az `apply` és `undo` JSON-t vár a standard bemeneten, a friss olvasásból kapott pontos `expectedProject` és `expectedRevision` mezőkkel (apply esetén `commands` is). Másik projektet vagy elavult revíziót elutasít. Nincs külső API vagy nyilvános hálózati végpont.
 
+Az MCP `get_opening_catalog` eszköze és az `app/dot-mac.sh openings` mintákat ad. Az `addOpening` és az `updateOpening` milliméterben dolgozik. Az `operation` teljes egészében cserélhető. A `documents` HTTPS-hivatkozásokat tárol, a dokumentumokat és a termékegyezést nem ellenőrzi.
+
 - [Perecix](https://perecix.hu/) · [Közös felület](https://github.com/gyorgyreti/perecix-common)
 - Jogosult fejlesztőknek: [közös szabályok](https://github.com/gyorgyreti/perecix-internal/blob/main/kozos/szabalyok.md), [Plan projektterv](https://github.com/gyorgyreti/perecix-internal/blob/main/plan/README.md), [fejlesztési napló](https://github.com/gyorgyreti/perecix-internal/blob/main/plan/development-log.md) (privát).
 
