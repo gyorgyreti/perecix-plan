@@ -71,7 +71,10 @@ test('guarded selection publishes new handle even at a lower revision, recovers 
       const after=await next();
       assert.notEqual(after.project.projectHandle,before.project.projectHandle);
       renameSync(a,a+'.offline');
-      assert.equal((await next()).error,'project-unavailable');
+      const offline=await next();
+      assert.equal(offline.error,'project-unavailable');
+      assert.equal(offline.reason,'missing');
+      assert.ok(!JSON.stringify(offline).includes(dir));
       renameSync(a+'.offline',a);
       assert.equal((await next()).project.revision,1);
       const back=await fetch(origin+'/__plan/projects',{method:'POST',headers,body:JSON.stringify({id:second.active,action:'select',generation:second.generation+1})});

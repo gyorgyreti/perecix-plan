@@ -18,6 +18,13 @@ export function normalizeObjects(b:Building,items:unknown):ObjectInstance[]{
 export function applyObjectCommand(b:Building,command:ObjectCommand){
   return normalizeObjects(b,applyObject(b.objects??[],command,context(b)));
 }
+// Validate each incoming object against earlier members of the group, then
+// normalize the final list once, including project capacity and coordinate bounds.
+export function applyObjectGroup(b:Building,items:ObjectCommand[]){
+  const ctx=context(b);
+  const result=items.reduce((objects,item)=>applyObject(objects,item,ctx),b.objects??[]);
+  return normalizeObjects(b,result);
+}
 export type PlacedObject={item:ObjectInstance;label:string;position:{x:number;y:number;z:number;levelId:string};parts:ShapePart[]};
 export function placedObjects(b:Building,levelId:string):PlacedObject[]{
   return (b.objects??[]).flatMap(item=>{

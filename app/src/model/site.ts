@@ -1,4 +1,4 @@
-import {annexAtticLevel,coreBoundsOf,decode,type Building,type Level,type AnnexAttic} from './building.ts';
+import {annexAtticLevel,coreBoundsOf,decode,type Building,type Level,type AnnexAttic,type Outbuilding} from './building.ts';
 
 export type Roof={
   id:string;kind:'gable'|'hip';ridgeLength?:number;ridgeAxis:'x'|'y';x:number;y:number;width:number;depth:number;
@@ -46,12 +46,43 @@ export function roofHeight(r:Roof,p:{x:number;y:number}){
 }
 export function clearance(roofs:Roof[],point:{x:number;y:number},floor:number,radius=0){
   let limit=Infinity;
-  for(const roof of roofs)for(const dx of [-radius,radius])for(const dy of [-radius,radius]){
-    const z=roofHeight(roof,{x:point.x+dx,y:point.y+dy});
-    if(roof.eaveElevation+roofRise(roof)>=floor)limit=Math.min(limit,z-floor);
+  for(const r of roofs){
+    if(r.eaveElevation+roofRise(r)<floor)continue;
+    // Clip the footprint to each roof. Even a narrow overhang between
+    // corners can restrict headroom. The lowest plane wins at an overlap.
+    const left=Math.max(point.x-radius,r.x-r.overhang),right=Math.min(point.x+radius,r.x+r.width+r.overhang);
+    const top=Math.max(point.y-radius,r.y-r.overhang),bottom=Math.min(point.y+radius,r.y+r.depth+r.overhang);
+    if(left>right||top>bottom)continue;
+    for(const x of [left,right])for(const y of [top,bottom])limit=Math.min(limit,roofHeight(r,{x,y})-floor);
   }
   return limit;
 }
+
+// Close the underside only at a matching attic floor. The opening in this
+// rim keeps the whole floor (including any ladder cut-outs) untouched.
+export function soffit(r:Roof,level:SiteLevel){
+  if(level.kind!=='attic'||level.elevation!==r.eaveElevation||!level.floor.rooms.length)return [];
+  const b=coreBoundsOf(level.floor);
+  if(b.x!==r.x||b.y!==r.y||b.width!==r.width||b.height!==r.depth)return [];
+  const {rooms}=level.floor;
+  const x0=r.x-r.overhang,x1=r.x+r.width+r.overhang,y0=r.y-r.overhang,y1=r.y+r.depth+r.overhang;
+  const left=Math.min(...rooms.map(q=>q.x)),right=Math.max(...rooms.map(q=>q.x+q.width));
+  const top=Math.min(...rooms.map(q=>q.y)),bottom=Math.max(...rooms.map(q=>q.y+q.depth));
+  return [[x0,y0,x1,top],[x0,bottom,x1,y1],[x0,top,left,bottom],[right,top,x1,bottom]];
+}
+// A north-facing ladder needs an opening in the gable, even with an overhang.
+// Keep the independent wall sketch when the roof has a different footprint.
+export function ladderGable(annex:Outbuilding){
+  const level=annexAtticLevel(annex);
+  if(!level||!annex.attic)return;
+  const {x,y,width,height}=coreBoundsOf(level.floor);
+  const roofs=annex.roofs??legacyRoof(level.floor,annex.floor.wallHeight,annex.attic);
+  const match=roofs.find(r=>r.kind==='gable'&&r.ridgeAxis==='y'&&r.x===x&&r.y===y&&
+    r.width===width&&r.depth===height&&r.eaveElevation===level.elevation);
+  const overhang=match?.overhang??0;
+  return {left:x-overhang,right:x+width+overhang,rise:match?roofRise(match):annex.attic.rise};
+}
+
 function legacyRoof(floor:Building,eaveElevation:number,attic?:AnnexAttic):Roof[]{
   if(!floor.rooms.length)return [];
   const {x,y,width,height}=coreBoundsOf(floor);

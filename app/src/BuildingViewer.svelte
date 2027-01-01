@@ -37,7 +37,13 @@
   let revision=$state<number|null>(null);
   let projectHandle=$state<string|null>(null);
   let live=$state(false);
-  let failed=$state(false);
+  let failed=$state(false),reason=$state('connection');
+  const diagnostic:Record<string,[string,string]>={
+    missing:['A projektfájl nem érhető el','Project file unavailable'],
+    busy:['A helyi adatbázis foglalt','Local database busy'],
+    read:['A projekt nem olvasható','Cannot read the project'],
+    connection:['A kapcsolat megszakadt','Connection interrupted']
+  };
   type Catalog={active:string|null;generation:number;projects:{id:string;name:string}[]};
   let catalog=$state<Catalog>(),busy=$state(false),problem=$state(false);
   let action=$state<'create'|'rename'|null>(null),projectName=$state('');
@@ -64,12 +70,13 @@
   const label=(id:string)=>{const i=activeBuilding.rooms.findIndex(r=>r.id===id);return activeBuilding.rooms[i]?.name||`${t.room} ${i+1}`;};
   function receive(value:unknown){
     if(!value||typeof value!=='object')throw new Error('invalid-event');
-    const event=value as {catalog?:Catalog;error?:string;project?:{schema:number;projectHandle:string;revision:number;building:unknown}};
-    if(event.catalog&&(!catalog||event.catalog.generation>=catalog.generation)){
+    const event=value as {catalog?:Catalog;error?:string;reason?:string;project?:{schema:number;projectHandle:string;revision:number;building:unknown}};
+    if(event.catalog&&catalog&&event.catalog.generation<catalog.generation)return;
+    if(event.catalog){
       if(catalog?.active!==event.catalog.active)action=null;
       catalog=event.catalog;
     }
-    if(event.error){live=false;failed=event.error!=='no-project'||revision!==null;return;}
+    if(event.error){reason=event.reason??'missing';live=false;failed=event.error!=='no-project'||revision!==null;return;}
     const result=event.project;
     if(!result||result.schema!==1||typeof result.projectHandle!=='string'||!Number.isSafeInteger(result.revision)||result.revision<0)throw new Error('invalid-event');
     if(revision!==result.revision||projectHandle!==result.projectHandle){
@@ -105,7 +112,7 @@
       finally{
         current.abort();clearTimeout(watchdog);
         if(controller===current)controller=undefined;
-        if(!stopped){live=false;failed=revision!==null;reconnect=setTimeout(connect,500);}
+        if(!stopped){live=false;failed=true;reason='connection';reconnect=setTimeout(connect,500);}
       }
     }
     const resume=()=>{if(document.visibilityState==='visible'){clearTimeout(reconnect);if(controller)controller.abort();else void connect();}};
@@ -192,7 +199,7 @@
 {#if isAttic}<p class="hint">{t.atticHint}</p>{:else if activeLevel}<p class="hint">{language==='hu'?'Szint magassága:':'Level elevation:'} {fmt(activeLevel.elevation/1000)} m{activeLevel.elevationEstimated?(language==='hu'?' (becsült, ellenőrizendő)':' (estimated, verify)'):''} · {language==='hu'?'Belmagasság':'Clear height'}: {fmt(activeLevel.floor.wallHeight/1000)} m</p>{/if}
 {#if stairs.some(s=>s.estimated)}<p class="hint">{language==='hu'?'Külső pincelejáró: vázlatos elhelyezés, méret és lépcsőgeometria ellenőrizendő.':'External basement stair: schematic position, dimensions and stair geometry to verify.'}</p>{/if}
 {#if !activeLevel&&building.outbuildings?.some(o=>o.dimensionsEstimated)}<p class="hint">{language==='hu'?'Melléképület: helye, méretei és szerkezeti adatai becsültek.':'Outbuilding: position, dimensions and construction are estimated.'}</p>{/if}
-<div class="badges">{#if activeBuilding.bays?.some(b=>b.dimensionsEstimated)}<span>{language==='hu'?'Íves kiugrás: becsült méretek':'Curved bay: estimated dimensions'}</span>{/if}<span>{live?t.liveProject:failed?t.projectOffline:t.sampleOnly}</span><span>{t.engineeringUnchecked}</span></div>
+<div class="badges">{#if activeBuilding.bays?.some(b=>b.dimensionsEstimated)}<span>{language==='hu'?'Íves kiugrás: becsült méretek':'Curved bay: estimated dimensions'}</span>{/if}<span>{live?t.liveProject:failed?(revision===null?(language==='hu'?'Újracsatlakozás…':'Reconnecting…'):t.projectOffline)+' · '+(diagnostic[reason]??diagnostic.read)[language==='hu'?0:1]:t.sampleOnly}</span><span>{t.engineeringUnchecked}</span></div>
 {#if view==='2d'}
   <div class="annotation-controls" aria-label={language==='hu'?'Rajzi feliratok':'Plan annotations'}>
     <label><input type="checkbox" bind:checked={annotations.names}/>{language==='hu'?'Helyiségnevek':'Room names'}</label>

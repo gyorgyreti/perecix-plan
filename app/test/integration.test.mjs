@@ -110,3 +110,55 @@ test('narrow labels retain words and move away from furniture',async()=>{
   const placed=avoidFurniture(box,lines,[{left:0,right:650,top:650,bottom:1360}]);
   assert.ok(placed.lines.every(l=>l.y<650||l.y>1360));
 });
+test('the eave rim matches an attic, stays clear of hatches, and partial planes limit headroom',async()=>{
+  const {soffit,toSite,clearance}=await import('../src/model/site.ts');
+  const main=toSite(legacyFixture()).buildings[0],attic=main.levels.at(-1),roof=main.roofs[0];
+  const rim=soffit(roof,attic);
+  const covered=(x,y)=>rim.some(([l,t,r,b])=>l<=x&&x<=r&&t<=y&&y<=b);
+  assert.ok(covered(-50,2000)&&covered(2000,-175));
+  assert.ok(!covered(1000,1300));
+  assert.deepEqual(soffit({...roof,x:roof.x+500},attic),[]);
+  assert.deepEqual(soffit(roof,main.levels[0]),[]);
+  const strip={...roof,x:0,width:150,overhang:0};
+  assert.equal(clearance([strip],{x:75,y:800},attic.elevation,160),0);
+});
+test('estimated five metre approach aligns a sloping drive, gate and roller shutter',async t=>{
+  const {commands}=await import('./street-fixture.mjs');
+  const {sampleBuilding}=await import('../src/model/building.ts');
+  const {templates}=await import('../src/model/opening-templates.ts');
+  const {Group}=await import('three');
+  const {drawTerrain}=await import('../src/model/terrain-view.ts');
+  const [garage,opening,site]=structuredClone(commands),terrain=site.terrain;
+  garage.room.y=2300;
+  opening.opening.operation=templates.find(t=>t.operation?.type==='garage').operation;
+  for(const p of terrain.surfaces[0].outline)if(p.y===4700)p.y=7000;
+  for(const p of terrain.boundary)if(p.y<0)p.z=-30;
+  const store=project(t,sampleBuilding()),saved=store.apply(0,[garage,opening,site]);
+  const drive=terrain.surfaces[0].outline,gate=terrain.objects.find(o=>o.kind==='gate');
+  const grade=drawTerrain(new Group(),saved.building,true);
+  const x=garage.room.x+opening.opening.offset+opening.opening.width/2;
+  assert.equal(gate.x,x);
+  assert.equal((drive[0].x+drive[1].x)/2,x);
+  assert.equal(drive[0].y,garage.room.y+garage.room.depth);
+  assert.equal(drive[2].y-drive[0].y,5000);
+  assert.ok(grade({x,y:7200})>grade({x,y:11800}));
+  assert.equal(saved.site.buildings[1].levels[0].floor.openings[0].operation.type,'garage');
+});
+test('a gable wall follows the roof all the way to its eaves without moving the ladder',async t=>{
+  const {ladderGable,roofHeight}=await import('../src/model/site.ts');
+  const {ladderAnchor}=await import('../src/model/building.ts');
+  const store=project(t,legacyFixture()),before=store.read(),roof={...before.site.buildings[1].roofs[0],overhang:450,rise:1680};
+  const annex=store.apply(0,[{type:'upsertRoof',buildingId:'shed',roof}]).building.outbuildings[0];
+  const gable=ladderGable(annex);
+  assert.deepEqual(ladderAnchor(annex),ladderAnchor(before.building.outbuildings[0]));
+  for(const [x,z] of [[gable.left,0],[gable.right,0],[(gable.left+gable.right)/2,gable.rise]]){
+    assert.equal(roofHeight(roof,{x,y:roof.y})-roof.eaveElevation,z);
+  }
+});
+test('a moving door leaf blocks the rotated panel but leaves the rest of the swing area free',async()=>{
+  const {leafObstacle,circleHits}=await import('../src/model/scene-geometry.ts');
+  const panel=leafObstacle({x:0,y:0},{x:600,y:600},60);
+  assert.ok(circleHits({x:430,y:390},140,panel));
+  assert.ok(!circleHits({x:40,y:570},220,panel));
+  assert.ok(circleHits({x:660,y:600},140,panel));
+});

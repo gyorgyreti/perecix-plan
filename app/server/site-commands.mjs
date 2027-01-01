@@ -1,6 +1,6 @@
 import {isDeepStrictEqual} from 'node:util';
 import {annexAtticLevel,applyCommand,decode,validate} from '../src/model/building.ts';
-import {applyObjectCommand} from '../src/model/placed-objects.ts';
+import {applyObjectGroup} from '../src/model/placed-objects.ts';
 import {parseCommand} from '../src/model/commands.ts';
 import {checkRoof,projectView,toSite} from '../src/model/site.ts';
 
@@ -84,7 +84,7 @@ export function execute(site,c){
     }
     case 'addObjectGroup':{
       const view=projectView(site);
-      for(const item of c.items)view.objects=applyObjectCommand(view,item);
+      view.objects=applyObjectGroup(view,c.items);
       return toSite(view);
     }
     case 'migrateSite':break;

@@ -48,7 +48,10 @@
   $effect(()=>{controller?.setQuality(quality);});
   let spots=$derived(wholeBuilding?walkStartPoints(wholeBuilding):[]);
   const spotName=(name:string)=>language==='hu'?({entry:'Bejárati ajtó',stair:'Pincelejáró teteje',attic:'Padláslétra','annex-attic':'Garázspadlás külső létrája',garage:'Garázskapu előtt'} as Record<string,string>)[name]:({entry:'Entrance',stair:'Top of basement stairs',attic:'Attic ladder','annex-attic':'Garage attic ladder',garage:'Garage entrance'} as Record<string,string>)[name];
-  function walkerSettings(){controller?.setWalkerSettings(cameraPerspective,walkerHeight);controller?.renderer.domElement.focus();}
+  function walkerSettings(){
+    if(controller?.setWalkerSettings(cameraPerspective,walkerHeight)===false)walkerHeight=1000;
+    controller?.renderer.domElement.focus();
+  }
   function startAt(){controller?.setWalkStart(startSpot);controller?.renderer.domElement.focus();}
   let levelName=$derived(message.startsWith('level:')?(message==='level:ground'?(language==='hu'?'Földszint':'Ground floor'):(wholeBuilding?allLevels(wholeBuilding):[]).find(l=>l.id===message.slice(6))?.name??''):'');
   const openingHint=(key:NonNullable<WalkHints['opening']>)=>language==='hu'?({'open-door':'Ajtó nyitása','close-door':'Ajtó zárása','open-window':'Ablak nyitása','close-window':'Ablak zárása','open-hatch':'Padlásfeljáró nyitása','close-hatch':'Padlásfeljáró zárása'}[key]):({'open-door':'Open door','close-door':'Close door','open-window':'Open window','close-window':'Close window','open-hatch':'Open attic hatch','close-hatch':'Close attic hatch'}[key]);
@@ -59,10 +62,10 @@
   <button class={{active:mode==='walk'}} aria-pressed={mode==='walk'} disabled={schematic} onclick={()=>select('walk')}>{words.walk}</button>
   {#if wholeBuilding&&!schematic}<button class={{active:mode==='whole'}} aria-pressed={mode==='whole'} onclick={()=>select('whole')}>{words.whole}</button>{/if}
   {#if mode==='walk'}
-    <label class="roof-toggle">{language==='hu'?'Kamera':'Camera'} <select aria-label={language==='hu'?'Kamera':'Camera'} bind:value={cameraPerspective} onchange={walkerSettings} disabled={message==='travelling'}><option value="first">FPS · {language==='hu'?'Belső':'First person'}</option><option value="third">TPS · {language==='hu'?'Külső':'Third person'}</option></select></label>
-    <label class="roof-toggle">{language==='hu'?'Karakter magassága':'Character height'} <select aria-label={language==='hu'?'Karakter magassága':'Character height'} bind:value={walkerHeight} onchange={walkerSettings} disabled={message==='travelling'}><option value={1700}>170 cm</option><option value={1000}>100 cm</option></select></label>
+    <label class="roof-toggle">{language==='hu'?'Kamera':'Camera'} <select aria-label={language==='hu'?'Kamera':'Camera'} value={cameraPerspective} onchange={e=>{cameraPerspective=e.currentTarget.value==='third'?'third':'first';walkerSettings();}} disabled={message==='travelling'}><option value="first">FPS · {language==='hu'?'Belső':'First person'}</option><option value="third">TPS · {language==='hu'?'Külső':'Third person'}</option></select></label>
+    <label class="roof-toggle">{language==='hu'?'Karakter magassága':'Character height'} <select aria-label={language==='hu'?'Karakter magassága':'Character height'} value={walkerHeight} onchange={e=>{walkerHeight=Number(e.currentTarget.value)===1000?1000:1700;walkerSettings();e.currentTarget.value=String(walkerHeight);}} disabled={message==='travelling'}><option value={1700}>170 cm</option><option value={1000}>100 cm</option></select></label>
   {/if}
-  {#if mode==='walk'&&spots.length>1}<label class="roof-toggle">{language==='hu'?'Séta kezdőpontja':'Walk starting point'} <select bind:value={startSpot} onchange={startAt}>{#each spots as spot}<option value={spot.id}>{spotName(spot.name)}</option>{/each}</select></label>{/if}
+  {#if mode==='walk'&&spots.length>1}<label class="roof-toggle">{language==='hu'?'Séta kezdőpontja':'Walk starting point'} <select value={startSpot} onchange={e=>{startSpot=e.currentTarget.value;startAt();}}>{#each spots as spot}<option value={spot.id}>{spotName(spot.name)}</option>{/each}</select></label>{/if}
   {#if mode==='whole'}<label class="roof-toggle"><input type="checkbox" bind:checked={showRoof}/>{words.roof} · {roofs.length}
     {#if roofs.some(r=>r.estimated)}({roofs.filter(r=>r.estimated).length} {language==='hu'?'becsült':'estimated'}){/if}</label>{/if}
   {#if !schematic}<label class="roof-toggle">{language==='hu'?'Grafika':'Graphics'} <select aria-label={language==='hu'?'Grafikai minőség':'Graphics quality'} bind:value={quality}><option value="fast">{language==='hu'?'Gyors':'Fast'}</option><option value="visual">{language==='hu'?'Látvány':'Visual'}</option></select></label>{/if}

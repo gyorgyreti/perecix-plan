@@ -12,21 +12,27 @@ export function projectViewer(path,registryPath) {
   const clients=new Set();
   let watcher,debounce,reconcile,heartbeat;
   let previous=null;
+  // Only expose a fixed diagnostic code. SQLite messages can contain private paths.
+  function unavailable(error,catalog){
+    const reason=error.code==='project-not-found'?'missing':[5,6].includes(error.errcode)?'busy':'read';
+    return {error:'project-unavailable',reason,catalog};
+  }
   function readSnapshot(){
     if(registry){
+      let catalog;
       try{
-        const catalog=registry.list();
+        catalog=registry.list();
         if(!catalog.active)return {error:'no-project',catalog};
         return registry.active(store=>{
           const {site,...project}=store.read();
           return {project,catalog:registry.list()};
         },true);
-      }catch{return {error:'project-unavailable',catalog:registry.list()};}
+      }catch(error){return unavailable(error,catalog);}
     }
     if(!path||!existsSync(path))return {error:'no-project'};
     let store;
     try{store=new ProjectStore(path,{readOnly:true});const {site,...project}=store.read();return {project};}
-    catch{return {error:'project-unavailable'};}
+    catch(error){return unavailable(error);}
     finally{store?.close();}
   }
   function frame(value){return 'data: '+JSON.stringify(value)+'\n\n';}
@@ -37,7 +43,7 @@ export function projectViewer(path,registryPath) {
     client.write(message);
   }
   function stateKey(value){
-    return (value.catalog?.generation??0)+':'+(value.project?`${value.project.projectHandle}:${value.project.revision}`:value.error);
+    return (value.catalog?.generation??0)+':'+(value.project?`${value.project.projectHandle}:${value.project.revision}`:value.error+':'+value.reason);
   }
   function publish(){
     if(!clients.size)return;
