@@ -8,7 +8,7 @@ import { match, schema, validateData, validDocument } from '../src/model/object-
 import { applyObjects } from '../src/model/object-catalog/commands.mjs';
 const get = (id) => catalog.find((o) => o.id === id);
 test('inventory, sources, filters and stable keys', () => {
-  assert.equal(new Set(catalog.map((o) => o.id)).size, 55);
+  assert.equal(new Set(catalog.map((o) => o.id)).size, 56);
   assert.deepEqual(externalAssets, []);
   for (const o of catalog) {
     assert.equal(o.source.license, 'MIT');
@@ -174,3 +174,7 @@ test('bathroom family geometry has finite dimensions and a shallow mirror',()=>{
 test('radiator support and unconfirmed connections are independent',()=>{const d=get('radiator');assert.notDeepEqual(parts(d,{mount:'wall'}),parts(d,{mount:'floor'}));const s=schema(d);assert.ok(s.supplySide.options['door-side']);assert.ok(s.connectionArrangement.options['opposite-sides']);assert.ok(s.returnSide.options.unknown);});
 
 test('coplanar decorative surfaces are ranked while separate pieces stay unbiased',()=>{const a={x:0,y:0,z:0,w:100,d:100,h:100},b={x:10,y:10,z:90,w:80,d:80,h:10},c={x:200,y:0,z:0,w:100,d:100,h:100};assert.deepEqual(coplanarDepthRanks([a,b,c]),[0,1,0]);const d=get('mirror');const shapes=parts(d);assert.deepEqual(coplanarDepthRanks(shapes),shapes.map(()=>0));});
+
+ test('recessed shower leaves the room floor visible and has a rear linear drain',()=>{const p={width:950,depth:700,height:2000};const shapes=parts(get('shower-niche'),p);assert.ok(!shapes.some(s=>s.w===p.width&&s.d===p.depth));assert.ok(shapes.some(s=>s.y===0&&s.w===p.width&&s.d<=45&&s.h<=5));const g=model(shapes);const b=new Box3().setFromObject(g);assert.ok(b.max.distanceTo(new Vector3(p.width,p.height,p.depth))<.001);dispose(g);});
+
+test('shower fixture is independent, parameterized and connectable',()=>{const d=get('shower-fixture');assert.deepEqual(d.services,['cold','hot']);const g=model(parts(d));const b=new Box3().setFromObject(g);assert.ok(b.max.distanceTo(new Vector3(250,1100,350))<.001);dispose(g);});

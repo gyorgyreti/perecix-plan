@@ -137,13 +137,29 @@ export function parts(def, input = {}) {
       break;
     }
     case 'shower-niche':
-      box(0,0,0,1,1,.03,white);
-      round(.46,.45,.03,.08,.08,.003,dark);
-      box(0,.965,.03,.42,.035,.97,'#a2c6d6',false,.4);
-      box(0,.965,.03,.018,.035,.97,trim);
-      box(.402,.965,.03,.018,.035,.97,trim);
+      // Tiled walk-in niche: the room floor remains visible, no separate shower tray.
+      // A low-profile linear drain lies flush by the rear wall (local y=0).
+      box(0,0,0,1,Math.min(.10,45/d),Math.min(.004,5/h),'#798286');
+      repeat(14,(x,a)=>box(x+.22*a,.009,Math.min(.004,5/h),.56*a,Math.min(.055,24/d),.0004,dark));
+      box(0,.965,.006,.42,.035,.974,'#a2c6d6',false,.25);
+      box(0,.965,.004,.012,.035,.996,trim);
+      box(.408,.965,.004,.012,.035,.996,trim);
       box(0,.965,.98,.42,.035,.02,trim);
       break;
+    case 'shower-fixture': {
+      // Independent wall-mounted mixer, round riser and overhead rain head.
+      const chrome=p.color,pipeW=Math.min(.09,20/w),pipeD=Math.min(.08,20/d),thin=Math.min(.033,24/h);
+      box(.17,0,.012,.66,.08,.065,chrome);
+      box(0,.08,0,1,.20,.07,chrome);
+      round(.08,.11,.07,.17,.14,.026,chrome);
+      round(.75,.11,.07,.17,.14,.026,chrome);
+      round(.5-pipeW/2,.12,.07,pipeW,pipeD,.88,chrome);
+      box(.5-pipeW/2,.12,.97,pipeW,.63,.03,chrome);
+      round(.5-pipeW/2,.73-pipeD/2,.92,pipeW,pipeD,.05,chrome);
+      round(.02,.46,.9,.96,.54,thin,chrome);
+      round(.07,.49,.898,.86,.48,.002,'#68767b');
+      break;
+    }
     case 'basin': {
       const top = p.tap === 'none' ? 1 : p.tap === 'high' ? 0.55 : 0.72;
       repeat(p.bowls ?? 1, (x, a) => {

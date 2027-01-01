@@ -110,6 +110,7 @@ add('bath', [
   ['mirror', 'Fali tükör|Wall mirror', [600, 35, 700], 'mirror'],
   ['corner-bath', 'Sarokkád|Corner bathtub', [1400, 1400, 600], 'corner-bath', 'cold hot drain'],
   ['shower-niche', 'Beépített zuhanyfülke|Recessed shower', [950, 900, 2000], 'shower-niche', 'cold hot drain'],
+  ['shower-fixture', 'Fali zuhanyszett|Wall shower set', [250, 350, 1100], 'shower-fixture', 'cold hot', {color:{label:'Szín|Colour',type:'color',value:'#b9c3c6'},material:choice('Anyag|Material','metal:Fém','matte:Matt','gloss:Fényes')}],
   ['tap', 'Csaptelep|Faucet', [160, 220, 300], 'tap', 'cold hot'],
   ['washer', 'Mosógép|Washing machine', [600, 600, 850], 'laundry', 'electric cold drain'],
   ['dryer', 'Szárítógép|Dryer', [600, 620, 850], 'laundry', 'electric drain'],

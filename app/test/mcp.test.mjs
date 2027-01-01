@@ -47,7 +47,7 @@ test('catalog placement, documents, linked references and undo are real revision
     call(5,'get_project'),call(6,'apply_commands',{expectedProject,expectedRevision:1,commands:[replace]}),call(7,'undo',{expectedProject,expectedRevision:2})];
   const result=spawnSync(process.execPath,['--experimental-strip-types',new URL('../server/mcp.mjs',import.meta.url).pathname,path],{input:msgs.map(x=>JSON.stringify(x)).join('\n')+'\n',encoding:'utf8',timeout:10000});
   assert.equal(result.status,0,result.stderr);const responses=result.stdout.trim().split('\n').map(line=>JSON.parse(line)),get=id=>responses.find(x=>x.id===id).result,data=id=>JSON.parse(get(id).content[0].text);
-  assert.equal(data(2).objects.length,55);assert.equal(data(3).building.objects.length,1);assert.equal(data(3).building.objects[0].documents[0].title,document.title);
+  assert.equal(data(2).objects.length,56);assert.equal(data(3).building.objects.length,1);assert.equal(data(3).building.objects[0].documents[0].title,document.title);
   assert.equal(get(4).isError,true);assert.equal(data(5).revision,1);assert.equal(data(5).building.objects[0].parameters.layout,'L');
   assert.equal(data(6).building.objects[0].parameters.layout,'straight');assert.equal(data(7).building.objects[0].parameters.layout,'L');
   const stored=new ProjectStore(path,{readOnly:true});t.after(()=>stored.close());
