@@ -54,7 +54,8 @@ export function preview(canvas:HTMLCanvasElement,flat:HTMLCanvasElement){
   Object.assign(sun.shadow.camera,{left:-2,right:2,top:2,bottom:-2});
   sun.shadow.normalBias=.003;
   sun.shadow.bias=-.00015;
-  scene.add(group,sun,new T.HemisphereLight(0xf6faff,0xb0a69a,.28));
+  const sky=new T.HemisphereLight(0xf6faff,0xb0a69a,.28);
+  scene.add(group,sun,sky);
   function panel(w:number,h:number,d:number,x:number,y:number,z:number){
     const mesh=new T.Mesh(new T.BoxGeometry(w,h,d),new T.MeshStandardMaterial());
     mesh.position.set(x,y,z);
@@ -72,8 +73,28 @@ export function preview(canvas:HTMLCanvasElement,flat:HTMLCanvasElement){
   const ballUV=ballGeometry.attributes.uv.array.slice();
   ball.position.set(.66,-.8+radius,.39);
   ball.castShadow=ball.receiveShadow=true;group.add(ball);
+  // Wall-mounted sconce: plate and stem rooted in the rear wall, warm glass
+  // globe and actual local point light. Only the lab has this preview fixture.
+  const lamp=new T.Group();lamp.position.set(.35,.34,-.75);group.add(lamp);
+  const lampMetal=new T.MeshStandardMaterial({color:0x393e3d,metalness:.65,roughness:.35});
+  const lampGlass=new T.MeshStandardMaterial({color:0xffe6b9,roughness:.36,emissive:0xffc073,emissiveIntensity:0});
+  const plate=new T.Mesh(new T.CylinderGeometry(.085,.085,.025,32),lampMetal);
+  plate.rotation.x=Math.PI/2;plate.position.z=.014;lamp.add(plate);
+  const stem=new T.Mesh(new T.CylinderGeometry(.018,.018,.14,24),lampMetal);
+  stem.rotation.x=Math.PI/2;stem.position.z=.084;lamp.add(stem);
+  const globe=new T.Mesh(new T.SphereGeometry(.088,32,24),lampGlass);globe.position.z=.18;lamp.add(globe);
+  const lampLight=new T.PointLight(0xffc078,0,4,2);
+  lampLight.position.copy(globe.position);lampLight.castShadow=true;
+  lampLight.shadow.mapSize.set(1024,1024);lampLight.shadow.radius=4;
+  lampLight.shadow.normalBias=.002;lampLight.shadow.camera.near=.04;lamp.add(lampLight);
   const draw=()=>renderer.render(scene,camera);
   function reset(){group.rotation.set(0,-.16,0);for(const c of [ortho,perspective]){c.zoom=1.1;c.updateProjectionMatrix();}draw();}
+  function setNight(night:boolean){
+    sun.visible=!night;sky.intensity=night?.045:.28;
+    scene.environmentIntensity=night?.045:.62;
+    lampLight.intensity=night?8:0;lampGlass.emissiveIntensity=night?3:0;
+    draw();
+  }
   function setProjection(mode:'perspective'|'orthographic'){const next=mode==='perspective'?perspective:ortho;next.zoom=camera.zoom;camera=next;camera.updateProjectionMatrix();draw();}
   const resize=new ResizeObserver(()=>{
     const w=canvas.clientWidth,h=canvas.clientHeight;
@@ -100,7 +121,7 @@ export function preview(canvas:HTMLCanvasElement,flat:HTMLCanvasElement){
     draw();
   };
   reset();
-  return {reset,setProjection,showGloss(visible:boolean){ball.visible=visible;draw();},update(wall:Finish,base:Finish,isFloor:boolean){
+  return {reset,setProjection,setNight,showGloss(visible:boolean){ball.visible=visible;draw();},update(wall:Finish,base:Finish,isFloor:boolean){
     for(const part of [back,side,floor]){
       const f=part===floor?base:wall;
       const previous=part.material;
@@ -120,7 +141,8 @@ export function preview(canvas:HTMLCanvasElement,flat:HTMLCanvasElement){
     resize.disconnect();
     canvas.onpointerdown=canvas.onpointermove=canvas.onwheel=null;
     for(const part of [back,side,floor,ball]){part.geometry.dispose();part.material.dispose();}
-    sun.shadow.dispose();
-    ambient.dispose();renderer.dispose();
+    for(const part of [plate,stem,globe])part.geometry.dispose();
+    lampMetal.dispose();lampGlass.dispose();lampLight.shadow.dispose();
+    sun.shadow.dispose();ambient.dispose();renderer.dispose();
   }};
 }

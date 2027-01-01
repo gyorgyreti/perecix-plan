@@ -16,7 +16,7 @@
     return {pattern,material:pattern,color,width,height,angle:0,scale:1,grout:defaultGrout(pattern),
       relief:defaultRelief(pattern),roughness:defaultRoughness(pattern)} as Required<Finish>;
   }
-  let en=$state(false),base=$state(false),gloss=$state(true);
+  let en=$state(false),base=$state(false),gloss=$state(true),night=$state(false);
   let projection=$state<'perspective'|'orthographic'>('perspective');
   const t=(s:string)=>s.split('|')[en?1:0];
   let pair=$state({wall:preset('brick'),floor:preset('laminate')});
@@ -32,7 +32,7 @@
     document.documentElement.lang=en?'en':'hu';
     document.title=t('Anyaglabor|Material Lab')+' · Perecix Plan';
     view?.update(pair.wall,pair.floor,base);
-    view?.setProjection(projection);view?.showGloss(gloss);
+    view?.setProjection(projection);view?.showGloss(gloss);view?.setNight(night);
   });
   const controls=[
     ['scale','Mintalépték|Pattern scale',.1,5,.1,'×'],
@@ -58,7 +58,11 @@
       <button aria-pressed={projection==='perspective'} onclick={()=>projection='perspective'}>{t('Perspektíva|Perspective')}</button>
       <button aria-pressed={projection==='orthographic'} onclick={()=>projection='orthographic'}>{t('Ortografikus|Orthographic')}</button>
     </div>
-    <div class="scene"><canvas bind:this={stage} aria-label={t('3D mintasarok|3D sample corner')}></canvas></div>
+    <div class="tabs lighting" aria-label={t('Világítás|Lighting')}>
+      <button aria-pressed={!night} onclick={()=>night=false}>{t('Nappal|Day')}</button>
+      <button aria-pressed={night} onclick={()=>night=true}>{t('Éjszaka|Night')}</button>
+    </div>
+    <div class={["scene",{night}]}><canvas bind:this={stage} aria-label={t('3D mintasarok|3D sample corner')}></canvas></div>
     <label class="gloss"><input type="checkbox" bind:checked={gloss}/>{t('Fényességminta (gömb)|Gloss sample (sphere)')}</label>
     <p>{t('Húzd a mintát a forgatáshoz · Görgővel nagyíthatsz · Rögzített világítás|Drag to rotate · Scroll to zoom · Fixed lighting')}</p>
   </section>
@@ -107,7 +111,8 @@
   button,select{padding:8px 13px;background:#fff;color:inherit;border:1px solid #ccd9d0;border-radius:9px}
   button:hover{background:#edf4ee}
   .tabs button{flex:1}
-  .projection{margin-top:14px;max-width:380px}
+  .projection,.lighting{margin-top:14px;max-width:380px}
+  .scene.night{background:radial-gradient(ellipse at 50% 30%,#424650,#151820)}
   .gloss{justify-content:flex-start;margin:12px 0 0;font-size:13px}
   button[aria-pressed=true]{color:white;background:#346651}
   label{margin:14px 0 8px}
