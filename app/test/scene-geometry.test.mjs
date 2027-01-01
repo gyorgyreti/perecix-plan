@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {sampleBuilding,wallsOf,applyCommand,pointAlong} from '../src/model/building.ts';
-import {wallPieces,segmentObstacle,doorObstacle,walkStep,circleHits,walkControls} from '../src/model/scene-geometry.ts';
+import {wallPieces,segmentObstacle,doorObstacle,walkStep,circleHits,walkControls,objectObstacles} from '../src/model/scene-geometry.ts';
 test('thick physical wall blocks preserve a walkable door opening and a window sill',()=>{
   const b=applyCommand(sampleBuilding(),{type:'exteriorWallThickness',thickness:600});
   const walls=wallsOf(b);
@@ -40,3 +40,5 @@ test('walker eye and chase-camera dimensions scale with selected actual characte
 });
 
 test('structural depth rank makes coincident chimney faces deterministic without moving geometry',async()=>{const {sceneMaterial}=await import('../src/model/scene-material.ts');const wall=sceneMaterial(0xe1dfd7),chimney=sceneMaterial(0x9b8071,1);assert.equal(wall.polygonOffset,false);assert.equal(chimney.polygonOffset,true);assert.ok(chimney.polygonOffsetUnits<0);assert.equal(chimney.polygonOffsetFactor,0);wall.dispose();chimney.dispose();});
+
+test('curved bath and narrow furniture passage use actual geometry, not an enclosing rectangle',async()=>{const {parts}=await import('../src/model/object-catalog/geometry.mjs');const {catalog}=await import('../src/model/object-catalog/catalog.mjs');const def=catalog.find(d=>d.id==='corner-bath');const obstacles=objectObstacles(parts(def),{x:0,y:0,z:0},0,1700);assert.ok(obstacles.some(o=>circleHits({x:300,y:300},220,o)));assert.ok(!obstacles.some(o=>circleHits({x:1350,y:1350},220,o)));const cupboard={minX:1600,maxX:1900,minY:0,maxY:1700,clearanceScale:.75};const path=walkStep({x:1400,y:1600},{x:0,y:-800},220,[...obstacles,cupboard]);assert.ok(path.y<900);const elevated=objectObstacles(parts(def),{x:0,y:0,z:2300},0,1700);assert.equal(elevated.length,0);const rotated=objectObstacles(parts(def),{x:2000,y:2000,z:0},90,1700);assert.ok(rotated.some(o=>circleHits({x:1700,y:2300},220,o)));assert.ok(!rotated.some(o=>circleHits({x:650,y:3350},220,o)));});

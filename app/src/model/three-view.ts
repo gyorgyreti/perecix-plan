@@ -6,7 +6,7 @@ import {allLevels,annexAtticLevel,annexLadderGeometry,chimneyView,type AnnexAtti
 import {placedObjects,type PlacedObject} from './placed-objects';
 import {model as objectModel} from './object-catalog/preview.mjs';
 import {routeColor,type ServiceView} from './services';
-import {wallPieces,segmentObstacle,doorObstacle,walkStep,walkControls,type Obstacle} from './scene-geometry';
+import {wallPieces,segmentObstacle,doorObstacle,objectObstacles,walkStep,walkControls,type Obstacle} from './scene-geometry';
 
 import {atticPath,stairPath,stairTreads,walkPointAlong,containsPoint,distance,garageStart,floorContains,walkerEye,followCameraOffset,annexAtticPath,type WalkPoint} from './walk-levels';
 type Mode='orbit'|'walk';
@@ -177,10 +177,7 @@ export class ThreePlanView{
       const group=objectModel(object.parts);group.scale.setScalar(.001);
       group.position.set(m(object.position.x),m(object.position.z),m(object.position.y));group.rotation.y=-object.item.rotation*Math.PI/180;
       root.add(group);group.updateMatrixWorld(true);
-      const b=new T.Box3().setFromObject(group);
-      if(object.position.z<Math.min(1700,building.wallHeight-220)&&object.parts.some(p=>p.z+p.h+object.position.z>100)){
-        this.obstacles.push({minX:b.min.x*1000,maxX:b.max.x*1000,minY:b.min.z*1000,maxY:b.max.z*1000});
-      }
+      this.obstacles.push(...objectObstacles(object.parts,object.position,object.item.rotation,Math.min(this.walkHeight,building.wallHeight-100)));
     }
     if(schematic){
       // X-ray schematic: buried routes remain visible without pretending to be actual diameters.
