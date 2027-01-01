@@ -150,3 +150,14 @@ test('attic ladder is a validated opening between levels, not a wall opening',()
   assert.equal(applyCommand(next,{type:'updateAtticAccess',id:'hatch',patch:{kind:'telescopic-ladder'}}).accesses[0].kind,'telescopic-ladder');
   assert.deepEqual(applyCommand(next,{type:'removeAtticAccess',id:'hatch'}),b);
 });
+
+test('passage is explicitly a leafless floor-level wall opening',()=>{
+  const b=sampleBuilding();
+  const next=applyCommand(b,{type:'updateOpening',id:'door-2',patch:{kind:'passage'}});
+  const p=next.openings.find(o=>o.id==='door-2');
+  assert.equal(p.kind,'passage');assert.equal(p.width,900);assert.equal(p.sill,0);
+  assert.deepEqual(openingLeaves(next,wallsOf(next).find(w=>w.id===p.wallId),p),[]);
+  assert.deepEqual(decode(encode(next)),next);
+  assert.throws(()=>applyCommand(next,{type:'updateOpening',id:p.id,patch:{sill:100}}));
+  assert.throws(()=>applyCommand(next,{type:'updateOpening',id:p.id,patch:{framePosition:'center'}}));
+});

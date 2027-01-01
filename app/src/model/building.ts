@@ -4,7 +4,7 @@ export type Room = { id: string; name: string; x: number; y: number; width: numb
 export type OpeningOperation =
   | {type:'tilt-turn';hingeSide:'left'|'right';direction:'inward';view:'inside'}
   | {type:'asymmetric-double';passiveSide:'left'|'right';passiveWidth:number;passiveOpenable:boolean;passiveHandle:boolean;direction:'inward';view:'outside'};
-export type Opening = { id: string; wallId: string; kind: 'door' | 'window'; offset: number; width: number; sill: number; height: number; operation?:OpeningOperation; framePosition?:'exterior-face'|'center' };
+export type Opening = { id: string; wallId: string; kind: 'door' | 'window' | 'passage'; offset: number; width: number; sill: number; height: number; operation?:OpeningOperation; framePosition?:'exterior-face'|'center' };
 export type Building = { schema: 1; rooms: Room[]; openings: Opening[]; wallThickness: number; wallHeight: number; exteriorWallThickness?: number; levels?: Level[]; accesses?: AtticAccess[] };
 // An attic is a level footprint only; the roof, usable height and slab are not yet specified.
 export type Level = {id:string; name:string; kind:"attic"; elevation:number; floor:Building};
@@ -207,10 +207,11 @@ export function validate(building: Building): void {
     }
   }
   for (const o of building.openings) {
-    requireValid(o && idValid(o.id) && !ids.has(o.id) && (o.kind==='door'||o.kind==='window'));
+    requireValid(o && idValid(o.id) && !ids.has(o.id) && (o.kind==='door'||o.kind==='window'||o.kind==='passage'));
     ids.add(o.id);
     const w=walls.get(o.wallId);
     requireValid(w && integer(o.offset,0,MAX) && integer(o.width,200,MAX) && o.offset+o.width<=w.length);
+    if(o.kind==='passage')requireValid(o.operation===undefined&&o.framePosition===undefined&&o.sill===0);
     if(o.framePosition!==undefined)requireValid(o.framePosition==='center'||(o.framePosition==='exterior-face'&&w?.roomIds.length===1));
     if(o.operation!==undefined){
       const op=o.operation;
@@ -219,7 +220,7 @@ export function validate(building: Building): void {
       else if(op.type==='asymmetric-double')requireValid(o.kind==='door'&&op.view==='outside'&&(op.passiveSide==='left'||op.passiveSide==='right')&&integer(op.passiveWidth,200,o.width-200)&&typeof op.passiveOpenable==='boolean'&&typeof op.passiveHandle==='boolean');
       else requireValid(false);
     }
-    requireValid(integer(o.sill,0,building.wallHeight) && integer(o.height,200,building.wallHeight) && o.sill+o.height<=building.wallHeight && (o.kind!=='door'||o.sill===0));
+    requireValid(integer(o.sill,0,building.wallHeight) && integer(o.height,200,building.wallHeight) && o.sill+o.height<=building.wallHeight && (o.kind==='window'||o.sill===0));
   }
   for(let i=0;i<building.openings.length;i++) for(let j=i+1;j<building.openings.length;j++){
     const a=building.openings[i],b=building.openings[j];

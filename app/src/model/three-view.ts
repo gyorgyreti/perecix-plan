@@ -92,7 +92,7 @@ export class ThreePlanView{
             m((piece.a.x+piece.b.x)/2+(isHorizontal?shift:0)),m((piece.low+piece.high)/2),m((piece.a.y+piece.b.y)/2+(isHorizontal?0:shift)),wallMat);
           if(piece.low<ceilingHeight*1000&&piece.high>100)this.obstacles.push(segmentObstacle(piece.a,piece.b,w.thickness));
         }
-        for(const o of building.openings.filter(o=>o.wallId===w.id)){
+        for(const o of building.openings.filter(o=>o.wallId===w.id&&o.kind!=='passage')){
           const u=this.makeOpening(root,building,w,o,white,wood,glass,metal);
           u.state=oldStates.get(u.id)?.state??'closed';u.passiveOpen=oldStates.get(u.id)?.passiveOpen??false;this.units.set(u.id,u);
         }
@@ -135,7 +135,7 @@ export class ThreePlanView{
       }
       parts.push({pivot:hinge,closed,open,tilt:o.kind==='window'?tilt:undefined,passive:leaf.passive,length:len,collision:o.kind==='door'?segmentObstacle(leaf.hinge,leaf.latch,w.thickness):undefined,tiltSign:Math.sign(Math.sin(open-closed))||1});
     }
-    return {id:o.id,kind:o.kind,parts,state:'closed',openable:true,obstacle:o.kind==='door'?doorObstacle(w,o):undefined,passiveOpen:false,passiveOpenable:o.operation?.type==='asymmetric-double'&&o.operation.passiveOpenable,canTilt:o.operation?.type==='tilt-turn'};
+    return {id:o.id,kind:o.kind==='window'?'window':'door',parts,state:'closed',openable:true,obstacle:o.kind==='door'?doorObstacle(w,o):undefined,passiveOpen:false,passiveOpenable:o.operation?.type==='asymmetric-double'&&o.operation.passiveOpenable,canTilt:o.operation?.type==='tilt-turn'};
   }
   private makeHatch(root:T.Group,a:AtticAccess,y:number,dropHeight:number,wood:T.Material,metal:T.Material):Unit{
     const fold=new T.Group();fold.position.set(m(a.x+a.width/2),y,m(a.y));root.add(fold);

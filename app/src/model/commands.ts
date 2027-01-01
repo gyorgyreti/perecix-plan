@@ -58,7 +58,7 @@ export function parseCommand(value: unknown): Command {
       exact(x,['type','opening']);
       const o=exact(x.opening,openingFields,openingOptional);
       string(o.id);string(o.wallId);
-      if(o.kind!=='door' && o.kind!=='window') throw new Error('invalid-command');
+      if(o.kind!=='door' && o.kind!=='window' && o.kind!=='passage') throw new Error('invalid-command');
       for(const field of openingFields.slice(3)) integer(o[field]);
       for(const field of openingOptional)if(Object.hasOwn(o,field))openingDetail(field,o[field]);
       break;
@@ -70,7 +70,7 @@ export function parseCommand(value: unknown): Command {
       for(const [key,val] of Object.entries(p)){
         if(openingOptional.includes(key))openingDetail(key,val);
         else if(key==='wallId')string(val);
-        else if(key==='kind'){if(val!=='door'&&val!=='window')throw new Error('invalid-command');}
+        else if(key==='kind'){if(val!=='door'&&val!=='window'&&val!=='passage')throw new Error('invalid-command');}
         else integer(val);
       }
       break;

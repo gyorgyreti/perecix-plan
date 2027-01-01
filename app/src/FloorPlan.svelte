@@ -36,8 +36,9 @@
           <line x1={a.x} y1={a.y} x2={frame.a.x} y2={frame.a.y} stroke="var(--text)" stroke-width="24" pointer-events="none"/>
           <line x1={b.x} y1={b.y} x2={frame.b.x} y2={frame.b.y} stroke="var(--text)" stroke-width="24" pointer-events="none"/>
         {/if}
-      {:else}
-        <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke="#719181" stroke-width="28" stroke-dasharray="80 50" pointer-events="none"/>
+      {:else if o.kind==='door'}
+        {const frame=$derived(openingFrame(building,w,o,80))}
+        <line x1={frame.a.x} y1={frame.a.y} x2={frame.b.x} y2={frame.b.y} stroke="#719181" stroke-width="28" stroke-dasharray="80 50" pointer-events="none"/>
       {/if}
       {#each openingLeaves(building,w,o,80) as leaf}
         {const radius=$derived(Math.hypot(leaf.latch.x-leaf.hinge.x,leaf.latch.y-leaf.hinge.y))}

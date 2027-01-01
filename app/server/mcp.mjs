@@ -19,7 +19,7 @@ const operation={oneOf:[
   obj({type:kind('tilt-turn'),hingeSide:side,direction:kind('inward'),view:kind('inside')}),
   obj({type:kind('asymmetric-double'),passiveSide:side,passiveWidth:integer,passiveOpenable:{type:'boolean'},passiveHandle:{type:'boolean'},direction:kind('inward'),view:kind('outside')})
 ]};
-const openingProps={wallId:str,kind:{enum:['door','window']},offset:integer,width:integer,sill:integer,height:integer,operation,framePosition:{enum:['center','exterior-face']}};
+const openingProps={wallId:str,kind:{enum:['door','window','passage']},offset:integer,width:integer,sill:integer,height:integer,operation,framePosition:{enum:['center','exterior-face']}};
 const opening=obj({id:str,...openingProps},['id','wallId','kind','offset','width','sill','height']);
 const openingPatch=obj(openingProps,[]);
 const accessPatchProps={kind:{enum:['folding-wood-ladder','folding-metal-ladder','telescopic-ladder','fixed-stair']},x:integer,y:integer,width:integer,depth:integer,dimensionsEstimated:{type:'boolean'}};
