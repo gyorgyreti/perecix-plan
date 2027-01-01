@@ -53,7 +53,7 @@ export function laundry(id, p, quality) {
   );
   glass.name = 'porthole';
   if (!fast) {
-    const arc = new T.TorusGeometry(radius * 0.58, radius * 0.017, 8, 36, 1.12);
+    const arc = new T.TorusGeometry(radius * 0.58, Math.min(radius * 0.017, d * 0.009), 8, 36, 1.12);
     arc.rotateZ(1.69);
     put(arc, { color: '#c7e3ed', opacity: 0.43, transparent: true }, 0.5, cy, 0.989);
   }
@@ -167,7 +167,7 @@ export function fanCoil(p, quality) {
         0.46,
         i === 0 ? finish : steel,
       );
-      louver.rotateX(0.21);
+      louver.rotateX(Math.min(0.21, (1.9 * p.depth) / p.height));
     }
   }
   box(0.757, wall ? 0.492 : 0.529, 0.981, 0.111, 0.044, 0.018, 0.36, dark);

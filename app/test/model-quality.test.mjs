@@ -167,3 +167,18 @@ test('new furnishings adapt in 2D and 3D without changing placement units', () =
     }
   }
 });
+test('trim, glass, louvers and logs remain inside the envelope even at extreme aspect ratios', () => {
+  for (const id of ['washer', 'dryer', 'fan-coil', 'fireplace']) {
+    const o = get(id);
+    for (let i = 0; i < 8; i++) {
+      const p = resolve(o.fields);
+      for (const [j, key] of ['width', 'height', 'depth'].entries())
+        p[key] = o.fields[key][(i >> j) & 1 ? 'max' : 'min'];
+      const g = model(parts(o, p)),
+        b = new T.Box3().setFromObject(g);
+      near(b.min.length(), 0);
+      near(b.max.distanceTo(new T.Vector3(p.width, p.height, p.depth)), 0);
+      dispose(g);
+    }
+  }
+});

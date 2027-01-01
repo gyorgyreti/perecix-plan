@@ -148,7 +148,7 @@ function fireplace(k, p) {
       0.14 + ((1 + 1.79 * Math.floor(i / 2)) * r) / h,
       0.34 + 0.21 * (i % 2) + 0.04 * Math.floor(i / 2),
     );
-    m.rotation.y = (i % 2 ? 1 : -1) * 0.07;
+    m.rotation.y = (i % 2 ? 1 : -1) * Math.min(0.07, (0.55 * d) / w);
   }
   if (p.hearth === 'glass') {
     box(0.22, 0.122, 0.835, 0.56, 0.63, 0.009, 0.24, {
