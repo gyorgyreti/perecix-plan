@@ -1,6 +1,7 @@
 <script lang="ts">
   import {onMount} from 'svelte';
   import {decode,roomArea,sampleBuilding,type Building} from './model/building';
+  import {createEventParser} from './model/event-stream';
   import {copy,type Language} from './i18n';
   import FloorPlan from './FloorPlan.svelte';
   import SpatialPreview from './SpatialPreview.svelte';
@@ -14,26 +15,52 @@
   let selected=$state('');
   let zoom=$state(1),panX=$state(0),panY=$state(0),yaw=$state(Math.PI/4),pitch=$state(.55);
   let pointer:{id:number;x:number;y:number;orbit:boolean}|null=null;
-  let inFlight=false;
   const fmt=(n:number)=>new Intl.NumberFormat(language,{maximumFractionDigits:2}).format(n);
   const label=(id:string)=>{const i=building.rooms.findIndex(r=>r.id===id);return building.rooms[i]?.name||`${t.room} ${i+1}`;};
-  async function refresh(){
-    if(inFlight)return;inFlight=true;
-    try{
-      const response=await fetch('/__plan/project',{headers:{'X-Perecix-Viewer':'1'},cache:'no-store',signal:AbortSignal.timeout(2500)});
-      if(response.status===404){live=false;failed=revision!==null;return;}
-      if(!response.ok)throw new Error();
-      const result=await response.json();
-      if(result.schema!==1||typeof result.projectHandle!=='string'||!Number.isSafeInteger(result.revision)||result.revision<0)throw new Error();
-      if(revision!==result.revision||projectHandle!==result.projectHandle){
-        building=decode(JSON.stringify(result.building));
-        revision=result.revision;projectHandle=result.projectHandle;
-        if(!building.rooms.some(r=>r.id===selected))selected='';
-      }
-      live=true;failed=false;
-    }catch{live=false;failed=true;}finally{inFlight=false;}
+  function receive(value:unknown){
+    if(!value||typeof value!=='object')throw new Error('invalid-event');
+    const event=value as {error?:string;project?:{schema:number;projectHandle:string;revision:number;building:unknown}};
+    if(event.error){live=false;failed=event.error!=='no-project'||revision!==null;return;}
+    const result=event.project;
+    if(!result||result.schema!==1||typeof result.projectHandle!=='string'||!Number.isSafeInteger(result.revision)||result.revision<0)throw new Error('invalid-event');
+    if(revision!==result.revision||projectHandle!==result.projectHandle){
+      building=decode(JSON.stringify(result.building));
+      revision=result.revision;projectHandle=result.projectHandle;
+      if(!building.rooms.some(r=>r.id===selected))selected='';
+    }
+    live=true;failed=false;
   }
-  onMount(()=>{void refresh();const timer=setInterval(refresh,750);return()=>clearInterval(timer);});
+  onMount(()=>{
+    let stopped=false,controller:AbortController|undefined,reconnect:ReturnType<typeof setTimeout>|undefined;
+    async function connect(){
+      if(stopped||controller)return;
+      const current=new AbortController();controller=current;
+      let watchdog:ReturnType<typeof setTimeout>|undefined;
+      const arm=()=>{clearTimeout(watchdog);watchdog=setTimeout(()=>current.abort(),18000);};
+      arm();
+      try{
+        const response=await fetch('/__plan/events',{headers:{'X-Perecix-Viewer':'1'},cache:'no-store',signal:current.signal});
+        if(!response.ok||!response.body||!response.headers.get('Content-Type')?.startsWith('text/event-stream'))throw new Error('stream-unavailable');
+        const reader=response.body.getReader(),decoder=new TextDecoder(),parse=createEventParser(receive);
+        try{
+          while(!stopped){
+            const {done,value}=await reader.read();
+            if(done)break;
+            arm();parse(decoder.decode(value,{stream:true}));
+          }
+        }finally{reader.releaseLock();}
+      }catch{ /* reconnect from committed state */ }
+      finally{
+        current.abort();clearTimeout(watchdog);
+        if(controller===current)controller=undefined;
+        if(!stopped){live=false;failed=revision!==null;reconnect=setTimeout(connect,500);}
+      }
+    }
+    const resume=()=>{if(document.visibilityState==='visible'){clearTimeout(reconnect);if(controller)controller.abort();else void connect();}};
+    document.addEventListener('visibilitychange',resume);
+    void connect();
+    return()=>{stopped=true;clearTimeout(reconnect);controller?.abort();document.removeEventListener('visibilitychange',resume);};
+  });
   const clamp=(n:number,a:number,b:number)=>Math.max(a,Math.min(b,n));
   function reset(){zoom=1;panX=0;panY=0;yaw=Math.PI/4;pitch=.55;}
   function down(e:PointerEvent){

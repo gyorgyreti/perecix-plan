@@ -1,7 +1,7 @@
 export type Language = 'hu' | 'en';
 export const copy = {
   hu: {
-    project: 'Projekt', revision: 'Revízió', liveProject: 'Helyi mentett projekt', sampleOnly: 'Nem mentett minta', projectOffline: 'Projekt nem elérhető · utolsó nézet', engineeringUnchecked: 'Műszaki megfelelőség: nem ellenőrzött',
+    project: 'Projekt', revision: 'Revízió', liveProject: 'Élő kapcsolat · helyi projekt', sampleOnly: 'Nem mentett minta', projectOffline: 'Projekt nem elérhető · utolsó nézet', engineeringUnchecked: 'Műszaki megfelelőség: nem ellenőrzött',
     zoomOut: 'Kicsinyítés', zoomIn: 'Nagyítás', resetView: 'Nézet visszaállítása', navigationHint: 'Húzás: mozgatás · görgetés: nagyítás', orbitHint: 'Húzás: forgatás · Shift+húzás: mozgatás · görgetés: nagyítás', emptyViewer: 'Üres terv. Az AI MCP-n keresztül adhat hozzá helyiségeket.', aiOnly: 'A geometria csak AI/MCP-parancsokkal módosítható. A megjelenítő nem CAD-szerkesztő.',
     sample: 'Mintaház', newProject: 'Új terv', open: 'Betöltés', save: 'Mentés JSON-fájlba', undo: 'Visszavonás',
     addRoom: 'Helyiség hozzáadása', room: 'Helyiség', name: 'Név', width: 'Szélesség (m)', depth: 'Mélység (m)',
@@ -23,7 +23,7 @@ export const copy = {
     local: 'Helyi fejlesztői alkalmazás', unimplemented: 'A tervezőmotor és az MCP még nincs csatlakoztatva.',
   },
   en: {
-    project: 'Project', revision: 'Revision', liveProject: 'Local saved project', sampleOnly: 'Unsaved sample', projectOffline: 'Project unavailable · last view', engineeringUnchecked: 'Engineering compliance: not verified',
+    project: 'Project', revision: 'Revision', liveProject: 'Live connection · local project', sampleOnly: 'Unsaved sample', projectOffline: 'Project unavailable · last view', engineeringUnchecked: 'Engineering compliance: not verified',
     zoomOut: 'Zoom out', zoomIn: 'Zoom in', resetView: 'Reset view', navigationHint: 'Drag: pan · scroll: zoom', orbitHint: 'Drag: orbit · Shift+drag: pan · scroll: zoom', emptyViewer: 'Empty plan. The AI can add rooms through MCP.', aiOnly: 'Geometry can only be changed through AI/MCP commands. The viewer is not a CAD editor.',
     sample: 'Sample house', newProject: 'New plan', open: 'Load', save: 'Save JSON file', undo: 'Undo',
     addRoom: 'Add room', room: 'Room', name: 'Name', width: 'Width (m)', depth: 'Depth (m)',

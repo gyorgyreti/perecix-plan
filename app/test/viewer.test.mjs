@@ -67,3 +67,48 @@ test('chat MCP client verifies active project, edits and undoes, refuses a diffe
     assert.equal(JSON.parse(undone.stdout).project.building.rooms[1].name,'');
   }finally{await server.close();rmSync(dir,{recursive:true,force:true});}
 });
+
+test('live event stream pushes committed MCP changes, rejects foreign origins and reconnects',async t=>{
+  const dir=mkdtempSync(join(tmpdir(),'plan-events-')),path=join(dir,'test.sqlite');
+  createProject(path,sampleBuilding());
+  const server=await createServer({configFile:false,plugins:[projectViewer(path)],server:{host:'127.0.0.1',port:0,cors:false,ws:false},clearScreen:false});
+  const writer=new ProjectStore(path);
+  const controllers=[];
+  const headers={'X-Perecix-Viewer':'1'};
+  const {createEventParser}=await import('../src/model/event-stream.ts');
+  async function connect(){
+    const controller=new AbortController();controllers.push(controller);
+    const response=await fetch(url,{headers,signal:controller.signal});
+    assert.equal(response.status,200);assert.match(response.headers.get('content-type'),/^text\/event-stream/);
+    const reader=response.body.getReader(),decoder=new TextDecoder(),events=[];
+    const parse=createEventParser(x=>events.push(x));
+    return {controller,next:async()=>{
+      while(!events.length){
+        const {done,value}=await reader.read();assert.equal(done,false);parse(decoder.decode(value,{stream:true}));
+      }
+      return events.shift();
+    }};
+  }
+  let url;
+  try{
+    await server.listen();url=`http://127.0.0.1:${server.httpServer.address().port}/__plan/events`;
+    assert.equal((await fetch(url,{headers:{...headers,Origin:'https://example.test'}})).status,403);
+    assert.equal((await fetch(url)).status,403);
+    const stream=await connect(),initial=(await stream.next()).project;
+    assert.equal(initial.revision,0);
+    const since=performance.now();
+    const messages=[{jsonrpc:'2.0',id:1,method:'initialize',params:{protocolVersion:'2025-11-25',capabilities:{},clientInfo:{name:'stream-test',version:'1'}}},{jsonrpc:'2.0',method:'notifications/initialized'},{jsonrpc:'2.0',id:2,method:'tools/call',params:{name:'apply_commands',arguments:{expectedProject:initial.projectHandle,expectedRevision:0,commands:[{type:'updateRoom',id:'room-2',patch:{width:3600,name:'Live study'}}]}}}];
+    const mcp=spawnSync(process.execPath,['--experimental-strip-types',new URL('../server/mcp.mjs',import.meta.url).pathname,path],{
+      input:messages.map(x=>JSON.stringify(x)).join('\n')+'\n',encoding:'utf8',timeout:10000});
+    assert.equal(mcp.status,0,mcp.stderr);
+    const timer=setTimeout(()=>stream.controller.abort(),2500);
+    let next;
+    try{next=(await stream.next()).project;}finally{clearTimeout(timer);}
+    assert.equal(next.revision,1);assert.equal(next.building.rooms[1].name,'Live study');
+    t.diagnostic('MCP request to pushed event: '+Math.round(performance.now()-since)+' ms');
+    stream.controller.abort();
+    const restored=await connect();
+    assert.equal((await restored.next()).project.revision,1);
+    restored.controller.abort();
+  }finally{controllers.forEach(c=>c.abort());writer.close();await server.close();rmSync(dir,{recursive:true,force:true});}
+});

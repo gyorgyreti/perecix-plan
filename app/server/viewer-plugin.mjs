@@ -1,30 +1,105 @@
-import { existsSync } from 'node:fs';
-import { ProjectStore } from './project-store.mjs';
+import {existsSync,watch} from 'node:fs';
+import {basename,dirname} from 'node:path';
+import {ProjectStore} from './project-store.mjs';
 
-// Development bridge only. No mutation endpoint; an MCP client operates on the
-// identical SQLite file through transactions. Return nothing from other origins.
+// The same-origin development bridge is read-only. Filesystem notifications
+// wake a read of committed SQLite state; periodic reconciliation covers missed
+// filesystem events. The browser does not poll the database.
 export function projectViewer(path) {
+  const clients=new Set();
+  let watcher,debounce,reconcile,heartbeat;
+  let previous=null;
+  function readSnapshot(){
+    if(!path||!existsSync(path))return {error:'no-project'};
+    let store;
+    try{store=new ProjectStore(path,{readOnly:true});return {project:store.read()};}
+    catch{return {error:'project-unavailable'};}
+    finally{store?.close();}
+  }
+  function frame(value){return 'data: '+JSON.stringify(value)+'\n\n';}
+  function send(client,message){
+    if(client.destroyed||client.writableEnded){clients.delete(client);return;}
+    // Slow or suspended viewers reconnect from SQLite rather than accumulating data.
+    if(client.writableLength>2_000_000){disconnect(client);client.end();return;}
+    client.write(message);
+  }
+  function stateKey(value){
+    return value.project?`${value.project.projectHandle}:${value.project.revision}`:value.error;
+  }
+  function publish(){
+    if(!clients.size)return;
+    const value=readSnapshot(),key=stateKey(value);
+    if(key===previous)return;
+    previous=key;
+    for(const client of clients)send(client,frame(value));
+  }
+  function schedule(){
+    if(debounce)return;
+    debounce=setTimeout(()=>{debounce=undefined;publish();},15);
+  }
+  function ensureWatcher(){
+    if(watcher||!path||!existsSync(dirname(path)))return;
+    try{
+      const name=basename(path);
+      watcher=watch(dirname(path),{persistent:false},(_event,file)=>{
+        if(file===null||file===name||file.startsWith(name+'-'))schedule();
+      });
+      watcher.on('error',()=>{watcher?.close();watcher=undefined;});
+    }catch{watcher=undefined;}
+  }
+  function start(){
+    ensureWatcher();
+    reconcile=setInterval(()=>{ensureWatcher();publish();},1000);
+    heartbeat=setInterval(()=>{for(const client of clients)send(client,': heartbeat\n\n');},8000);
+    reconcile.unref();heartbeat.unref();
+  }
+  function stop(){
+    watcher?.close();watcher=undefined;clearTimeout(debounce);debounce=undefined;
+    clearInterval(reconcile);clearInterval(heartbeat);previous=null;
+  }
+  function disconnect(client){
+    clients.delete(client);if(!clients.size)stop();
+  }
+  function guard(req,res){
+    const localHost=/^127\.0\.0\.1:[0-9]+$/.test(req.headers.host??'');
+    const origin=req.headers.origin;
+    res.setHeader('Cache-Control','no-store');
+    if(!localHost||req.method!=='GET'||req.headers['x-perecix-viewer']!=='1'||
+      (origin&&origin!==`http://${req.headers.host}`)||req.headers['sec-fetch-site']==='cross-site'){
+      res.statusCode=403;res.setHeader('Content-Type','application/json');res.end('{"error":"forbidden"}');return false;
+    }
+    return true;
+  }
   return {
     name:'perecix-local-project-viewer',
     configureServer(server){
       server.middlewares.use('/__plan/project',(req,res)=>{
-        const localHost=/^127\.0\.0\.1:[0-9]+$/.test(req.headers.host??'');
-        const origin=req.headers.origin;
-        res.setHeader('Cache-Control','no-store');
+        if(!guard(req,res))return;
         res.setHeader('Content-Type','application/json; charset=utf-8');
-        if(!localHost||req.method!=='GET'||req.headers['x-perecix-viewer']!=='1'||
-          (origin&&origin!==`http://${req.headers.host}`)||
-          req.headers['sec-fetch-site']==='cross-site'){
-          res.statusCode=403;res.end('{"error":"forbidden"}');return;
-        }
-        if(!path||!existsSync(path)){res.statusCode=404;res.end('{"error":"no-project"}');return;}
-        let store;
-        try{
-          store=new ProjectStore(path,{readOnly:true});
-          res.end(JSON.stringify(store.read()));
-        }catch{res.statusCode=503;res.end('{"error":"project-unavailable"}');}
-        finally{store?.close();}
+        const value=readSnapshot();
+        if(value.error){res.statusCode=value.error==='no-project'?404:503;res.end(JSON.stringify(value));}
+        else res.end(JSON.stringify(value.project));
       });
-    }
+      server.middlewares.use('/__plan/events',(req,res)=>{
+        if(!guard(req,res))return;
+        res.setHeader('Content-Type','text/event-stream; charset=utf-8');
+        res.setHeader('Connection','keep-alive');
+        res.setHeader('X-Accel-Buffering','no');
+        res.flushHeaders();
+        const first=clients.size===0;
+        clients.add(res);
+        res.on('close',()=>disconnect(res));
+        res.on('error',()=>disconnect(res));
+        if(first)start();
+        // Send current committed state immediately on every new connection.
+        const value=readSnapshot();
+        if(first)previous=stateKey(value);
+        send(res,frame(value));
+        // Reconcile any commit between the initial read and watcher setup.
+        schedule();
+      });
+      server.httpServer?.on('close',()=>{for(const client of clients)client.end();clients.clear();stop();});
+    },
+    closeBundle(){for(const client of clients)client.end();clients.clear();stop();}
   };
 }
