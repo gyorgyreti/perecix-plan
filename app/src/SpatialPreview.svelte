@@ -1,10 +1,16 @@
 <script lang="ts">
-  import { wallsOf, outerBoundsOf, pointAlong, roomOutline, roomLabelPoint, type Building, type Point, type Level } from './model/building';
-  let { building, roomLabel, yaw, pitch, outlineOnly=false, overlayLevels=[] }: {building:Building;roomLabel:(id:string)=>string;yaw:number;pitch:number;outlineOnly?:boolean;overlayLevels?:Level[]}=$props();
+  import { wallsOf, outerBoundsOf, pointAlong, roomOutline, roomLabelPoint, openingFrame, type AtticAccess, type Building, type Point, type Level } from './model/building';
+  let { building, roomLabel, yaw, pitch, outlineOnly=false, overlayLevels=[], accesses=[] }: {building:Building;roomLabel:(id:string)=>string;yaw:number;pitch:number;outlineOnly?:boolean;overlayLevels?:Level[];accesses?:AtticAccess[]}=$props();
   const depth=(x:number,y:number)=>x*Math.sin(yaw)+y*Math.cos(yaw);
   const project=(x:number,y:number,z=0)=>({x:x*Math.cos(yaw)-y*Math.sin(yaw),y:depth(x,y)*Math.sin(pitch)-z*Math.cos(pitch)});
   const p=(pt:Point,z=0)=>{const a=project(pt.x,pt.y,z);return `${a.x},${a.y}`;};
   const face=(a:Point,b:Point,low:number,high:number)=>[p(a,low),p(b,low),p(b,high),p(a,high)].join(' ');
+  const prism=(a:Point,b:Point,low:number,high:number,t:number)=>{
+    if(high<=low)return [];
+    const n=a.x===b.x?{x:t/2,y:0}:{x:0,y:t/2};
+    const c={x:a.x-n.x,y:a.y-n.y},d={x:b.x-n.x,y:b.y-n.y},e={x:b.x+n.x,y:b.y+n.y},f={x:a.x+n.x,y:a.y+n.y};
+    return [face(c,d,low,high),face(d,e,low,high),face(e,f,low,high),face(f,c,low,high),[c,d,e,f].map(pt=>p(pt,high)).join(' ')];
+  };
   let bounds=$derived(outerBoundsOf(building));
   let maxZ=$derived(outlineOnly?0:Math.max(building.wallHeight,...overlayLevels.map(l=>l.elevation)));
   let corners=$derived([bounds.x,bounds.x+bounds.width].flatMap(x=>[bounds.y,bounds.y+bounds.height].flatMap(y=>[0,maxZ].map(z=>project(x,y,z)))));
@@ -26,11 +32,14 @@
        {const a=$derived(pointAlong(wall,start))}
        {const b=$derived(pointAlong(wall,end))}
        {#if opening}
-         {#if opening.sill>0}<polygon points={face(a,b,0,opening.sill)} class="wall"/>{/if}
-         <polygon points={face(a,b,opening.sill+opening.height,building.wallHeight)} class="wall"/>
-         {#if opening.kind==='window'}<polygon points={face(a,b,opening.sill,opening.sill+opening.height)} class="glass"/>{/if}
+         {#each prism(a,b,0,opening.sill,wall.thickness) as shape}<polygon points={shape} class="wall"/>{/each}
+         {#each prism(a,b,opening.sill+opening.height,building.wallHeight,wall.thickness) as shape}<polygon points={shape} class="wall"/>{/each}
+         {#if opening.kind==='window'}
+          {const frame=$derived(openingFrame(building,wall,opening))}
+          <polygon points={face(frame.a,frame.b,opening.sill,opening.sill+opening.height)} class="glass"/>
+         {/if}
        {:else}
-         <polygon points={face(a,b,0,building.wallHeight)} class="wall"/>
+         {#each prism(a,b,0,building.wallHeight,wall.thickness) as shape}<polygon points={shape} class="wall"/>{/each}
        {/if}
      {/if}
    {/each}
@@ -41,6 +50,9 @@
      <polygon points={roomOutline(room).map(pt=>p(pt,level.elevation)).join(' ')} class="attic-floor"/>
    {/each}
  {/each}
+ {#each accesses as access(access.id)}
+   <polygon points={[{x:access.x,y:access.y},{x:access.x+access.width,y:access.y},{x:access.x+access.width,y:access.y+access.depth},{x:access.x,y:access.y+access.depth}].map(pt=>p(pt,outlineOnly?0:building.wallHeight)).join(' ')} class="access"/>
+ {/each}
  {#each building.rooms as r(r.id)}
    {const center=$derived(project(roomLabelPoint(r).x,roomLabelPoint(r).y))}
    <text x={center.x} y={center.y} font-size={Math.max(100,Math.max(bounds.width,bounds.height)/60)} text-anchor="middle">{roomLabel(r.id)}</text>
@@ -50,6 +62,7 @@
   .spatial{width:100%;height:100%;min-height:320px;}
   .floor{fill:#b8cdbb;stroke:#718f7e;stroke-width:14;}
   .attic-floor{fill:#b8cdbb;fill-opacity:.38;stroke:#718f7e;stroke-width:35;stroke-dasharray:100 60;}
+  .access{fill:#fff6;stroke:#719181;stroke-dasharray:75 40;stroke-width:35;}
   .wall{fill:#a6b8ad;fill-opacity:.52;stroke:#6c8578;stroke-width:16;}
   .glass{fill:#98cbe0;fill-opacity:.54;stroke:#5f9db5;stroke-width:12;}
   text{fill:var(--text);paint-order:stroke;stroke:var(--surface);stroke-width:12;}

@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { outerBoundsOf, wallsOf, pointAlong, netRoomArea, netRoomDimensions, roomOutline, roomLabelPoint, type Building } from './model/building';
-  let { building, selected, roomLabel, select, locale }: {building:Building; selected:string; roomLabel:(id:string)=>string;select:(id:string)=>void;locale:string}=$props();
+  import { outerBoundsOf, wallsOf, pointAlong, netRoomArea, netRoomDimensions, roomOutline, roomLabelPoint, openingFrame, openingLeaves, type AtticAccess, type Building } from './model/building';
+  let { building, selected, roomLabel, select, locale, accesses=[] }: {building:Building; selected:string; roomLabel:(id:string)=>string;select:(id:string)=>void;locale:string;accesses?:AtticAccess[]}=$props();
   let bounds=$derived(outerBoundsOf(building));
   let walls=$derived(wallsOf(building));
   let font=$derived(Math.max(100,Math.max(bounds.width,bounds.height)/65));
@@ -30,11 +30,29 @@
       {const b=$derived(pointAlong(w,o.offset+o.width))}
       <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke="var(--surface)" stroke-width={w.thickness+15} pointer-events="none"/>
       {#if o.kind==='window'}
-        <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke="#5d9bb4" stroke-width={Math.min(90,w.thickness*.38)} pointer-events="none"/>
+        {const frame=$derived(openingFrame(building,w,o))}
+        <line x1={frame.a.x} y1={frame.a.y} x2={frame.b.x} y2={frame.b.y} stroke="#5d9bb4" stroke-width={Math.min(90,w.thickness*.38)} pointer-events="none"/>
+        {#if o.framePosition==='exterior-face'}
+          <line x1={a.x} y1={a.y} x2={frame.a.x} y2={frame.a.y} stroke="var(--text)" stroke-width="24" pointer-events="none"/>
+          <line x1={b.x} y1={b.y} x2={frame.b.x} y2={frame.b.y} stroke="var(--text)" stroke-width="24" pointer-events="none"/>
+        {/if}
       {:else}
         <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke="#719181" stroke-width="28" stroke-dasharray="80 50" pointer-events="none"/>
       {/if}
+      {#each openingLeaves(building,w,o) as leaf}
+        {const radius=$derived(Math.hypot(leaf.latch.x-leaf.hinge.x,leaf.latch.y-leaf.hinge.y))}
+        <path d={`M${leaf.hinge.x} ${leaf.hinge.y}L${leaf.tip.x} ${leaf.tip.y} M${leaf.latch.x} ${leaf.latch.y}A${radius} ${radius} 0 0 ${leaf.sweep} ${leaf.tip.x} ${leaf.tip.y}`} fill="none" stroke={o.kind==='window'?'#5d9bb4':'#719181'} stroke-width="24" stroke-dasharray={leaf.passive||o.kind==='window'?'70 40':undefined} pointer-events="none"/>
+      {/each}
     {/each}
+  {/each}
+  {#each accesses as access(access.id)}
+    <g>
+      <title>{locale==='hu'?'Padlásfeljáró · méret és lenyitási hely ellenőrizendő':'Attic access · verify size and deployment clearance'}</title>
+      <rect x={access.x} y={access.y} width={access.width} height={access.depth} fill="#b8cdbb44" stroke="#719181" stroke-width="28" stroke-dasharray="75 40"/>
+      {#each [0.2,0.4,0.6,0.8] as fraction}
+        <line x1={access.x+access.width*.15} y1={access.y+access.depth*fraction} x2={access.x+access.width*.85} y2={access.y+access.depth*fraction} stroke="#719181" stroke-width="20"/>
+      {/each}
+    </g>
   {/each}
 </svg>
 <style>

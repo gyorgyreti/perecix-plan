@@ -14,8 +14,17 @@ const obj=(properties,required=Object.keys(properties))=>({type:'object',propert
 const kind=v=>({const:v,type:'string'});
 const room=obj({id:str,name:str,x:integer,y:integer,width:integer,depth:integer});
 const patch=obj({name:str,x:integer,y:integer,width:integer,depth:integer},[]);
-const opening=obj({id:str,wallId:str,kind:{enum:['door','window']},offset:integer,width:integer,sill:integer,height:integer});
-const openingPatch=obj({wallId:str,kind:{enum:['door','window']},offset:integer,width:integer,sill:integer,height:integer},[]);
+const side={enum:['left','right']};
+const operation={oneOf:[
+  obj({type:kind('tilt-turn'),hingeSide:side,direction:kind('inward'),view:kind('inside')}),
+  obj({type:kind('asymmetric-double'),passiveSide:side,passiveWidth:integer,passiveOpenable:{type:'boolean'},passiveHandle:{type:'boolean'},direction:kind('inward'),view:kind('outside')})
+]};
+const openingProps={wallId:str,kind:{enum:['door','window']},offset:integer,width:integer,sill:integer,height:integer,operation,framePosition:{enum:['center','exterior-face']}};
+const opening=obj({id:str,...openingProps},['id','wallId','kind','offset','width','sill','height']);
+const openingPatch=obj(openingProps,[]);
+const accessPatchProps={kind:{enum:['folding-wood-ladder','folding-metal-ladder','telescopic-ladder','fixed-stair']},x:integer,y:integer,width:integer,depth:integer,dimensionsEstimated:{type:'boolean'}};
+const access=obj({id:str,fromRoom:str,levelId:str,...accessPatchProps});
+
 const command={oneOf:[
   obj({type:kind('addRoom'),room}),
   obj({type:kind('updateRoom'),id:str,patch}),
@@ -28,7 +37,10 @@ const command={oneOf:[
   obj({type:kind('wallDimensions'),thickness:integer,height:integer}),
   obj({type:kind('exteriorWallThickness'),thickness:integer}),
   obj({type:kind('addLevel'),id:str,name:str,kind:kind('attic'),elevation:integer,room}),
-  obj({type:kind('removeLevel'),id:str})
+  obj({type:kind('removeLevel'),id:str}),
+  obj({type:kind('addAtticAccess'),access}),
+  obj({type:kind('updateAtticAccess'),id:str,patch:obj(accessPatchProps,[])}),
+  obj({type:kind('removeAtticAccess'),id:str})
 ]};
 const revision={type:'integer',minimum:0};
 const handle={type:'string',pattern:'^[a-f0-9]{64}$'};

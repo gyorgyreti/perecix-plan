@@ -11,6 +11,7 @@
   let levelId=$state('ground');
   let activeLevel=$derived(building.levels?.find(l=>l.id===levelId));
   let activeBuilding=$derived(activeLevel?.floor??building);
+  let activeAccesses=$derived((building.accesses??[]).filter(a=>!activeLevel||a.levelId===activeLevel.id));
   let physicalWalls=$derived(wallsOf(activeBuilding));
   let outer=$derived(outerBoundsOf(activeBuilding));
   let revision=$state<number|null>(null);
@@ -124,8 +125,8 @@
        {@attach wheelNavigation} onkeydown={key}>
     {#if activeBuilding.rooms.length}
       <div class="projection" style:transform={`translate(${panX}px,${panY}px) scale(${zoom})`}>
-      {#if view==='2d'}<FloorPlan building={activeBuilding} {selected} roomLabel={label} select={id=>selected=id} locale={language}/>
-      {:else}<SpatialPreview building={activeBuilding} roomLabel={label} {yaw} {pitch} outlineOnly={!!activeLevel} overlayLevels={activeLevel?[]:building.levels??[]}/>{/if}
+      {#if view==='2d'}<FloorPlan building={activeBuilding} accesses={activeAccesses} {selected} roomLabel={label} select={id=>selected=id} locale={language}/>
+      {:else}<SpatialPreview building={activeBuilding} roomLabel={label} {yaw} {pitch} outlineOnly={!!activeLevel} accesses={activeAccesses} overlayLevels={activeLevel?[]:building.levels??[]}/>{/if}
       </div>
     {:else}<p>{t.emptyViewer}</p>{/if}
   </div>

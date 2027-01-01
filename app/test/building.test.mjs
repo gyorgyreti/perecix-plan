@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {sampleBuilding,emptyBuilding,validate,applyCommand,wallsOf,encode,decode,roomArea,netRoomArea,netRoomDimensions,outerBoundsOf,pointAlong} from '../src/model/building.ts';
+import {sampleBuilding,emptyBuilding,validate,applyCommand,wallsOf,encode,decode,roomArea,netRoomArea,netRoomDimensions,outerBoundsOf,openingFrame,openingLeaves,pointAlong} from '../src/model/building.ts';
 test('sample is valid, shared edge is a single wall, area is metric',()=>{
   const b=sampleBuilding(); validate(b); assert.equal(wallsOf(b).length,7);
   const shared=wallsOf(b).find(w=>w.roomIds.length===2);
@@ -120,4 +120,32 @@ test('attic level is an independent footprint, not an overlapping ground room',(
   assert.throws(()=>applyCommand(next,level));
   assert.throws(()=>applyCommand(base,{...level,elevation:2000}));
   assert.deepEqual(applyCommand(next,{type:'removeLevel',id:'upper'}),base);
+});
+
+test('opening operation and exterior frame are persisted with meaningful hinge directions',()=>{
+  let model=applyCommand(sampleBuilding(),{type:'exteriorWallThickness',thickness:600});
+  const window={type:'tilt-turn',hingeSide:'left',direction:'inward',view:'inside'};
+  const door={type:'asymmetric-double',passiveSide:'left',passiveWidth:300,passiveOpenable:true,passiveHandle:false,direction:'inward',view:'outside'};
+  model=applyCommand(model,{type:'updateOpening',id:'window-1',patch:{operation:window,framePosition:'exterior-face'}});
+  model=applyCommand(model,{type:'updateOpening',id:'door-1',patch:{operation:door}});
+  const w=model.openings.find(o=>o.id==='window-1'),ww=wallsOf(model).find(x=>x.id===w.wallId);
+  assert.equal(openingFrame(model,ww,w).a.y,-300);
+  const [leaf]=openingLeaves(model,ww,w);assert.equal(leaf.hinge.x,1500);assert.ok(leaf.tip.y>leaf.hinge.y);
+  const d=model.openings.find(o=>o.id==='door-1'),dw=wallsOf(model).find(x=>x.id===d.wallId);
+  const [passive,active]=openingLeaves(model,dw,d);
+  assert.equal(passive.hinge.x,1300);assert.equal(passive.latch.x,1600);assert.equal(active.hinge.x,2200);assert.ok(active.tip.y<active.hinge.y);
+  assert.deepEqual(decode(encode(model)),model);
+  assert.throws(()=>applyCommand(model,{type:'updateOpening',id:'door-1',patch:{operation:{...door,passiveWidth:850}}}));
+  assert.throws(()=>applyCommand(model,{type:'updateOpening',id:'door-2',patch:{operation:door}}));
+});
+test('attic ladder is a validated opening between levels, not a wall opening',()=>{
+  let b=applyCommand(sampleBuilding(),{type:'addLevel',id:'upper',name:'Attic',kind:'attic',elevation:2700,room:{id:'loft',name:'Loft',x:0,y:0,width:7500,depth:4000}});
+  const access={id:'hatch',fromRoom:'room-1',levelId:'upper',kind:'folding-wood-ladder',x:500,y:500,width:700,depth:1100,dimensionsEstimated:true};
+  const next=applyCommand(b,{type:'addAtticAccess',access});
+  assert.deepEqual(next.openings,b.openings);assert.deepEqual(decode(encode(next)),next);
+  assert.throws(()=>applyCommand(b,{type:'addAtticAccess',access:{...access,x:20}}));
+  assert.throws(()=>applyCommand(b,{type:'addAtticAccess',access:{...access,levelId:'missing'}}));
+  assert.throws(()=>applyCommand(next,{type:'removeLevel',id:'upper'}));
+  assert.equal(applyCommand(next,{type:'updateAtticAccess',id:'hatch',patch:{kind:'telescopic-ladder'}}).accesses[0].kind,'telescopic-ladder');
+  assert.deepEqual(applyCommand(next,{type:'removeAtticAccess',id:'hatch'}),b);
 });

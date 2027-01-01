@@ -15,6 +15,26 @@ const string = (v: unknown) => {if (typeof v !== 'string') throw new Error('inva
 const roomFields=['id','name','x','y','width','depth'];
 const patchFields=roomFields.slice(1);
 const openingFields=['id','wallId','kind','offset','width','sill','height'];
+const openingOptional=['operation','framePosition'];
+const accessFields=['id','fromRoom','levelId','kind','x','y','width','depth','dimensionsEstimated'];
+const accessPatchFields=accessFields.slice(3);
+const accessKind=(v:unknown)=>{if(!['folding-wood-ladder','folding-metal-ladder','telescopic-ladder','fixed-stair'].includes(v as string))throw new Error('invalid-command');};
+const boolean=(v:unknown)=>{if(typeof v!=='boolean')throw new Error('invalid-command');};
+function openingDetail(key:string,value:unknown){
+  if(key==='framePosition'){if(value!=='center'&&value!=='exterior-face')throw new Error('invalid-command');return;}
+  const op=object(value);
+  if(op.type==='tilt-turn'){
+    exact(op,['type','hingeSide','direction','view']);
+    if(!['left','right'].includes(op.hingeSide as string)||op.direction!=='inward'||op.view!=='inside')throw new Error('invalid-command');
+  }else if(op.type==='asymmetric-double'){
+    exact(op,['type','passiveSide','passiveWidth','passiveOpenable','passiveHandle','direction','view']);
+    if(!['left','right'].includes(op.passiveSide as string)||op.direction!=='inward'||op.view!=='outside')throw new Error('invalid-command');
+    integer(op.passiveWidth);boolean(op.passiveOpenable);boolean(op.passiveHandle);
+  }else throw new Error('invalid-command');
+}
+function accessValue(k:string,v:unknown){
+  if(k==='kind')accessKind(v);else if(k==='dimensionsEstimated')boolean(v);else if(['id','fromRoom','levelId'].includes(k))string(v);else integer(v);
+}
 
 // External clients must not silently submit unknown fields or coerce values.
 export function parseCommand(value: unknown): Command {
@@ -36,18 +56,20 @@ export function parseCommand(value: unknown): Command {
     }
     case 'addOpening': {
       exact(x,['type','opening']);
-      const o=exact(x.opening,openingFields);
+      const o=exact(x.opening,openingFields,openingOptional);
       string(o.id);string(o.wallId);
       if(o.kind!=='door' && o.kind!=='window') throw new Error('invalid-command');
       for(const field of openingFields.slice(3)) integer(o[field]);
+      for(const field of openingOptional)if(Object.hasOwn(o,field))openingDetail(field,o[field]);
       break;
     }
     case 'updateOpening': {
       exact(x,['type','id','patch']);string(x.id);
-      const p=exact(x.patch,[],openingFields.slice(1));
+      const p=exact(x.patch,[],[...openingFields.slice(1),...openingOptional]);
       if(!Object.keys(p).length) throw new Error('invalid-command');
       for(const [key,val] of Object.entries(p)){
-        if(key==='wallId')string(val);
+        if(openingOptional.includes(key))openingDetail(key,val);
+        else if(key==='wallId')string(val);
         else if(key==='kind'){if(val!=='door'&&val!=='window')throw new Error('invalid-command');}
         else integer(val);
       }
@@ -73,7 +95,17 @@ export function parseCommand(value: unknown): Command {
       for(const field of roomFields.slice(2))integer(r[field]);
       break;
     }
-    case 'removeLevel': exact(x,['type','id']);string(x.id);break;
+    case 'removeLevel':
+    case 'removeAtticAccess': exact(x,['type','id']);string(x.id);break;
+    case 'addAtticAccess': {
+      exact(x,['type','access']);const a=exact(x.access,accessFields);
+      for(const [k,v] of Object.entries(a))accessValue(k,v);break;
+    }
+    case 'updateAtticAccess': {
+      exact(x,['type','id','patch']);string(x.id);const a=exact(x.patch,[],accessPatchFields);
+      if(!Object.keys(a).length)throw new Error('invalid-command');
+      for(const [k,v] of Object.entries(a))accessValue(k,v);break;
+    }
     case 'exteriorWallThickness': exact(x,['type','thickness']);integer(x.thickness);break;
     case 'wallDimensions': exact(x,['type','thickness','height']);integer(x.thickness);integer(x.height);break;
     default: throw new Error('invalid-command');
