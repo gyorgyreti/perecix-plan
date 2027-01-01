@@ -1,0 +1,11 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {applyCommand,decode,encode,coreBoundsOf,outerBoundsOf,siteGround,wallsOf,sampleBuilding,externalStairPlans} from '../src/model/building.ts';
+import {parseCommand} from '../src/model/commands.ts';
+const base=sampleBuilding();
+const basement={type:'addLevel',id:'cellar',name:'Cellar',kind:'basement',elevation:-1900,elevationEstimated:true,wallHeight:1700,room:{id:'cellar-room',name:'Cellar',x:4200,y:0,width:3000,depth:3000}};
+const door={type:'addLevelOpening',levelId:'cellar',opening:{id:'door-cellar',wallId:'cellar-room:east',kind:'door',offset:600,width:900,sill:0,height:1600}};
+const stair={type:'addExternalStair',stair:{id:'stairs-cellar',levelId:'cellar',doorId:'door-cellar',wallId:'cellar-room:east',offset:600,width:1000,run:2400,direction:'toward-end',estimated:true}};
+const annex={type:'addOutbuilding',id:'annex',name:'Detached',room:{id:'annex-room',name:'Detached',x:12000,y:0,width:4700,depth:4700},exteriorWallThickness:300,dimensionsEstimated:true};
+test('partial basement, exterior access, detached building preserve root geometry and independent exterior thickness',()=>{let b=base;for(const c of [basement,door,stair,annex])b=applyCommand(b,parseCommand(c));assert.deepEqual(decode(encode(b)),b);assert.deepEqual(coreBoundsOf(b),coreBoundsOf(base));assert.equal(b.levels[0].floor.wallHeight,1700);assert.equal(b.levels[0].floor.openings.length,1);const scene=siteGround(b);assert.equal(scene.rooms.length,base.rooms.length+1);assert.equal(outerBoundsOf(b.outbuildings[0].floor).width,5000);assert.equal(wallsOf(scene).find(w=>w.roomIds.includes('annex-room')).thickness,300);assert.equal(externalStairPlans(b,'ground').length,1);const steps=externalStairPlans(b,'cellar')[0];assert.equal(steps.steps.length,8);assert.ok(steps.landing.every(p=>p.x>=7300));assert.equal(externalStairPlans(b,'attic').length,0);assert.throws(()=>applyCommand(b,{type:'removeLevel',id:'cellar'}));});
+test('reject overlap, non-basement low ceiling, invalid staircase references',()=>{assert.throws(()=>applyCommand(base,{...annex,room:{...annex.room,x:0}}));assert.throws(()=>applyCommand(base,{...basement,kind:'attic',elevation:2700}));assert.throws(()=>applyCommand(base,stair));assert.throws(()=>applyCommand(base,{...basement,elevation:1500}));});

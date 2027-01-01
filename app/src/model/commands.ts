@@ -93,12 +93,18 @@ export function parseCommand(value: unknown): Command {
     case 'removeRoom':
     case 'removeOpening': exact(x,['type','id']);string(x.id);break;
     case 'addLevel': {
-      exact(x,['type','id','name','kind','elevation','room']);string(x.id);string(x.name);integer(x.elevation);
-      if(x.kind!=='attic')throw new Error('invalid-command');
+      exact(x,['type','id','name','kind','elevation','room'],['elevationEstimated','wallHeight']);string(x.id);string(x.name);integer(x.elevation);
+      if(!['attic','basement','storey','garage'].includes(x.kind as string))throw new Error('invalid-command');if(Object.hasOwn(x,'elevationEstimated'))boolean(x.elevationEstimated);if(Object.hasOwn(x,'wallHeight'))integer(x.wallHeight);
       const r=exact(x.room,roomFields);string(r.id);string(r.name);
       for(const field of roomFields.slice(2))integer(r[field]);
       break;
     }
+    case 'addOutbuilding':{exact(x,['type','id','name','room','dimensionsEstimated'],['exteriorWallThickness']);if(Object.hasOwn(x,'exteriorWallThickness'))integer(x.exteriorWallThickness);string(x.id);string(x.name);boolean(x.dimensionsEstimated);const r=exact(x.room,roomFields);string(r.id);string(r.name);for(const field of roomFields.slice(2))integer(r[field]);break;}
+    case 'addLevelOpening':{exact(x,['type','levelId','opening']);string(x.levelId);parseCommand({type:'addOpening',opening:x.opening});break;}
+    case 'removeLevelOpening':exact(x,['type','levelId','id']);string(x.levelId);string(x.id);break;
+    case 'removeExternalStair':exact(x,['type','id']);string(x.id);break;
+    case 'addExternalStair':{exact(x,['type','stair']);const s=exact(x.stair,['id','levelId','doorId','wallId','offset','width','run','direction','estimated']);for(const k of ['id','levelId','doorId','wallId','direction'])string(s[k]);for(const k of ['offset','width','run'])integer(s[k]);boolean(s.estimated);break;}
+    case 'removeOutbuilding':exact(x,['type','id']);string(x.id);break;
     case 'upsertServiceSystem':exact(x,['type','system']);validateServiceShape(x.system);break;
     case 'removeServiceSystem':exact(x,['type','id']);string(x.id);break;
     case 'addBay': {

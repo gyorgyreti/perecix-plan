@@ -1,6 +1,6 @@
 <script lang="ts">
   import {onMount} from 'svelte';
-  import {decode,roomNetArea,wallsOf,outerBoundsOf,coreBoundsOf,sampleBuilding,type Building} from './model/building';
+  import {decode,roomNetArea,wallsOf,outerBoundsOf,coreBoundsOf,siteGround,externalStairPlans,sampleBuilding,type Building} from './model/building';
   import {createEventParser} from './model/event-stream';
   import {copy,type Language} from './i18n';
   import {serviceView,serviceKinds,disciplineOf,kindLabel,routeColor,type Discipline,type ServiceKind} from './model/services';
@@ -14,14 +14,17 @@
   let building=$state<Building>(sampleBuilding());
   let levelId=$state('ground');
   let activeLevel=$derived(building.levels?.find(l=>l.id===levelId));
-  let activeBuilding=$derived(activeLevel?.floor??building);
+  let activeBuilding=$derived(activeLevel?.floor??siteGround(building));
+  let stairs=$derived(externalStairPlans(building,levelId));
   let activeAccesses=$derived((building.accesses??[]).filter(a=>!activeLevel||a.levelId===activeLevel.id));
   let schematic=$derived(discipline!=='architecture'||mechanicalOverlay||electricalOverlay);
   let activeServices=$derived.by(()=>{const levels=[{id:'ground',elevation:0},...(building.levels??[])],systems=building.services??[];if(discipline!=='architecture')return serviceView(systems,levels,levelId,discipline,serviceFilter);const m=serviceView(systems,levels,levelId,mechanicalOverlay?'mechanical':'architecture'),e=serviceView(systems,levels,levelId,electricalOverlay?'electrical':'architecture');return {routes:[...m.routes,...e.routes],devices:[...m.devices,...e.devices]};});
   let legend=$derived([...new Map(activeServices.routes.map(r=>[r.systemKind+':'+r.route.kind,{kind:r.route.kind,system:r.systemKind,color:routeColor(r.systemKind,r.route.kind)}])).values()]);
   let physicalWalls=$derived(wallsOf(activeBuilding));
   let outer=$derived(outerBoundsOf(activeBuilding));
-  let core=$derived(coreBoundsOf(activeBuilding));
+  let core=$derived(coreBoundsOf(activeLevel?.floor??building));
+  let mainOuter=$derived(outerBoundsOf(activeLevel?.floor??building));
+  let isAttic=$derived(activeLevel?.kind==='attic');
   let revision=$state<number|null>(null);
   let projectHandle=$state<string|null>(null);
   let live=$state(false);
@@ -108,7 +111,7 @@
   }
 </script>
 <div class="tools">
-  <span class="project">{revision===null?t.sample:t.project} · {activeBuilding.rooms.length} {t.room.toLowerCase()} · {activeLevel?t.footprintArea:t.area}: {fmt(activeBuilding.rooms.reduce((n,r)=>n+roomNetArea(activeBuilding,r,physicalWalls),0))} m² · {fmt(core.width/1000)} × {fmt(core.height/1000)} m{#if activeBuilding.bays?.length} ({language==='hu'?'háztest':'core'}) · {fmt(outer.width/1000)} × {fmt(outer.height/1000)} m ({language==='hu'?'teljes befoglalás':'overall'}){/if}</span>
+  <span class="project">{revision===null?t.sample:t.project} · {activeBuilding.rooms.length} {t.room.toLowerCase()} · {isAttic?t.footprintArea:t.area}: {fmt(activeBuilding.rooms.reduce((n,r)=>n+roomNetArea(activeBuilding,r,physicalWalls),0))} m² · {fmt(core.width/1000)} × {fmt(core.height/1000)} m{#if activeBuilding.bays?.length} ({language==='hu'?'háztest':'core'}) · {fmt(mainOuter.width/1000)} × {fmt(mainOuter.height/1000)} m ({language==='hu'?'teljes befoglalás':'overall'}){/if}{#if !activeLevel&&building.outbuildings?.length} · {language==='hu'?'Telephely befoglalása':'Site envelope'}: {fmt(outer.width/1000)} × {fmt(outer.height/1000)} m{/if}</span>
   <div class="actions">
     {#if revision!==null}<span class="revision">{t.revision} {revision}</span>{/if}
     {#if view!=='real3d'}<button onclick={()=>zoom=clamp(zoom/1.2,.25,8)} aria-label={t.zoomOut}>−</button>
@@ -133,10 +136,12 @@
   {#if legend.length}<div class="badges" aria-label={language==='hu'?'Jelmagyarázat':'Legend'}>{#each legend as l}<span><i style:background={l.color}></i>{kindLabel(l.system,language==='hu')} · {kindLabel(l.kind,language==='hu')}</span>{/each}</div>{/if}
   {#if !activeServices.routes.length&&!activeServices.devices.length}<p class="hint">{language==='hu'?'Ezen a szinten még nincs rögzített szakági elem.':'No service elements recorded on this level.'}</p>{/if}
 {/if}
-{#if activeLevel}<p class="hint">{t.atticHint}</p>{/if}
+{#if isAttic}<p class="hint">{t.atticHint}</p>{:else if activeLevel}<p class="hint">{language==='hu'?'Szint magassága:':'Level elevation:'} {fmt(activeLevel.elevation/1000)} m{activeLevel.elevationEstimated?(language==='hu'?' (becsült, ellenőrizendő)':' (estimated, verify)'):''} · {language==='hu'?'Belmagasság':'Clear height'}: {fmt(activeLevel.floor.wallHeight/1000)} m</p>{/if}
+{#if stairs.some(s=>s.estimated)}<p class="hint">{language==='hu'?'Külső pincelejáró: vázlatos elhelyezés, méret és lépcsőgeometria ellenőrizendő.':'External basement stair: schematic position, dimensions and stair geometry to verify.'}</p>{/if}
+{#if !activeLevel&&building.outbuildings?.some(o=>o.dimensionsEstimated)}<p class="hint">{language==='hu'?'Melléképület: helye, méretei és szerkezeti adatai becsültek.':'Outbuilding: position, dimensions and construction are estimated.'}</p>{/if}
 <div class="badges">{#if activeBuilding.bays?.some(b=>b.dimensionsEstimated)}<span>{language==='hu'?'Íves kiugrás: becsült méretek':'Curved bay: estimated dimensions'}</span>{/if}<span>{live?t.liveProject:failed?t.projectOffline:t.sampleOnly}</span><span>{t.engineeringUnchecked}</span></div>
 {#if view==='real3d'}
-  <ThreeViewport building={activeBuilding} accesses={activeAccesses} attic={activeLevel?.kind==='attic'} {language} services={activeServices} {schematic}/>
+  {#key levelId}<ThreeViewport building={activeBuilding} accesses={activeAccesses} attic={isAttic} {language} services={activeServices} {schematic}/>{/key}
 {:else}
 <section class="canvas" aria-label={view==='2d'?t.view2d:t.view3d}>
   <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions (The custom camera application is keyboard and pointer operable.) -->
@@ -145,8 +150,8 @@
        {@attach wheelNavigation} onkeydown={key}>
     {#if activeBuilding.rooms.length}
       <div class="projection" style:transform={`translate(${panX}px,${panY}px) scale(${zoom})`}>
-      {#if view==='2d'}<FloorPlan building={activeBuilding} accesses={activeAccesses} {selected} roomLabel={label} select={id=>selected=id} locale={language} services={activeServices} {schematic}/>
-      {:else}<SpatialPreview building={activeBuilding} roomLabel={label} {yaw} {pitch} outlineOnly={!!activeLevel} accesses={activeAccesses} overlayLevels={activeLevel?[]:building.levels??[]}/>{/if}
+      {#if view==='2d'}<FloorPlan building={activeBuilding} accesses={activeAccesses} {selected} roomLabel={label} select={id=>selected=id} locale={language} {stairs} services={activeServices} {schematic}/>
+      {:else}<SpatialPreview building={activeBuilding} roomLabel={label} {yaw} {pitch} outlineOnly={isAttic} accesses={activeAccesses} overlayLevels={activeLevel?[]:(building.levels??[]).filter(l=>l.elevation>0)}/>{/if}
       </div>
     {:else}<p>{t.emptyViewer}</p>{/if}
   </div>

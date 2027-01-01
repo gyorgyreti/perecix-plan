@@ -1,8 +1,8 @@
 <script lang="ts">
-  import { outerBoundsOf, wallsOf, pointAlong, wallPath, wallStrokePaths, roomNetArea, netRoomDimensions, displayRoomOutline, roomLabelPoint, openingFrame, openingLeaves, type AtticAccess, type Building } from './model/building';
+  import { outerBoundsOf, wallsOf, pointAlong, wallPath, wallStrokePaths, roomNetArea, netRoomDimensions, displayRoomOutline, roomLabelPoint, openingFrame, openingLeaves, type AtticAccess, type Building, externalStairPlans } from './model/building';
   import {kindLabel,routeColor,type ServiceView} from './model/services';
-  let { building, selected, roomLabel, select, locale, accesses=[],services={routes:[],devices:[]},schematic=false }: {building:Building; selected:string; roomLabel:(id:string)=>string;select:(id:string)=>void;locale:string;accesses?:AtticAccess[];services?:ServiceView;schematic?:boolean}=$props();
-  let bounds=$derived.by(()=>{const b=outerBoundsOf(building),points=[...services.routes.flatMap(r=>[r.a,r.b]),...services.devices.map(d=>d.position)];if(!points.length)return b;const x=Math.min(b.x,...points.map(p=>p.x)),y=Math.min(b.y,...points.map(p=>p.y));return {...b,x,y,width:Math.max(b.x+b.width,...points.map(p=>p.x))-x,height:Math.max(b.y+b.height,...points.map(p=>p.y))-y};});
+  let { building, selected, roomLabel, select, locale, accesses=[],services={routes:[],devices:[]},schematic=false,stairs=[] }: {building:Building; selected:string; roomLabel:(id:string)=>string;select:(id:string)=>void;locale:string;accesses?:AtticAccess[];services?:ServiceView;schematic?:boolean;stairs?:ReturnType<typeof externalStairPlans>}=$props();
+  let bounds=$derived.by(()=>{const b=outerBoundsOf(building),points=[...services.routes.flatMap(r=>[r.a,r.b]),...services.devices.map(d=>d.position),...stairs.flatMap(s=>[...s.landing,...s.flight])];if(!points.length)return b;const x=Math.min(b.x,...points.map(p=>p.x)),y=Math.min(b.y,...points.map(p=>p.y));return {...b,x,y,width:Math.max(b.x+b.width,...points.map(p=>p.x))-x,height:Math.max(b.y+b.height,...points.map(p=>p.y))-y};});
   let walls=$derived(wallsOf(building));
   let font=$derived(Math.max(100,Math.max(bounds.width,bounds.height)/65));
   const units=(mm:number)=>new Intl.NumberFormat(locale,{maximumFractionDigits:2}).format(mm/1000)+' m';
@@ -59,6 +59,12 @@
       {/each}
     </g>
   {/each}
+  {#each stairs as stair(stair.id)}<g><title>{locale==='hu'?'Külső pincelejáró – vázlatos, nem méretezett lépcső':'Exterior basement stairs – schematic, not dimensioned'}</title>
+    <polygon points={stair.landing.map(p=>`${p.x},${p.y}`).join(' ')} fill="#a5bba544" stroke="#587963" stroke-width="35" stroke-dasharray="90 60"/>
+    <polygon points={stair.flight.map(p=>`${p.x},${p.y}`).join(' ')} fill="#a5bba53d" stroke="#587963" stroke-width="35" stroke-dasharray="90 60"/>
+    {#each stair.steps as step}<line x1={step[0].x} y1={step[0].y} x2={step[1].x} y2={step[1].y} stroke="#587963" stroke-width="25"/>{/each}
+    <text x={stair.landing[0].x+170} y={stair.landing[0].y-120} font-size={font}>{locale==='hu'?'Pincelejáró':'Basement stairs'}</text>
+  </g>{/each}
   </g>
   {#each services.routes as r,i (r.systemId+':'+r.route.id+':'+i)}
     <g>
