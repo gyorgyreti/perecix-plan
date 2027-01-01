@@ -27,3 +27,11 @@ export function placedObjects(b:Building,levelId:string):PlacedObject[]{
     return [{item,label:d.label,position:pos,parts:parts(d,item.parameters)}];
   });
 }
+
+// Stack only coincident, vertically adjacent washer/dryer pairs; separate appliances stay separate.
+export function laundryPlanObjects(objects:PlacedObject[]){
+  const partner=(dryer:PlacedObject)=>objects.find(w=>w.item.type==='washer'&&w.position.levelId===dryer.position.levelId&&w.position.x===dryer.position.x&&w.position.y===dryer.position.y&&w.item.rotation===dryer.item.rotation&&Math.abs(w.position.z+Number(w.item.parameters.height)-dryer.position.z)<=25);
+  const pairs=new Map(objects.filter(o=>o.item.type==='dryer').flatMap(d=>{const w=partner(d);return w?[[d.item.id,w.item.id] as const]:[];}));
+  const hidden=new Set(pairs.values());
+  return objects.filter(o=>!hidden.has(o.item.id)).map(object=>({object,stacked:pairs.has(object.item.id)}));
+}

@@ -1,6 +1,6 @@
 <script lang="ts">
   import {planSymbol} from './model/object-catalog/symbol.mjs';
-  import type {PlacedObject} from './model/placed-objects';
+  import {laundryPlanObjects,type PlacedObject} from './model/placed-objects';
   import { divisions } from './model/catalog';
   import { outerBoundsOf, wallsOf, pointAlong, wallPath, wallStrokePaths, roomNetArea, netRoomDimensions, displayRoomOutline, roomLabelBox, openingFrame, openingLeaves, type AtticAccess, type Building,type ChimneyView,annexLadderPlans, externalStairPlans } from './model/building';
   import {roomAnnotation,dimensionGeometry,clearRoomFaces,faceDimension,arrangeDimensions,textBox,wallLabelObstacles,defaultAnnotations,type AnnotationOptions,type DimensionSpec} from './model/annotations';
@@ -33,12 +33,17 @@
 
   {/each}
   {#if annotations.objects}
-  {#each objects as object(object.item.id)}
+  {#each laundryPlanObjects(objects) as {object,stacked}(object.item.id)}
     {const symbol=$derived(planSymbol(object.item.type,object.item.parameters))}
     <g class="placed-object" transform={`translate(${object.position.x} ${object.position.y}) rotate(${object.item.rotation})`} pointer-events="none">
       <title>{object.label.split('|')[locale==='hu'?0:1]} · {object.item.id}</title>
       {#if symbol}
         {#each symbol as path}<path d={path.d} fill={path.fill} stroke={path.stroke} stroke-width={path.strokeWidth} stroke-linejoin="round"/>{/each}
+        {#if object.item.type==='washer'||object.item.type==='dryer'}
+          {const cx=$derived(Number(object.item.parameters.width)/2)}
+          {const cy=$derived(Number(object.item.parameters.depth)*.47)}
+          <text x={cx} y={cy} transform={`rotate(${-object.item.rotation} ${cx} ${cy})`} text-anchor="middle" dominant-baseline="central" fill="#49534f" font-size={Math.min(95,cx*.33)} font-weight="600">{stacked?(locale==='hu'?'M+SZ':'W+D'):object.item.type==='washer'?(locale==='hu'?'M':'W'):(locale==='hu'?'SZ':'D')}</text>
+        {/if}
       {:else}
       {#each [...object.parts].sort((a,b)=>a.z+a.h-b.z-b.h) as part}
         {#if part.oval}<ellipse cx={part.x+part.w/2} cy={part.y+part.d/2} rx={part.w/2} ry={part.d/2} fill={part.color} opacity={part.opacity}/>
