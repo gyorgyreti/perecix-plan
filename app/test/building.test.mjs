@@ -11,9 +11,9 @@ test('editing a room uses immutable commands and shared wall remains single',()=
   const b=sampleBuilding();const next=applyCommand(b,{type:'updateRoom',id:'room-2',patch:{width:3600,name:'Study'}});
   assert.equal(b.rooms[1].width,3300);assert.equal(next.rooms[1].width,3600);assert.equal(wallsOf(next).length,7);
 });
-test('reject overlap, partial joins, negative sizes, broken opening references and collisions',()=>{
+test('reject overlap, negative sizes, broken opening references and collisions',()=>{
   const b=sampleBuilding();
-  for(const patch of [{x:4000},{depth:3500},{width:-1}]) assert.throws(()=>applyCommand(b,{type:'updateRoom',id:'room-2',patch}));
+  for(const patch of [{x:4000},{width:-1}]) assert.throws(()=>applyCommand(b,{type:'updateRoom',id:'room-2',patch}));
   assert.throws(()=>applyCommand(b,{type:'addOpening',opening:{id:'bad',wallId:'missing',kind:'window',offset:0,width:900,sill:800,height:900}}));
   assert.throws(()=>applyCommand(b,{type:'addOpening',opening:{id:'bad',wallId:'room-1:east',kind:'window',offset:1500,width:900,sill:800,height:900}}));
   assert.throws(()=>applyCommand(b,{type:'wallDimensions',thickness:200,height:2000}));
@@ -34,4 +34,30 @@ test('opening edits and explicit room removal preserve references',()=>{
   const detached=applyCommand(applyCommand(b,{type:'removeOpening',id:'window-2'}),{type:'removeOpening',id:'door-2'});
   const removed=applyCommand(detached,{type:'removeRoom',id:'room-2'});
   assert.equal(removed.rooms.length,1);validate(removed);
+});
+test('partial shared edges split at junctions into one physical segment each',()=>{
+  const building=sampleBuilding();
+  const next=applyCommand(building,{type:'updateRoom',id:'room-2',patch:{depth:3500}});
+  const edge=wallsOf(next).filter(w=>w.a.x===4200&&w.b.x===4200);
+  assert.deepEqual(edge.map(w=>[w.a.y,w.b.y,w.roomIds]),[[0,3500,['room-1','room-2']],[3500,4000,['room-1']]]);
+  assert.equal(new Set(wallsOf(next).map(w=>w.id)).size,wallsOf(next).length);
+  assert.equal(next.openings.find(o=>o.id==='door-2').wallId,'room-1:east');
+});
+test('equal split preserves the footprint, neighbor and absolute opening positions',()=>{
+  const b={schema:1,wallThickness:200,wallHeight:2700,
+    rooms:[{id:'room-1',name:'',x:-800,y:0,width:5000,depth:9800},{id:'room-2',name:'',x:4200,y:0,width:4800,depth:9800}],
+    openings:[{id:'door-1',wallId:'room-1:south',kind:'door',offset:2100,width:900,sill:0,height:2100},
+    {id:'window-1',wallId:'room-1:north',kind:'window',offset:2300,width:1500,sill:900,height:1200},
+    {id:'window-2',wallId:'room-2:north',kind:'window',offset:1000,width:1200,sill:900,height:1200},
+    {id:'door-2',wallId:'room-1:east',kind:'door',offset:1500,width:900,sill:0,height:2100}]};
+  const points=(model)=>Object.fromEntries(model.openings.map(o=>{const w=wallsOf(model).find(w=>w.id===o.wallId);return [o.id,[pointAlong(w,o.offset),pointAlong(w,o.offset+o.width)]];}));
+  const result=applyCommand(b,{type:'splitRoom',id:'room-1',newId:'room-3',axis:'y',offset:4900});
+  assert.equal(result.rooms[0].depth,4900);assert.equal(result.rooms[2].depth,4900);assert.equal(result.rooms[2].y,4900);
+  assert.deepEqual(result.rooms[1],b.rooms[1]);assert.deepEqual(points(result),points(b));
+  assert.equal(result.openings.find(o=>o.id==='door-1').wallId,'room-3:south');
+  assert.ok(wallsOf(result).some(w=>w.roomIds.includes('room-1')&&w.roomIds.includes('room-3')&&w.length===5000));
+  assert.equal(result.rooms.reduce((n,r)=>n+roomArea(r),0),b.rooms.reduce((n,r)=>n+roomArea(r),0));
+  assert.throws(()=>applyCommand(b,{type:'splitRoom',id:'room-1',newId:'r4',axis:'x',offset:2500}),/split-crosses-opening/);
+  assert.throws(()=>applyCommand(b,{type:'splitRoom',id:'room-1',newId:'room-2',axis:'y',offset:4900}));
+  assert.deepEqual(decode(encode(result)),result);
 });

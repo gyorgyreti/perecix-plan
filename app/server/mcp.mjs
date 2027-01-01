@@ -20,6 +20,7 @@ const command={oneOf:[
   obj({type:kind('addRoom'),room}),
   obj({type:kind('updateRoom'),id:str,patch}),
   obj({type:kind('removeRoom'),id:str}),
+  obj({type:kind('splitRoom'),id:str,newId:str,axis:{enum:['x','y']},offset:integer}),
   obj({type:kind('addOpening'),opening}),
   obj({type:kind('updateOpening'),id:str,patch:openingPatch}),
   obj({type:kind('removeOpening'),id:str}),
@@ -30,7 +31,7 @@ const handle={type:'string',pattern:'^[a-f0-9]{64}$'};
 const tools=[
   {name:'get_project',description:'Read the selected local project and revision. All dimensions are integer millimetres. Engineering compliance is not verified.',inputSchema:obj({}),annotations:{readOnlyHint:true}},
   {name:'get_history',description:'Read the most recent 50 revision records.',inputSchema:obj({}),annotations:{readOnlyHint:true}},
-  {name:'apply_commands',description:'Atomically apply 1–50 validated building commands to the exact expected revision. Read the project handle and revision first. If any command is invalid nothing is saved. Structural and regulatory compliance is not verified.',inputSchema:obj({expectedProject:handle,expectedRevision:revision,commands:{type:'array',minItems:1,maxItems:50,items:command}}),annotations:{readOnlyHint:false,destructiveHint:true,idempotentHint:false,openWorldHint:false}},
+  {name:'apply_commands',description:'Atomically apply 1–50 validated building commands to the exact expected revision. Read the project handle and revision first. splitRoom divides the chosen room at an offset along its x or y axis and preserves valid physical openings. If any command is invalid nothing is saved. Structural and regulatory compliance is not verified.',inputSchema:obj({expectedProject:handle,expectedRevision:revision,commands:{type:'array',minItems:1,maxItems:50,items:command}}),annotations:{readOnlyHint:false,destructiveHint:true,idempotentHint:false,openWorldHint:false}},
   {name:'undo',description:'Undo one committed change, creating a new revision. Read the project first.',inputSchema:obj({expectedProject:handle,expectedRevision:revision}),annotations:{readOnlyHint:false,destructiveHint:true,idempotentHint:false,openWorldHint:false}}
 ];
 const rpc=(id,result)=>({jsonrpc:'2.0',id,result});

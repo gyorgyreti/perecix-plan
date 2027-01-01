@@ -1,5 +1,5 @@
 // Canonical plan geometry: integer millimetres, x right, y down, z up.
-// Rectangle-only rooms in the first editor. Shared complete edges are one wall.
+// Rectangular rooms; shared complete and partial collinear edges are split into physical walls.
 export type Room = { id: string; name: string; x: number; y: number; width: number; depth: number };
 export type Opening = { id: string; wallId: string; kind: 'door' | 'window'; offset: number; width: number; sill: number; height: number };
 export type Building = { schema: 1; rooms: Room[]; openings: Opening[]; wallThickness: number; wallHeight: number };
@@ -9,6 +9,7 @@ export type Command =
   | { type: 'addRoom'; room: Room }
   | { type: 'updateRoom'; id: string; patch: Partial<Pick<Room, 'name' | 'x' | 'y' | 'width' | 'depth'>> }
   | { type: 'removeRoom'; id: string }
+  | { type: 'splitRoom'; id: string; newId: string; axis: 'x' | 'y'; offset: number }
   | { type: 'addOpening'; opening: Opening }
   | { type: 'updateOpening'; id: string; patch: Partial<Omit<Opening,'id'>> }
   | { type: 'removeOpening'; id: string }
@@ -21,23 +22,37 @@ const requireValid = (condition: unknown): void => { if (!condition) throw new E
 const clone = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
 const key = (a: Point, b: Point) => `${a.x},${a.y}:${b.x},${b.y}`;
 export function wallsOf(building: Building): Wall[] {
-  const edges = new Map<string, Wall>();
-  for (const r of building.rooms) {
-    const x2 = r.x + r.width, y2 = r.y + r.depth;
-    const points = [
-      ['north', { x:r.x,y:r.y }, { x:x2,y:r.y }],
-      ['east', { x:x2,y:r.y }, { x:x2,y:y2 }],
-      ['south', { x:r.x,y:y2 }, { x:x2,y:y2 }],
-      ['west', { x:r.x,y:r.y }, { x:r.x,y:y2 }],
+  type Edge = {id:string;roomId:string;a:Point;b:Point;horizontal:boolean;fixed:number;start:number;end:number};
+  const source:Edge[]=[];
+  for(const r of building.rooms){
+    const x2=r.x+r.width,y2=r.y+r.depth;
+    const points=[
+      ['north',{x:r.x,y:r.y},{x:x2,y:r.y}],
+      ['east',{x:x2,y:r.y},{x:x2,y:y2}],
+      ['south',{x:r.x,y:y2},{x:x2,y:y2}],
+      ['west',{x:r.x,y:r.y},{x:r.x,y:y2}],
     ] as const;
-    for (const [side,a,b] of points) {
-      const k = key(a,b);
-      const existing = edges.get(k);
-      if (existing) existing.roomIds.push(r.id);
-      else edges.set(k, { id: `${r.id}:${side}`, a,b,roomIds:[r.id],length:Math.abs(b.x-a.x)+Math.abs(b.y-a.y) });
+    for(const [side,a,b] of points){
+      const horizontal=a.y===b.y;
+      source.push({id:`${r.id}:${side}`,roomId:r.id,a,b,horizontal,fixed:horizontal?a.y:a.x,start:horizontal?a.x:a.y,end:horizontal?b.x:b.y});
     }
   }
-  return [...edges.values()];
+  const walls=new Map<string,Wall>();
+  // Split all collinear overlaps at endpoints. The first owner and start
+  // retain the historical ID; additional segments receive a stable offset.
+  for(const e of source){
+    const sameLine=source.filter(other=>other.horizontal===e.horizontal&&other.fixed===e.fixed);
+    const cuts=[...new Set([e.start,e.end,...sameLine.flatMap(other=>[other.start,other.end]).filter(v=>v>e.start&&v<e.end)])].sort((a,b)=>a-b);
+    for(let i=0;i<cuts.length-1;i++){
+      const lo=cuts[i],hi=cuts[i+1];
+      const a=e.horizontal?{x:lo,y:e.fixed}:{x:e.fixed,y:lo};
+      const b=e.horizontal?{x:hi,y:e.fixed}:{x:e.fixed,y:hi};
+      const k=key(a,b),old=walls.get(k);
+      if(old){if(!old.roomIds.includes(e.roomId))old.roomIds.push(e.roomId);}
+      else walls.set(k,{id:lo===e.start?e.id:`${e.id}:${lo-e.start}`,a,b,roomIds:[e.roomId],length:hi-lo});
+    }
+  }
+  return [...walls.values()];
 }
 const overlap = (a:number,b:number,c:number,d:number) => Math.min(b,d)-Math.max(a,c);
 export function validate(building: Building): void {
@@ -54,9 +69,6 @@ export function validate(building: Building): void {
     const a=building.rooms[i],b=building.rooms[j];
     const x=overlap(a.x,a.x+a.width,b.x,b.x+b.width), y=overlap(a.y,a.y+a.depth,b.y,b.y+b.depth);
     requireValid(!(x>0 && y>0));
-    // Reject partial edge joins until the general wall-splitting editor is introduced.
-    requireValid(!(x===0 && y>0 && (a.y!==b.y || a.depth!==b.depth)));
-    requireValid(!(y===0 && x>0 && (a.x!==b.x || a.width!==b.width)));
   }
   const walls = new Map(wallsOf(building).map(w=>[w.id,w]));
   for (const o of building.openings) {
@@ -82,6 +94,41 @@ export function applyCommand(building: Building, command: Command): Building {
       const patch=command.patch;
       next.rooms[index]={ id:previous.id, name:patch.name??previous.name, x:patch.x??previous.x,y:patch.y??previous.y,width:patch.width??previous.width,depth:patch.depth??previous.depth };
       break;
+    }
+    case 'splitRoom': {
+      const room=next.rooms.find(r=>r.id===command.id);
+      requireValid(room && idValid(command.newId) && !next.rooms.some(r=>r.id===command.newId) && !next.openings.some(o=>o.id===command.newId));
+      requireValid(command.axis==='x'||command.axis==='y');
+      const extent=command.axis==='x'?room!.width:room!.depth;
+      requireValid(integer(command.offset,1000,extent-1000));
+      const newRoom={...room!,id:command.newId,name:''};
+      if(command.axis==='x'){
+        room!.width=command.offset;newRoom.x+=command.offset;newRoom.width=extent-command.offset;
+      }else{
+        room!.depth=command.offset;newRoom.y+=command.offset;newRoom.depth=extent-command.offset;
+      }
+      next.rooms.push(newRoom);
+      // Remap each physical opening by its original absolute endpoints.
+      // An opening crossing a proposed partition cannot be silently moved.
+      const originalWalls=new Map(wallsOf(building).map(w=>[w.id,w]));
+      const newWalls=wallsOf(next);
+      for(const opening of next.openings){
+        const old=originalWalls.get(opening.wallId);
+        requireValid(old);
+        const horizontal=old!.a.y===old!.b.y;
+        const lo=(horizontal?old!.a.x:old!.a.y)+opening.offset,hi=lo+opening.width;
+        const candidates=newWalls.filter(w=>
+          (w.a.y===w.b.y)===horizontal &&
+          (horizontal?w.a.y===old!.a.y:w.a.x===old!.a.x) &&
+          (horizontal?w.a.x:w.a.y)<=lo && (horizontal?w.b.x:w.b.y)>=hi &&
+          old!.roomIds.every(id=>id===command.id?(w.roomIds.includes(id)||w.roomIds.includes(command.newId)):w.roomIds.includes(id))
+        );
+        if(candidates.length!==1)throw new Error('split-crosses-opening');
+        const wall=candidates[0];opening.wallId=wall.id;
+        opening.offset=lo-(horizontal?wall.a.x:wall.a.y);
+      }
+      validate(next);
+      return next;
     }
     case 'removeRoom': requireValid(next.rooms.some(r=>r.id===command.id)); next.rooms=next.rooms.filter(r=>r.id!==command.id); break;
     case 'addOpening': next.openings.push(clone(command.opening)); break;

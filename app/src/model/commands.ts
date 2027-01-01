@@ -53,6 +53,11 @@ export function parseCommand(value: unknown): Command {
       }
       break;
     }
+    case 'splitRoom': {
+      exact(x,['type','id','newId','axis','offset']);string(x.id);string(x.newId);
+      if(x.axis!=='x'&&x.axis!=='y')throw new Error('invalid-command');
+      integer(x.offset);break;
+    }
     case 'removeRoom':
     case 'removeOpening': exact(x,['type','id']);string(x.id);break;
     case 'wallDimensions': exact(x,['type','thickness','height']);integer(x.thickness);integer(x.height);break;
