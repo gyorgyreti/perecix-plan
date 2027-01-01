@@ -62,7 +62,7 @@ export class ThreePlanView{
     const ground=new T.Mesh(new T.PlaneGeometry(200,200),material(0xd0d5c8));ground.rotateX(-Math.PI/2);ground.position.y=-.035;this.scene.add(ground);this.ground=ground;
     this.camera.position.set(13,11,15);
     this.orbit=new OrbitControls(this.camera,this.renderer.domElement);
-    this.orbit.enableDamping=true;this.orbit.minDistance=.5;this.orbit.maxDistance=60;this.orbit.maxPolarAngle=Math.PI*.48;
+    this.orbit.enableDamping=true;this.orbit.minDistance=.12;this.orbit.maxDistance=60;this.orbit.zoomToCursor=true;this.orbit.maxPolarAngle=Math.PI*.48;
     this.observer=new ResizeObserver(()=>this.resize());this.observer.observe(host);
     const canvas=this.renderer.domElement;
     canvas.addEventListener('pointerdown',this.down);canvas.addEventListener('pointermove',this.move);
