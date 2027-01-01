@@ -64,7 +64,7 @@ const layouts = {
   laundry: { load: choice('Betöltés|Load', 'front:Elöl', 'top:Felül') },
   appliance: { sections: count('Rekeszek|Sections', 2, 4) },
   fan: { fans: count('Ventilátorok|Fans', 1, 3) },
-  panel: { panels: count('Panelek|Panels', 2, 4), fins: count('Bordák|Fins', 14, 40) },
+  panel: { panels: count('Panelek|Panels', 2, 4), fins: count('Bordák|Fins', 14, 40), mount: choice('Rögzítés|Mount', 'wall:Fali', 'floor:Álló') },
   pipe: { ports: count('Csonkok|Branches', 3, 12) },
   socket: { gangs: count('Egységek|Gangs', 1, 6) },
   light: { shape, lamps: count('Fényforrások|Lamps', 2, 6) },

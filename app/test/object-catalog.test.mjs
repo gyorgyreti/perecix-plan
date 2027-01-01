@@ -170,3 +170,5 @@ test('linked device follows level and rotation in plan and space', async () => {
 });
 
 test('bathroom family geometry has finite dimensions and a shallow mirror',()=>{for(const id of ['bath-vanity','mirror','corner-bath','shower-niche']){const d=get(id);const p=resolve(d.fields);const group=model(parts(d,p));const b=new Box3().setFromObject(group);assert.ok(b.min.length()<.001);assert.ok(b.max.distanceTo(new Vector3(p.width,p.height,p.depth))<.001,id);dispose(group);}});
+
+test('radiator support and unconfirmed connections are independent',()=>{const d=get('radiator');assert.notDeepEqual(parts(d,{mount:'wall'}),parts(d,{mount:'floor'}));const s=schema(d);assert.ok(s.supplySide.options['door-side']);assert.ok(s.connectionArrangement.options['opposite-sides']);assert.ok(s.returnSide.options.unknown);});

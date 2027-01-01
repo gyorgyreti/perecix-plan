@@ -43,6 +43,11 @@ export function schema(o) {
       thermalOutput: measure('Hőteljesítmény|Thermal output', 'W'),
       conditions: text('Mérési feltétel|Test conditions'),
     });
+  if(o.id==='radiator'||o.id==='towel-rail')Object.assign(fields,{
+    connectionArrangement:choice('Csatlakozók elrendezése|Connection arrangement','same-side:Azonos oldal','opposite-sides:Ellentétes oldalak','unknown:Ismeretlen'),
+    supplySide:choice('Előremenő oldal|Supply side','left:Bal (elölnézet)','right:Jobb (elölnézet)','door-side:Ajtó felőli','unknown:Ismeretlen'),
+    returnSide:choice('Visszatérő oldal|Return side','left:Bal (elölnézet)','right:Jobb (elölnézet)','door-side:Ajtó felőli','unknown:Ismeretlen'),
+  });
   if (o.id === 'heat-pump')
     Object.assign(fields, {
       heats: yesNo('Fűtés|Heating'),

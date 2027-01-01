@@ -252,12 +252,15 @@ export function parts(def, input = {}) {
         box(x + 0.43 * a, 0.97, 0.4, 0.14 * a, 0.03, 0.2);
       });
       break;
-    case 'panel':
+    case 'panel': {
+      const foot=p.mount==='floor'?.14:0;
+      if(foot)for(const x of [.12,.8])box(x,0,0,.08,1,foot,trim);
       repeat(p.panels, (y, b) => {
-        box(0, y, 0, 1, b * 0.65, 1);
-        repeat(p.fins, (x, a) => box(x, y + b * 0.65, 0, a * 0.6, b * 0.35, 1));
+        box(0, y, foot, 1, b * 0.65, 1-foot);
+        repeat(p.fins, (x, a) => box(x, y + b * 0.65, foot, a * 0.6, b * 0.35, 1-foot));
       });
       break;
+    }
     case 'pipe':
       if (id === 'buffer-tank') round(0, 0, 0, 1, 0.85, 1);
       else if (id === 'manifold') for (const z of [0.2, 0.7]) box(0, 0, z, 1, 0.8, 0.16);
