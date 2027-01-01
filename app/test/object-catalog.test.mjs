@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
 import { Box3, Vector3 } from 'three';
 import { catalog, variants, resolve, externalAssets, search } from '../src/model/object-catalog/catalog.mjs';
@@ -8,7 +9,7 @@ import { match, schema, validateData, validDocument } from '../src/model/object-
 import { applyObjects } from '../src/model/object-catalog/commands.mjs';
 const get = (id) => catalog.find((o) => o.id === id);
 test('inventory, sources, filters and stable keys', () => {
-  assert.equal(new Set(catalog.map((o) => o.id)).size, 56);
+  assert.equal(new Set(catalog.map((o) => o.id)).size, 62);
   assert.deepEqual(externalAssets, []);
   for (const o of catalog) {
     assert.equal(o.source.license, 'MIT');
@@ -22,15 +23,22 @@ test('inventory, sources, filters and stable keys', () => {
   assert.deepEqual(search('sofa', 'kitchen'), []);
 });
 test('all closed variants have distinct geometry and exact millimetre bounds', () => {
-  assert.equal(catalog.flatMap(variants).length, 135);
+  assert.equal(catalog.flatMap(variants).length, 150);
   for (const o of catalog) {
     const seen = new Set();
     for (const preset of variants(o)) {
       const p = resolve(o.fields, preset.overrides);
       const shapes = parts(o, p);
-      assert.ok(!seen.has(JSON.stringify(shapes)), o.id);
-      seen.add(JSON.stringify(shapes));
       const group = model(shapes);
+      const hash = createHash('sha256');
+      for (const mesh of group.children) {
+        hash.update(JSON.stringify([mesh.position, mesh.rotation, mesh.scale]));
+        hash.update(mesh.geometry.attributes.position.array);
+        if (mesh.geometry.attributes.color) hash.update(mesh.geometry.attributes.color.array);
+      }
+      const signature = hash.digest('hex');
+      assert.ok(!seen.has(signature),o.id);
+      seen.add(signature);
       const b = new Box3().setFromObject(group);
       assert.ok(
         b.min.length() < 0.001 && b.max.distanceTo(new Vector3(p.width, p.height, p.depth)) < 0.001,

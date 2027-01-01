@@ -41,13 +41,18 @@ test('catalog placement, documents, linked references and undo are real revision
   const document={id:'reference',title:'User-supplied reference',version:'1',manufacturer:'Example',model:'S1',variant:'L',kind:'datasheet',url:'https://example.com/doc',family:'sofa',scope:{layout:'L'}};
   const add={type:'addObject',id:'sofa-1',object:{...object,documents:[document]}};
   const replace={type:'replaceObject',id:'sofa-1',object:{...object,parameters:{layout:'straight'},documents:[document]}};
+  const furnishings=['rug','plant','curtain','sauna','pool','fireplace'].map(type=>({
+    type:'addObject',id:'fixture-'+type,object:{type,rotation:0,position:object.position}
+  }));
   const msgs=[rpc(1,'initialize',{protocolVersion:'2025-11-25',capabilities:{},clientInfo:{name:'test',version:'1'}}),{jsonrpc:'2.0',method:'notifications/initialized'},
     call(2,'get_object_catalog'),call(3,'apply_commands',{expectedProject,expectedRevision:0,commands:[add]}),
     call(4,'apply_commands',{expectedProject,expectedRevision:1,commands:[replace,{type:'addObject',id:'bad',object:{...object,position:{...object.position,levelId:'missing'}}}]}),
-    call(5,'get_project'),call(6,'apply_commands',{expectedProject,expectedRevision:1,commands:[replace]}),call(7,'undo',{expectedProject,expectedRevision:2})];
+    call(5,'get_project'),call(6,'apply_commands',{expectedProject,expectedRevision:1,commands:[replace]}),call(7,'undo',{expectedProject,expectedRevision:2}),
+    call(8,'apply_commands',{expectedProject,expectedRevision:3,commands:furnishings})];
   const result=spawnSync(process.execPath,['--experimental-strip-types',new URL('../server/mcp.mjs',import.meta.url).pathname,path],{input:msgs.map(x=>JSON.stringify(x)).join('\n')+'\n',encoding:'utf8',timeout:10000});
   assert.equal(result.status,0,result.stderr);const responses=result.stdout.trim().split('\n').map(line=>JSON.parse(line)),get=id=>responses.find(x=>x.id===id).result,data=id=>JSON.parse(get(id).content[0].text);
-  assert.equal(data(2).objects.length,56);assert.equal(data(3).building.objects.length,1);assert.equal(data(3).building.objects[0].documents[0].title,document.title);
+  assert.deepEqual(data(8).building.objects.slice(1).map(o=>o.type),furnishings.map(c=>c.object.type));
+  assert.equal(data(2).objects.length,62);assert.equal(data(3).building.objects.length,1);assert.equal(data(3).building.objects[0].documents[0].title,document.title);
   assert.equal(get(4).isError,true);assert.equal(data(5).revision,1);assert.equal(data(5).building.objects[0].parameters.layout,'L');
   assert.equal(data(6).building.objects[0].parameters.layout,'straight');assert.equal(data(7).building.objects[0].parameters.layout,'L');
   const stored=new ProjectStore(path,{readOnly:true});t.after(()=>stored.close());

@@ -107,7 +107,7 @@ function draw(fit = true) {
     scene.remove(group);
     dispose(group);
   }
-  const preview = providers.find((p) => p.items.includes(current)).preview(current, params);
+  const preview = providers.find((p) => p.items.includes(current)).preview(current, params, data);
   group = preview.group;
   scene.add(group);
   const svg = $('svg');
@@ -171,7 +171,7 @@ function controlsFor(fields, technical) {
       if (technical) {
         if (input.value === '') delete data[key];
         else data[key] = { value, origin: 'provided' };
-        documents();
+        if(current.id==='radiator')draw(false);else documents();
       } else if (input.value !== '' && input.validity.valid) {
         const overrides =
           key === 'size' && current.id === 'bed'

@@ -37,6 +37,12 @@ const side = choice('Oldal|Side', 'left:Bal', 'right:Jobb');
 const shape = choice('Alak|Shape', 'rectangle:Téglalap', 'oval:Ovális');
 const open = number('Kihúzás|Extension', 0, 100, 0, '%');
 const layouts = {
+  rug: { shape, borders:count('Szegélyek|Borders',2,4,0) },
+  curtain: { panels:count('Szárnyak|Panels',2,4), folds:count('Redők szárnyanként|Folds per panel',7,16,3), open:number('Széthúzás|Opening',0,90,25,'%') },
+  plant: { leaves:count('Levelek|Leaves',16,36,8), pot:choice('Cserép|Pot','cone:Kúpos','straight:Egyenes') },
+  pool: { shape, water:number('Vízszint|Water level',0,95,82,'%') },
+  fireplace: { hearth:choice('Tűztér|Firebox','open:Nyitott','glass:Üveges'), logs:count('Hasábok|Logs',4,7) },
+  sauna: { tiers:count('Padszintek|Bench levels',2,3), side },
   case: {
     doors: count('Ajtók modulonként|Doors per module', 2, 4, 0),
     drawers: count('Fiókok modulonként|Drawers per module', 1, 6, 0),
@@ -72,6 +78,12 @@ const layouts = {
   rack: { slots: count('Helyek|Spaces', 4, 10) },
 };
 export const catalog = [];
+function modelSource(id) {
+  const module = ['bath','corner-bath','basin','bath-vanity','tap','wc','sink'].includes(id) ? 'sanitary'
+    : ['washer','dryer','radiator','fan-coil'].includes(id) ? 'appliances'
+    : ['rug','curtain','plant','pool','fireplace','sauna'].includes(id) ? 'interior' : null;
+  return module ? {...source, path:'models/'+module+'.mjs', version:module==='interior'?1:2} : source;
+}
 function add(category, rows) {
   for (const [id, label, dimensions, kind, services = '', overrides = {}] of rows) {
     const [width, depth, height] = dimensions;
@@ -81,7 +93,7 @@ function add(category, rows) {
       label,
       category,
       kind,
-      source,
+      source: modelSource(id),
       services: services.split(' ').filter(Boolean),
       documents: [],
       estimated: true,
@@ -187,6 +199,16 @@ add('power', [
 add('garage', [
   ['bike-rack', 'Kerékpártároló|Bike rack', [1800, 500, 350], 'rack'],
   ['workbench', 'Munkapad|Workbench', [1800, 800, 900], 'table'],
+]);
+add('living',[
+  ['rug','Szőnyeg|Rug',[2200,1500,16],'rug'],
+  ['curtain','Függöny|Curtain',[2400,170,2500],'curtain'],
+  ['plant','Cserepes növény|Potted plant',[720,720,1050],'plant'],
+  ['fireplace','Kandalló|Fireplace',[1300,590,1150],'fireplace'],
+]);
+add('bath',[
+  ['pool','Medence|Pool',[5800,3400,1450],'pool','cold drain'],
+  ['sauna','Szauna|Sauna',[1900,1650,2150],'sauna','electric'],
 ]);
 for (const item of catalog) for (const key in item.fields) if (!item.fields[key]) delete item.fields[key];
 const fold = (s) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
