@@ -1,0 +1,26 @@
+{
+  "name": "perecix-plan",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "check": "svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
+    "build": "vite build",
+    "tauri": "tauri",
+    "test": "node --experimental-strip-types --test test/*.test.mjs"
+  },
+  "dependencies": {
+    "@tauri-apps/api": "2.13.0",
+    "perecix-common": "https://github.com/gyorgyreti/perecix-common/releases/download/v3.1.0/perecix-common-3.1.0.tgz"
+  },
+  "devDependencies": {
+    "@sveltejs/vite-plugin-svelte": "7.4.0",
+    "@tauri-apps/cli": "2.13.1",
+    "@tsconfig/svelte": "5.0.9",
+    "svelte": "5.64.0",
+    "svelte-check": "4.8.2",
+    "typescript": "5.9.3",
+    "vite": "8.4.6"
+  }
+}
