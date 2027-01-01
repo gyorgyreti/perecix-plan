@@ -1,9 +1,31 @@
 import * as T from 'three';
 import { parts } from './geometry.mjs';
 import { catalog, categories } from './catalog.mjs';
+// Decorative pieces may intentionally layer on a shared plane. Resolve precisely
+// those overlapping same-facing surfaces deterministically, without moving model dimensions.
+export function coplanarDepthRanks(shapes) {
+  const limits=s=>[[s.x,s.x+s.w],[s.y,s.y+s.d],[s.z,s.z+s.h]];
+  const bounds=shapes.map(limits),ranks=[];
+  const near=(a,b)=>Math.abs(a-b)<0.00001;
+  for(let i=0;i<bounds.length;i++){
+    let rank=0;
+    for(let j=0;j<i;j++){
+      const a=bounds[i],b=bounds[j];
+      for(let axis=0;axis<3;axis++){
+        if(!near(a[axis][0],b[axis][0])&&!near(a[axis][1],b[axis][1]))continue;
+        if([0,1,2].filter(k=>k!==axis).every(k=>Math.min(a[k][1],b[k][1])-Math.max(a[k][0],b[k][0])>0.00001)){
+          rank=Math.max(rank,ranks[j]+1);break;
+        }
+      }
+    }
+    ranks.push(rank);
+  }
+  return ranks;
+}
 export function model(shapes) {
   const group = new T.Group();
-  for (const s of shapes) {
+  const ranks=coplanarDepthRanks(shapes);
+  for (const [index,s] of shapes.entries()) {
     const geometry = s.oval ? new T.CylinderGeometry(0.5, 0.5, 1, 48) : new T.BoxGeometry();
     const material = new T.MeshStandardMaterial({
       color: s.color,
@@ -11,6 +33,9 @@ export function model(shapes) {
       roughness: { wood: 0.96, metal: 0.35, gloss: 0.12 }[s.material] ?? 0.69,
       transparent: s.opacity < 1,
       opacity: s.opacity,
+      polygonOffset: ranks[index]>0,
+      polygonOffsetFactor: 0,
+      polygonOffsetUnits: -2*Math.min(ranks[index],64),
     });
     const mesh = new T.Mesh(geometry, material);
     mesh.scale.set(s.w, s.h, s.d);

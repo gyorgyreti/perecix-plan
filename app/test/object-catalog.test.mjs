@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { Box3, Vector3 } from 'three';
 import { catalog, variants, resolve, externalAssets, search } from '../src/model/object-catalog/catalog.mjs';
 import { parts } from '../src/model/object-catalog/geometry.mjs';
-import { model, dispose } from '../src/model/object-catalog/preview.mjs';
+import { model, dispose, coplanarDepthRanks } from '../src/model/object-catalog/preview.mjs';
 import { match, schema, validateData, validDocument } from '../src/model/object-catalog/technical.mjs';
 import { applyObjects } from '../src/model/object-catalog/commands.mjs';
 const get = (id) => catalog.find((o) => o.id === id);
@@ -172,3 +172,5 @@ test('linked device follows level and rotation in plan and space', async () => {
 test('bathroom family geometry has finite dimensions and a shallow mirror',()=>{for(const id of ['bath-vanity','mirror','corner-bath','shower-niche']){const d=get(id);const p=resolve(d.fields);const group=model(parts(d,p));const b=new Box3().setFromObject(group);assert.ok(b.min.length()<.001);assert.ok(b.max.distanceTo(new Vector3(p.width,p.height,p.depth))<.001,id);dispose(group);}});
 
 test('radiator support and unconfirmed connections are independent',()=>{const d=get('radiator');assert.notDeepEqual(parts(d,{mount:'wall'}),parts(d,{mount:'floor'}));const s=schema(d);assert.ok(s.supplySide.options['door-side']);assert.ok(s.connectionArrangement.options['opposite-sides']);assert.ok(s.returnSide.options.unknown);});
+
+test('coplanar decorative surfaces are ranked while separate pieces stay unbiased',()=>{const a={x:0,y:0,z:0,w:100,d:100,h:100},b={x:10,y:10,z:90,w:80,d:80,h:10},c={x:200,y:0,z:0,w:100,d:100,h:100};assert.deepEqual(coplanarDepthRanks([a,b,c]),[0,1,0]);const d=get('mirror');const shapes=parts(d);assert.deepEqual(coplanarDepthRanks(shapes),shapes.map(()=>0));});

@@ -117,8 +117,13 @@ export function parts(def, input = {}) {
       break;
     }
     case 'mirror':
-      box(0,0,0,1,1,1,p.color);
-      box(.025,.8,.025,.95,.2,.95,'#b7d0de');
+      // Backing, four disjoint frame strips and inset glass, without overlapping front planes.
+      box(0,0,0,1,.65,1,p.color);
+      box(0,.65,0,1,.35,.025,p.color);
+      box(0,.65,.975,1,.35,.025,p.color);
+      box(0,.65,.025,.025,.35,.95,p.color);
+      box(.975,.65,.025,.025,.35,.95,p.color);
+      box(.025,.65,.025,.95,.3,.95,'#b7d0de');
       break;
     case 'corner-bath': {
       // The outside is a quarter-ellipse approximation; actual basin sections are not measured.
@@ -189,7 +194,7 @@ export function parts(def, input = {}) {
       });
       break;
     case 'laundry':
-      box(0, 0, 0, 1, p.load === 'top' ? 1 : 0.95, p.load === 'top' ? 0.96 : 1);
+      box(0, 0, 0, 1, p.load === 'top' ? 1 : 0.95, p.load === 'top' ? 0.96 : 0.84);
       if (p.load === 'top') box(0.05, 0.07, 0.96, 0.9, 0.86, 0.04, dark);
       else {
         box(0, 0, 0.84, 1, 1, 0.16, trim);
