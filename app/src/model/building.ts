@@ -679,10 +679,15 @@ export function chimneyView(building:Building,levelId?:string):ChimneyView[]{
   });
 }
 
+// Common estimated ladder endpoints: foot on grade, upper end at the attic sill.
+export function annexLadderGeometry(annex:Outbuilding){
+  const b=outerBoundsOf(annex.floor),x=b.x+b.width/2,h=annex.floor.wallHeight;
+  return {foot:{x,y:b.y-Math.max(650,Math.round(h*.29)),z:0},top:{x,y:b.y-15,z:h},width:annex.attic?.ladderWidth??500};
+}
 export function annexLadderPlans(building:Building,levelId:string){
   return (building.outbuildings??[]).flatMap(o=>{
     const a=o.attic;if(!a||levelId!=='ground'&&levelId!==a.id)return [];
-    const b=outerBoundsOf(o.floor);
-    return [{id:a.id,x:b.x+b.width/2-a.ladderWidth/2,y:b.y-500,width:a.ladderWidth,depth:500,estimated:a.dimensionsEstimated}];
+    const g=annexLadderGeometry(o);
+    return [{id:a.id,x:g.foot.x-g.width/2,y:g.foot.y,width:g.width,depth:g.top.y-g.foot.y,estimated:a.dimensionsEstimated}];
   });
 }

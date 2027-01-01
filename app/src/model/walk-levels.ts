@@ -1,4 +1,4 @@
-import {externalStairPlans,outerBoundsOf,pointAlong,wallsOf,inwardNormal,openingLeaves,type Building,type Point,type AtticAccess,type Outbuilding} from './building.ts';
+import {annexLadderGeometry,externalStairPlans,outerBoundsOf,pointAlong,wallsOf,inwardNormal,openingLeaves,type Building,type Point,type AtticAccess,type Outbuilding} from './building.ts';
 export type WalkPoint=Point&{z:number}; // millimetres, floor/foot elevation
 export type StairPlan=ReturnType<typeof externalStairPlans>[number];
 export const distance=(a:Point,b:Point)=>Math.hypot(a.x-b.x,a.y-b.y);
@@ -52,6 +52,6 @@ export function followCameraOffset(yaw:number,pitch:number,height:1000|1700){
 }
 
 export function annexAtticPath(annex:Outbuilding):WalkPoint[]{
-  const b=outerBoundsOf(annex.floor),x=b.x+b.width/2,y=b.y-600,z=annex.floor.wallHeight;
-  return [{x,y,z:0},{x,y,z},{x,y:b.y-250,z}];
+  const g=annexLadderGeometry(annex);
+  return [g.foot,g.top,{...g.top,y:g.top.y-235}];
 }

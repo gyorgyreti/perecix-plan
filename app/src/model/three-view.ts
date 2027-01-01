@@ -1,7 +1,7 @@
 import {divisions} from './catalog.ts';
 import * as T from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
-import {allLevels,annexAtticLevel,chimneyView,type AnnexAttic,type Outbuilding,type ChimneyView,externalStairPlans,wallsOf,outerBoundsOf,coreBoundsOf,siteGround,displayRoomOutline,pointAlong,openingFrame,openingLeaves,inwardNormal,type Building,type Opening,type Point,type AtticAccess,type Wall,type Room} from './building';
+import {allLevels,annexAtticLevel,annexLadderGeometry,chimneyView,type AnnexAttic,type Outbuilding,type ChimneyView,externalStairPlans,wallsOf,outerBoundsOf,coreBoundsOf,siteGround,displayRoomOutline,pointAlong,openingFrame,openingLeaves,inwardNormal,type Building,type Opening,type Point,type AtticAccess,type Wall,type Room} from './building';
 import {placedObjects,type PlacedObject} from './placed-objects';
 import {model as objectModel} from './object-catalog/preview.mjs';
 import {routeColor,type ServiceView} from './services';
@@ -371,9 +371,11 @@ export class ThreePlanView{
   }
   private drawAnnexLadder(root:T.Group,annex:Outbuilding){
     const a=annex.attic;if(!a)return;
-    const b=outerBoundsOf(annex.floor),x=m(b.x+b.width/2),z=m(b.y)-.27,h=m(annex.floor.wallHeight),w=m(a.ladderWidth),mat=material(0x73767b);
-    for(const side of [-1,1])this.box(root,.055,h+.35,.055,x+side*w/2,(h+.35)/2,z,mat);
-    for(let y=.22;y<h+.25;y+=.26)this.box(root,w,.045,.055,x,y,z,mat);
+    const g=annexLadderGeometry(annex),w=m(g.width),mat=material(0x73767b);
+    const foot=new T.Vector3(m(g.foot.x),-.035,m(g.foot.y)),top=new T.Vector3(m(g.top.x),m(g.top.z),m(g.top.y));
+    const delta=top.clone().sub(foot),length=delta.length(),mid=foot.clone().addScaledVector(delta,.5);
+    for(const side of [-1,1]){const rail=this.box(root,.055,length,.055,mid.x+side*w/2,mid.y,mid.z,mat);rail.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),delta.clone().normalize());}
+    for(let t=.22;t<length-.07;t+=.26){const p=foot.clone().addScaledVector(delta,t/length);this.box(root,w,.045,.055,p.x,p.y,p.z,mat);}
   }
   private drawAnnexGable(root:T.Group,annex:Outbuilding,elevation:number,inside:boolean,showRoof=true){
     const a=annex.attic,level=annexAtticLevel(annex);if(!a||!level)return;
