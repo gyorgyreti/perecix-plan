@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {sampleBuilding,emptyBuilding,validate,applyCommand,wallsOf,encode,decode,roomArea,pointAlong} from '../src/model/building.ts';
+import {sampleBuilding,emptyBuilding,validate,applyCommand,wallsOf,encode,decode,roomArea,netRoomArea,netRoomDimensions,pointAlong} from '../src/model/building.ts';
 test('sample is valid, shared edge is a single wall, area is metric',()=>{
   const b=sampleBuilding(); validate(b); assert.equal(wallsOf(b).length,7);
   const shared=wallsOf(b).find(w=>w.roomIds.length===2);
@@ -80,4 +80,18 @@ test('orthogonal room outline preserves concave floor, shared walls and exact ar
   assert.throws(()=>applyCommand(model,{type:'setRoomOutline',id:'hall',outline:[{x:0,y:0},{x:4000,y:0},{x:3000,y:4000},{x:0,y:4000}]}));
   const door=applyCommand(model,{type:'addOpening',opening:{id:'door',wallId:'hall:south',kind:'door',offset:1500,width:900,sill:0,height:2100}});
   assert.throws(()=>applyCommand(door,{type:'setRoomOutline',id:'hall',outline}));
+});
+
+test('clear dimensions and net areas subtract wall faces, including concave rooms',()=>{
+  const b=sampleBuilding(),r=b.rooms[0];
+  assert.deepEqual(netRoomDimensions(r,200),{width:4000,depth:3800});
+  assert.equal(netRoomArea(r,200),15.2);
+  const rect={id:'test',name:'',x:0,y:0,width:3000,depth:1600};
+  assert.deepEqual(netRoomDimensions(rect,150),{width:2850,depth:1450});
+  assert.equal(netRoomArea(rect,150),4.1325);
+  const shaped={id:'l',name:'',x:0,y:0,width:4000,depth:6000,outline:[{x:1000,y:0},{x:4000,y:0},{x:4000,y:6000},{x:0,y:6000},{x:0,y:3000},{x:1000,y:3000}]};
+  assert.equal(roomArea(shaped),21);
+  assert.equal(netRoomDimensions(shaped,200),null);
+  assert.equal(netRoomArea(shaped,200),19.04);
+  assert.equal(netRoomArea({...rect,width:1000},1000),0);
 });

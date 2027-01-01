@@ -236,6 +236,34 @@ export function pointAlong(wall: Wall, distance: number): Point {
   return {x:wall.a.x+(wall.b.x-wall.a.x)*distance/wall.length,y:wall.a.y+(wall.b.y-wall.a.y)*distance/wall.length};
 }
 export function roomArea(room: Room): number { return roomCells(room).reduce((area,c)=>area+c.width*c.depth,0)/1_000_000; }
+// Half of every surrounding wall lies inside its centre-line room polygon.
+// Subtract the union of the square-capped wall strips from the disjoint
+// rectangular floor cells; corner overlaps are removed only once.
+export function netRoomArea(room:Room,wallThickness:number):number{
+  let cells=roomCells(room);
+  const pts=roomOutline(room),half=wallThickness/2;
+  for(let i=0;i<pts.length;i++){
+    const a=pts[i],b=pts[(i+1)%pts.length];
+    const left=Math.min(a.x,b.x)-half,right=Math.max(a.x,b.x)+half;
+    const top=Math.min(a.y,b.y)-half,bottom=Math.max(a.y,b.y)+half;
+    cells=cells.flatMap(c=>{
+      const x0=Math.max(c.x,left),x1=Math.min(c.x+c.width,right);
+      const y0=Math.max(c.y,top),y1=Math.min(c.y+c.depth,bottom);
+      if(x0>=x1||y0>=y1)return [c];
+      return [
+        {x:c.x,y:c.y,width:c.width,depth:y0-c.y},
+        {x:c.x,y:y1,width:c.width,depth:c.y+c.depth-y1},
+        {x:c.x,y:y0,width:x0-c.x,depth:y1-y0},
+        {x:x1,y:y0,width:c.x+c.width-x1,depth:y1-y0}
+      ].filter(p=>p.width>0&&p.depth>0);
+    });
+  }
+  return cells.reduce((n,c)=>n+c.width*c.depth,0)/1_000_000;
+}
+export function netRoomDimensions(room:Room,wallThickness:number):{width:number;depth:number}|null{
+  if(roomOutline(room).length!==4)return null;
+  return {width:Math.max(0,room.width-wallThickness),depth:Math.max(0,room.depth-wallThickness)};
+}
 export function boundsOf(building: Building) {
   if(!building.rooms.length) return {x:0,y:0,width:5000,height:4000};
   const x=Math.min(...building.rooms.map(r=>r.x)),y=Math.min(...building.rooms.map(r=>r.y));

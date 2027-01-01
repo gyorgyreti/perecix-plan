@@ -1,6 +1,6 @@
 <script lang="ts">
   import {onMount} from 'svelte';
-  import {decode,roomArea,sampleBuilding,type Building} from './model/building';
+  import {decode,netRoomArea,sampleBuilding,type Building} from './model/building';
   import {createEventParser} from './model/event-stream';
   import {copy,type Language} from './i18n';
   import FloorPlan from './FloorPlan.svelte';
@@ -93,7 +93,7 @@
   }
 </script>
 <div class="tools">
-  <span class="project">{revision===null?t.sample:t.project} · {building.rooms.length} {t.room.toLowerCase()} · {t.area}: {fmt(building.rooms.reduce((n,r)=>n+roomArea(r),0))} m²</span>
+  <span class="project">{revision===null?t.sample:t.project} · {building.rooms.length} {t.room.toLowerCase()} · {t.area}: {fmt(building.rooms.reduce((n,r)=>n+netRoomArea(r,building.wallThickness),0))} m²</span>
   <div class="actions">
     {#if revision!==null}<span class="revision">{t.revision} {revision}</span>{/if}
     <button onclick={()=>zoom=clamp(zoom/1.2,.25,8)} aria-label={t.zoomOut}>−</button>

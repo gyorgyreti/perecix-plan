@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { boundsOf, wallsOf, pointAlong, roomArea, roomOutline, roomLabelPoint, type Building } from './model/building';
+  import { boundsOf, wallsOf, pointAlong, netRoomArea, netRoomDimensions, roomOutline, roomLabelPoint, type Building } from './model/building';
   let { building, selected, roomLabel, select, locale }: {building:Building; selected:string; roomLabel:(id:string)=>string;select:(id:string)=>void;locale:string}=$props();
   let bounds=$derived(boundsOf(building));
   let walls=$derived(wallsOf(building));
@@ -12,14 +12,15 @@
   <rect x={bounds.x-650} y={bounds.y-650} width={bounds.width+1300} height={bounds.height+1300} fill="url(#grid)"/>
   {#each building.rooms as r(r.id)}
     {const center=$derived(roomLabelPoint(r))}
+    {const net=$derived(netRoomDimensions(r,building.wallThickness))}
     <g role="button" tabindex="0" aria-label={roomLabel(r.id)} aria-pressed={selected===r.id} onclick={()=>select(r.id)} onkeydown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();select(r.id);}}}>
       <polygon points={roomOutline(r).map(p=>`${p.x},${p.y}`).join(' ')} class={["room",{chosen:selected===r.id}]}/>
       <text x={center.x} y={center.y-font/2} font-size={font*1.35} font-weight="600" text-anchor="middle">{roomLabel(r.id)}</text>
-      <text x={center.x} y={center.y+font*1.2} font-size={font} text-anchor="middle">{area(roomArea(r))}</text>
+      <text x={center.x} y={center.y+font*1.2} font-size={font} text-anchor="middle">{area(netRoomArea(r,building.wallThickness))}</text>
     </g>
-    {#if !r.outline}
-    <text class="dimension" x={r.x+r.width/2} y={r.y+font*2.7} font-size={font} text-anchor="middle">↔ {units(r.width)}</text>
-    <text class="dimension" x={r.x+font*2.9} y={r.y+r.depth/2} font-size={font} text-anchor="middle" transform={`rotate(-90 ${r.x+font*2.9} ${r.y+r.depth/2})`}>↔ {units(r.depth)}</text>
+    {#if net}
+    <text class="dimension" x={r.x+r.width/2} y={r.y+font*2.7} font-size={font} text-anchor="middle">↔ {units(net.width)}</text>
+    <text class="dimension" x={r.x+font*2.9} y={r.y+r.depth/2} font-size={font} text-anchor="middle" transform={`rotate(-90 ${r.x+font*2.9} ${r.y+r.depth/2})`}>↔ {units(net.depth)}</text>
     {/if}
   {/each}
   {#each walls as w(w.id)}
