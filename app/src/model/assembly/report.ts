@@ -4,7 +4,15 @@ import {hostPlane,originalFloor} from './host.ts';
 import {layout} from './layout.ts';
 import {takeoff,totals,type Report} from './takeoff.ts';
 
-export function floorLayouts(floor:Building,original=false){
+export function floorLayouts(floor:Building,original=false):ReturnType<typeof layout>[]{
+  if(floor.outbuildings?.length&&floor.rooms.some(r=>floor.outbuildings!.some(o=>o.floor.rooms.some(q=>q.id===r.id)))){
+    // Combined ground drawing, each detached host retains its own height and wall defaults.
+    const detached=floor.outbuildings;
+    const rooms=new Set(detached.flatMap(o=>o.floor.rooms.map(r=>r.id)));
+    const main={...floor,outbuildings:undefined,rooms:floor.rooms.filter(r=>!rooms.has(r.id)),
+      assemblies:floor.assemblies?.filter(a=>!rooms.has(a.roomId))};
+    return [...floorLayouts(main,original),...detached.flatMap(o=>floorLayouts({...o.floor,accesses:floor.accesses},original))];
+  }
   if(!floor.assemblies?.length)return [];
   const walls=wallsOf(floor);
   const before=originalFloor(floor),oldWalls=wallsOf(before);

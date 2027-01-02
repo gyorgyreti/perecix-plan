@@ -4,7 +4,7 @@
   import AssemblyTable from './AssemblyTable.svelte';
   import {systems} from './model/assembly/host';
   import {sample,assemblyPreview} from './model/assembly/preview';
-  import {takeoff} from './model/assembly/takeoff';
+  import {takeoff,sheetPlan} from './model/assembly/takeoff';
   import {initialVisibility,drawAssembly,visible,color,type Visibility} from './model/assembly/draw';
   import type {Layout} from './model/assembly/layout';
   import {orbitPreview} from './model/orbit-preview';
@@ -121,6 +121,29 @@
     <section>
       <strong>{t('Anyagjegyzék','Bill of materials')} · {result.sheets.length} {t('tábladarab','board pieces')} · +{d.allowance}%</strong>
       <AssemblyTable lines={takeoff(result)} {en}/>
+      <details>
+        <summary>{t('Szabásterv','Cut plan')} · {d.boardWidth} × {d.boardLength} mm</summary>
+        <p>{t('Azonos színű darabok egy kivágott táblához tartoznak. A pontozott terület maradék.','Matching pieces within an outline form a single blank. Dots show waste.')}</p>
+        <div class="stock">
+          {#each sheetPlan(result) as stock,i}
+            <figure>
+              <svg viewBox={`0 0 ${d.boardWidth} ${d.boardLength}`}>
+                <rect width={d.boardWidth} height={d.boardLength} fill="none" stroke="currentColor" stroke-width="12"/>
+                {#each stock as blank,j}
+                  <g><title>{blank.id} · {blank.w} × {blank.h} mm</title>
+                    {#each blank.cuts as cut}
+                      <rect x={cut.x} y={cut.y} width={cut.w} height={cut.h} fill={j%2?'#8eb6cb':'#a9cdb9'}/>
+                    {/each}
+                    <rect x={blank.x} y={blank.y} width={blank.w} height={blank.h} fill="none" stroke="#354d48" stroke-width="10"/>
+                  </g>
+                {/each}
+              </svg>
+              <figcaption>#{i+1} · {stock.map(s=>s.w+' × '+s.h).join(' / ')}</figcaption>
+            </figure>
+          {/each}
+        </div>
+      </details>
+      {#if result.warnings.includes('overlength')}<p>{t('A profil hosszabb a megadott szálnál. A darabszám becslés, a toldhatóság külön ellenőrizendő.','Some members exceed stock length. Counts are estimates. Check splice feasibility separately.')}</p>{/if}
       {#if result.warnings.includes('jamb')}<p>{t('A nyílás kiváltását és erősítését külön ellenőrizni kell.','Check opening headers and reinforcement separately.')}</p>{/if}
       {#if bonded}<a href="https://www.rigips.hu/termekek/glettek-es-vakolatok/rifix">Rigips Rifix · 4 kg/m²</a>{/if}
     </section>
@@ -128,6 +151,9 @@
 </main>
 <style>
   main{max-width:1550px;margin:auto;padding:16px 3vw;display:grid;grid-template-columns:100%;gap:16px}
+  .stock{display:flex;flex-wrap:wrap;gap:12px;margin:12px 0}
+  .stock figure{width:128px;margin:0;font:12px/1.4 system-ui}
+  .stock svg{width:100%;height:auto;padding:0;background:radial-gradient(var(--muted) .65px,transparent 1px) 0 0/6px 6px}
   .row,nav{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
   nav{margin-left:auto}main nav{padding:6px}
   .layout{display:grid;grid-template-columns:minmax(0,1fr) 354px;gap:16px;align-items:start}

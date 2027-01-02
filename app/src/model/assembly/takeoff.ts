@@ -6,17 +6,21 @@ const round=(n:number)=>Math.round(n*1000)/1000;
 
 // No rotation. Reuse only full rectangular tails from the same material,
 // layer stock and orientation. Cutouts are waste, never loose extra sheets.
-function pack(blanks:Rect[],width:number,height:number){
-  const free:Rect[]=[];let count=0;
-  for(const b of [...blanks].sort((a,b)=>area(b)-area(a))){
+export function sheetPlan(l:Layout){
+  const {boardWidth:w,boardLength:h}=l.spec;
+  const free:(Rect&{stock:number})[]=[];
+  const boards:{id:string;x:number;y:number;w:number;h:number;cuts:Rect[]}[][]=[];
+  for(const b of [...l.sheets].sort((a,b)=>area(b)-area(a))){
     const i=free.findIndex(f=>f.w+.001>=b.w&&f.h+.001>=b.h);
-    const f=i<0?{x:0,y:0,w:width,h:height}:free.splice(i,1)[0];
-    if(i<0)count++;
-    for(const piece of [{...f,w:f.w-b.w,h:b.h},{...f,h:f.h-b.h}]){
-      if(piece.h>=400&&piece.w>=100)free.push(piece);
+    const f=i<0?{x:0,y:0,w,h,stock:boards.length}:free.splice(i,1)[0];
+    if(i<0)boards.push([]);
+    boards[f.stock].push({id:b.id,x:f.x,y:f.y,w:b.w,h:b.h,
+      cuts:b.cuts.map(r=>({...r,x:f.x+r.x-b.x,y:f.y+r.y-b.y}))});
+    for(const piece of [{...f,x:f.x+b.w,w:f.w-b.w,h:b.h},{...f,y:f.y+b.h,h:f.h-b.h}]){
+      if(piece.h>=rules.wallStagger&&piece.w>=100)free.push(piece);
     }
   }
-  return count;
+  return boards;
 }
 function lengths(cuts:number[],stock:number){
   const remaining:number[]=[];let whole=0;
@@ -30,7 +34,7 @@ function lengths(cuts:number[],stock:number){
 export function takeoff(l:Layout){
   const {spec:s,parts,sheets}=l,lines:Line[]=[],factor=1+s.allowance/100;
   const sum=(kind:string)=>parts.reduce((n,p)=>p.kind===kind?n+area(p)/1e6:n,0);
-  const surface=sum('board'),unit=s.boardWidth*s.boardLength/1e6,count=pack(sheets,s.boardWidth,s.boardLength);
+  const surface=sum('board'),unit=s.boardWidth*s.boardLength/1e6,count=sheetPlan(l).length;
   const quantity=(item:string,net:number,u:Line['unit'],estimated=true)=>{
     if(net>0)lines.push({item,unit:u,net:round(net),purchase:Math.ceil(net*factor),purchaseUnit:u,estimated});
   };
@@ -44,8 +48,8 @@ export function takeoff(l:Layout){
   for(const [item,cuts] of profiles){
     const net=cuts.reduce((a,b)=>a+b,0)/1000,stock=lengths(cuts,s.stockLength);
     if(item.startsWith('U'))perimeter+=net;
-    lines.push({item,net:round(net),unit:'m',pieces:cuts.length,stock,loss:round(stock*s.stockLength/1000-net),
-      purchase:Math.ceil(stock*factor),purchaseUnit:'pcs',estimated:s.estimated});
+    lines.push({item,net:round(net),unit:'m',pieces:cuts.length,stock,loss:round(Math.max(0,stock*s.stockLength/1000-net)),
+      purchase:Math.ceil(stock*factor),purchaseUnit:'pcs',estimated:s.estimated||cuts.some(n=>n>s.stockLength)});
   }
   const hangers=parts.filter(p=>p.kind==='hanger').length;
   quantity('hanger',hangers,'pcs',false);quantity('connector',l.connectors,'pcs',false);

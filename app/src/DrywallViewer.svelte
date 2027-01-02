@@ -14,7 +14,8 @@
   let phase=$state('current'),id=$state(''),scope=$state('');
   const report=$derived(assemblyReport(project));
   const options=$derived(floorLayouts(floor,phase==='original'||phase==='remove').filter(l=>phase==='current'?l.spec.phase!=='remove':phase==='original'?l.spec.phase!=='planned':l.spec.phase===phase));
-  const items=$derived(options.filter(l=>!id||id===l.spec.id));
+  const key=(l:Layout)=>l.spec.roomId+'/'+l.spec.id;
+  const items=$derived(options.filter(l=>!id||id===key(l)));
   const flags=$derived({...initialVisibility(),finish:mode==='finish',boards:mode==='boards',insulation:mode==='insulation'});
   const bounds=$derived(outerBoundsOf(floor));
   const walls=$derived(wallsOf(floor));
@@ -39,7 +40,7 @@
   </select>
   <select aria-label={t('Szerkezet','Assembly')} bind:value={id}>
     <option value="">{t('Teljes szint','All on level')}</option>
-    {#each options as l}<option value={l.spec.id}>{names[l.spec.kind]} · {l.spec.roomId} · {l.spec.id}</option>{/each}
+    {#each options as l}<option value={key(l)}>{names[l.spec.kind]} · {l.spec.roomId} · {l.spec.id}</option>{/each}
   </select>
   <button aria-pressed={mode==='frame'} onclick={()=>mode='frame'}>{t('Nyitott váz','Open frame')}</button>
   <button aria-pressed={mode==='boards'} onclick={()=>mode='boards'}>{t('Táblák','Boards')}</button>
@@ -61,8 +62,9 @@
   {/if}
 </div>
 <p>{flat?t('Falmetszet 1 méteren · mennyezeti vetület','Wall cut at 1 metre · ceiling projection'):t('Forgatás húzással · nagyítás görgővel','Drag to orbit · scroll to zoom')}</p>
-{#if items.some(l=>l.warnings.length)}<p>{t('Íves burkolat hajlíthatósága és nyílások erősítése külön ellenőrizendő.','Verify bend radii and opening reinforcement separately.')}</p>{/if}
+{#if items.some(l=>l.warnings.some(w=>w!=='overlength'))}<p>{t('Íves burkolat hajlíthatósága, nyílások és kivágások erősítése külön ellenőrizendő.','Verify bend radii and opening reinforcement separately.')}</p>{/if}
 <div class="filters">
+  {#if report.assemblies.some(a=>a.warnings.includes('overlength'))}<p>{t('Egyes profilok hosszabbak a szálhossznál. A toldást külön ellenőrizd.','Some members exceed stock length. Verify splices separately.')}</p>{/if}
   <strong>{t('Új szerkezetek anyagjegyzéke','New assembly quantities')}</strong>
   <select aria-label={t('Összesítés','Summary')} bind:value={scope}>
     <option value="">{t('Teljes projekt','Entire project')}</option>

@@ -1,10 +1,25 @@
-import {assemblyReport} from '../src/model/assembly/report.ts';
+import {sheetPlan} from '../src/model/assembly/takeoff.ts';
+import {levels} from '../src/model/platform.ts';
+import {assemblyReport,floorLayouts} from '../src/model/assembly/report.ts';
 import {rules} from '../src/model/assembly/layout.ts';
 import {execute,parseSiteCommand,readModel,writeSite} from './site-commands.mjs';
 function queryAssembly(snapshot,args){
   if(snapshot.projectHandle!==args.expectedProject)throw Error('project-mismatch');
   if(snapshot.revision!==args.expectedRevision)throw Error('revision-conflict');
   let building=snapshot.building;
+  if(Object.hasOwn(args,'section')){
+    const level=levels(building).find(l=>l.id===args.levelId);
+    if(!level||!Number.isSafeInteger(args.offset)||args.offset<0)throw Error('invalid-arguments');
+    const host=level.elevation===0?{...level.floor,accesses:building.accesses}:level.floor;
+    const l=floorLayouts(host).find(l=>l.spec.id===args.id);
+    if(!l)throw Error('missing-assembly');
+    const rows=args.section==='parts'?l.parts:args.section==='sheets'?l.sheets:args.section==='stock'?sheetPlan(l):null;
+    if(!rows||args.offset>rows.length)throw Error('invalid-arguments');
+    const {width,height,holes,curve,point}=l.plane,end=args.offset+50;
+    return {revision:snapshot.revision,levelId:level.id,spec:l.spec,ruleId:rules.id,warnings:l.warnings,
+      plane:{width,height,holes,curve,origin:point(0,0,0),end:point(width,0,0),finished:point(0,0,l.spec.depth)},
+      section:args.section,total:rows.length,next:end<rows.length?end:null,items:rows.slice(args.offset,end)};
+  }
   if(args.command){
     if(!['upsertAssembly','removeAssembly'].includes(args.command.type))throw Error('invalid-command');
     const proposed=execute(structuredClone(snapshot.site),parseSiteCommand(args.command));
@@ -159,6 +174,7 @@ command.oneOf.push(
 const revision={type:'integer',minimum:0};
 const handle={type:'string',pattern:'^[a-f0-9]{64}$'};
 const tools=[
+  {name:'get_assembly_layout',description:'Page through generated parts, sheet blanks or cutting stock. Start at offset 0. Local mm x along wall or ceiling, y up wall or along ceiling, d towards room. Stock cuts use sheet-local coordinates. / Elemek, táblák és szabásterv, 50 sor oldalanként.',inputSchema:obj({expectedProject:handle,expectedRevision:revision,levelId:{type:'string'},id:{type:'string'},section:{enum:['parts','sheets','stock']},offset:{type:'integer',minimum:0}}),annotations:{readOnlyHint:true}},
   {name:'get_assembly_takeoff',description:'Read assemblies, planned room and project takeoffs. Net quantities, waste, stock count and purchases include no prices. / Szerkezetek és tervezett mennyiségek.',inputSchema:obj({expectedProject:handle,expectedRevision:revision}),annotations:{readOnlyHint:true}},
   {name:'validate_assembly',description:'Preview one proposed assembly change and takeoff without saving. / Kiosztás ellenőrzése mentés nélkül.',inputSchema:obj({expectedProject:handle,expectedRevision:revision,command:{oneOf:assemblyCommands(obj,kind)}}),annotations:{readOnlyHint:true}},
   {name:'get_construction_catalog',description:'Read the project construction catalog, version 1. No inferred material properties. / A terv szerkezeti anyagai és rétegrendjei.',inputSchema:obj({}),annotations:{readOnlyHint:true}},
@@ -193,11 +209,11 @@ function dispatch(m){
   const name=params?.name,args=params?.arguments??{};
   if(!tools.some(t=>t.name===name))return err(id,-32602,'Unknown tool');
   try {
-    const keys=name==='validate_assembly'?['expectedProject','expectedRevision','command']:name==='apply_commands'?['expectedProject','expectedRevision','commands']:name==='undo'||name==='get_assembly_takeoff'?['expectedProject','expectedRevision']:[];
+    const keys=name==='get_assembly_layout'?['expectedProject','expectedRevision','levelId','id','section','offset']:name==='validate_assembly'?['expectedProject','expectedRevision','command']:name==='apply_commands'?['expectedProject','expectedRevision','commands']:name==='undo'||name==='get_assembly_takeoff'?['expectedProject','expectedRevision']:[];
     if(!args||typeof args!=='object'||Array.isArray(args)||Object.keys(args).length!==keys.length||keys.some(k=>!Object.hasOwn(args,k)))throw new Error('invalid-arguments');
     const run=store=>{
     if(keys.includes('expectedProject') && args.expectedProject!==store.read().projectHandle) return rpc(id,content({code:'project-mismatch',message:'Read and confirm the selected project before editing.'},true));
-    if(name==='get_assembly_takeoff'||name==='validate_assembly'){
+    if(name==='get_assembly_layout'||name==='get_assembly_takeoff'||name==='validate_assembly'){
       if(name==='validate_assembly'&&!args.command)throw Error('invalid-command');
       return rpc(id,content(queryAssembly(store.read(),args)));
     }

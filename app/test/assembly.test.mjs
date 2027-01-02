@@ -107,6 +107,7 @@ test('real MCP validates without saving, isolates projects, reports planned quan
     call('apply_commands',{...args,commands:[proposed,command('ceiling',{phase:'existing'})]}),
     call('get_assembly_takeoff',args),call('get_assembly_takeoff',{...args,expectedRevision:1}),
     call('get_assembly_takeoff',{...args,expectedRevision:1,expectedProject:fixture(t).read().projectHandle}),
+    ...['parts','sheets','stock','bad'].map(section=>call('get_assembly_layout',{...args,expectedRevision:1,section,levelId:'ground',id:proposed.assembly.id,offset:0})),
     call('undo',{...args,expectedRevision:1})];
   const proc=spawnSync(process.execPath,['--experimental-strip-types','server/mcp.mjs',file],{
     input:requests.map((r,id)=>JSON.stringify({jsonrpc:'2.0',...id!==1?{id}:{},...r})).join('\n')+'\n',encoding:'utf8'});
@@ -117,7 +118,11 @@ test('real MCP validates without saving, isolates projects, reports planned quan
   assert.equal(result(4).revision,1);assert.equal(result(5).message,'revision-conflict');
   assert.equal(result(6).assemblies.length,2);
   assert.deepEqual(result(2).project,result(6).project);assert.equal(result(6).rooms.length,1);
-  assert.equal(result(7).code,'project-mismatch');assert.equal(result(8).revision,2);
+  assert.equal(result(7).code,'project-mismatch');assert.equal(result(12).revision,2);
+  assert.ok(result(8).items.some(p=>p.material==='CD'));
+  assert.equal(result(9).total,result(6).assemblies[0].lines[0].pieces);
+  assert.equal(result(10).total,result(6).assemblies[0].lines[0].stock);
+  assert.equal(result(11).message,'invalid-arguments');
   assert.equal(store.read().building.assemblies,undefined);
 });
 import {sample,assemblyPreview} from '../src/model/assembly/preview.ts';
@@ -203,4 +208,32 @@ test('explicit suspended composite adoption pins its type and preserves structur
   assert.equal(b.wallHeight,2700);assert.equal(roomHeight(b,b.construction,'ground','room-1'),2550);
   assert.throws(()=>store.apply(2,[{...link,selection:null}]));
   assert.deepEqual(store.undo(2).site,old.site);
+});
+import {sheetPlan} from '../src/model/assembly/takeoff.ts';
+test('each blank has a non-overlapping location on matching stock, overlength rails are identified',()=>{
+  const l=layout({...assembly('partition'),stockLength:3000},plane);
+  const boards=sheetPlan(l),seen=new Set();
+  assert.ok(l.warnings.includes('overlength'));
+  assert.equal(boards.length,takeoff(l)[0].stock);
+  assert.ok(boards.length<l.sheets.length);
+  for(const stock of boards)for(const p of stock){
+    assert.ok(!seen.has(p.id));seen.add(p.id);
+    assert.ok(p.x>=0&&p.y>=0&&p.x+p.w<=1200&&p.y+p.h<=3000);
+    for(const q of stock)if(q!==p)assert.ok(q.x>=p.x+p.w||p.x>=q.x+q.w||q.y>=p.y+p.h||p.y>=q.y+q.h);
+    for(const c of p.cuts)assert.ok(c.x>=p.x&&c.y>=p.y&&c.x+c.w<=p.x+p.w&&c.y+c.h<=p.y+p.h);
+  }
+  assert.equal(seen.size,l.sheets.length);
+});
+import {siteGround} from '../src/model/building.ts';
+test('combined ground retains detached geometry and does not count the same assembly id across levels twice',t=>{
+  const b=applyCommand(sampleBuilding(),{type:'addOutbuilding',id:'shed',name:'Shed',room:{id:'workshop',name:'Workshop',x:11000,y:0,width:4000,depth:4000},dimensionsEstimated:true,exteriorWallThickness:300});
+  b.outbuildings[0].floor.wallHeight=2400;
+  const store=fixture(t,b);
+  const model=store.apply(0,[command('ceiling'),command('ceiling',{roomId:'workshop'},'shed')]).building;
+  const ls=floorLayouts(siteGround(model)),report=assemblyReport(model);
+  assert.equal(ls.length,2);
+  assert.equal(ls[1].plane.point(0,0,150).z,2250);
+  assert.equal(ls[1].plane.width,3700);
+  assert.equal(report.rooms.length,2);
+  assert.equal(report.project[0].net,28.89);
 });

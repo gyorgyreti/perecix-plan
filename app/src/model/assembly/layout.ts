@@ -151,5 +151,6 @@ export function layout(spec:Assembly,plane:Plane):Layout{
     if(spec.insulation)for(const [i,r] of subtract(all,holes).entries())
       add({...r,d:base,depth:spec.insulation,material:'insulation',kind:'insulation'},'insulation/'+i);
   }
+  if(parts.some(p=>p.kind==='frame'&&(p.axis==='u'?p.w:p.h)>spec.stockLength))warnings.push('overlength');
   return {spec,plane,parts,sheets,warnings,joints,connectors};
 }

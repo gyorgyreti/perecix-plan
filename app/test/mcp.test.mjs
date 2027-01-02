@@ -25,7 +25,7 @@ test('real stdio MCP subprocess discovers, edits, rejects stale revision and und
   const get=id=>responses.find(x=>x.id===id).result;
   const data=id=>JSON.parse(get(id).content[0].text);
   assert.equal(get(1).protocolVersion,'2025-11-25');
-  assert.ok(get(2).tools.some(t=>t.name==='get_construction_catalog'));assert.equal(get(2).tools.length,9);assert.equal(data(3).revision,0);assert.equal(data(4).revision,1);
+  assert.ok(get(2).tools.some(t=>t.name==='get_construction_catalog'));assert.equal(get(2).tools.length,10);assert.equal(data(3).revision,0);assert.equal(data(4).revision,1);
   assert.equal(data(4).building.rooms[1].name,'MCP study');assert.equal(get(5).isError,true);
   assert.equal(data(5).code,'revision-conflict');assert.equal(data(6).revision,2);assert.equal(data(7).length,3);
   const store=new ProjectStore(path,{readOnly:true});t.after(()=>store.close());
