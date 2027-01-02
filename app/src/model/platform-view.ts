@@ -41,12 +41,34 @@ export function beam(root:T.Group,a:Point,b:Point,z:number,end:number,width:numb
 export function railing(root:T.Group,a:Point,b:Point,z:number,end:number,height:number,glass:boolean){
   const metal=new T.MeshStandardMaterial({color:'#3c4548',metalness:.48,roughness:.42});
   beam(root,a,b,z+height,end+height,50,45,metal);
-  const n=Math.min(80,Math.ceil(Math.hypot(b.x-a.x,b.y-a.y)/(glass?1100:160)));
+  const length=Math.hypot(b.x-a.x,b.y-a.y);
+  if(length<1)return;
+  const n=Math.min(80,Math.ceil(length/(glass?1100:160)));
+  const at=(t:number)=>({x:a.x+t*(b.x-a.x),y:a.y+t*(b.y-a.y),base:z+t*(end-z)});
+  // Consecutive flight edges meet at the same post; draw it only once.
+  const posts:Set<string>=root.userData.railPosts??=new Set<string>();
   for(let i=0;i<=n;i++){
-    const t=i/n,p={x:a.x+t*(b.x-a.x),y:a.y+t*(b.y-a.y)},base=z+t*(end-z);
-    beam(root,p,p,base,base+height,28,28,metal);
+    const {x,y,base}=at(i/n),key=[x,y,base,height].map(v=>Math.round(v*100)).join(',');
+    if(posts.has(key))continue;posts.add(key);
+    beam(root,{x,y},{x,y},base,base+height,28,28,metal);
   }
-  if(glass)beam(root,a,b,z+height/2,end+height/2,16,height-80,new T.MeshStandardMaterial({color:'#91bdcb',transparent:true,opacity:.38}));
+  if(glass){
+    const material=new T.MeshStandardMaterial({color:'#91bdcb',transparent:true,opacity:.34,roughness:.22,
+      side:T.DoubleSide,depthWrite:false,forceSinglePass:true});
+    // A sloping rectangular box rotates the vertical panel borders and
+    // overshoots both posts. Build vertical-sided parallelograms instead.
+    for(let i=0;i<n;i++){
+      const gap=Math.min(20/length,.20/n),p=at(i/n+gap),q=at((i+1)/n-gap);
+      const inset=Math.min(40,height/4);
+      const geometry=new T.BufferGeometry();
+      geometry.setAttribute('position',new T.Float32BufferAttribute([
+        p.x,p.base+inset,p.y,q.x,q.base+inset,q.y,
+        q.x,q.base+height-inset,q.y,p.x,p.base+height-inset,p.y
+      ],3));
+      geometry.setIndex([0,1,2,0,2,3]);geometry.computeVertexNormals();
+      const mesh=new T.Mesh(geometry,material);mesh.name='rail-glass-panel';root.add(mesh);
+    }
+  }
 }
 export function drawBalconies(parent:T.Group,b:Building,only?:string){
   const barriers=new Map<string,Obstacle[]>(),surfaces=new Surfaces();

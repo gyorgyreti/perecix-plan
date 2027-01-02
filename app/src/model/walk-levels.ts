@@ -3,7 +3,7 @@ import type {StairPlan as Flight} from './staircase.ts';
 import {inside,levels,onFloor} from './platform.ts';
 import {clearance,type Roof} from './site.ts';
 import {terrainFaces,terrainHeight,type Terrain} from './terrain.ts';
-import {annexLadderGeometry,externalStairPlans,outerBoundsOf,pointAlong,wallsOf,inwardNormal,openingLeaves,type Building,type Point,type AtticAccess,type Outbuilding} from './building.ts';
+import {annexLadderGeometry,externalStairPlans,outerBoundsOf,pointAlong,wallsOf,inwardNormal,openingLeaves,type Building,type Point,type Wall,type Opening,type AtticAccess,type Outbuilding} from './building.ts';
 export type WalkPoint=Point&{z:number}; // millimetres, floor/foot elevation
 export type StairPlan=ReturnType<typeof externalStairPlans>[number];
 export const distance=(a:Point,b:Point)=>Math.hypot(a.x-b.x,a.y-b.y);
@@ -41,6 +41,17 @@ export function containsPoint(outline:Point[],p:Point,padding=0){
 }
 export function walkStartPoints(building:Building){
   return [{id:'entry',name:'entry'},...(building.staircases??[]).map(s=>({id:'flight:'+s.id,name:'flight'})),...externalStairPlans(building,'ground').map(s=>({id:'stair:'+s.id,name:'stair'})),...(building.accesses??[]).map(a=>({id:'access:'+a.id,name:'attic'})),...(building.outbuildings??[]).filter(o=>o.attic).map(o=>({id:'annex-attic:'+o.id,name:'annex-attic'})),...(building.outbuildings??[]).filter(o=>o.floor.openings.some(d=>d.kind==='door')).map(o=>({id:'garage:'+o.id,name:'garage'}))];
+}
+// Start on a raised landing when one is present, facing the active leaf.
+export function entranceStart(building:Building,wall:Wall,door:Opening,grade?:(point:Point)=>number|undefined){
+  const n=inwardNormal(building,wall),mid=pointAlong(wall,door.offset+door.width/2);
+  const leaf=openingLeaves(building,wall,door,80).find(l=>!l.passive);
+  const leafMid=leaf?{x:(leaf.hinge.x+leaf.latch.x)/2,y:(leaf.hinge.y+leaf.latch.y)/2}:mid;
+  const normalOffset=(leafMid.x-mid.x)*n.x+(leafMid.y-mid.y)*n.y;
+  const c={x:leafMid.x-normalOffset*n.x,y:leafMid.y-normalOffset*n.y};
+  const at=(d:number)=>({x:c.x-n.x*(wall.thickness/2+d),y:c.y-n.y*(wall.thickness/2+d)});
+  const start=(grade&&[750,950,550,1400].map(at).find(p=>Math.abs(grade(p)??Infinity)<=250))||at(1400);
+  return {point:{...start,z:grade?.(start)??0},yaw:Math.atan2(-n.x,-n.y)};
 }
 export function garageStart(building:Building,id:string){
   const annex=building.outbuildings?.find(o=>o.id===id),door=annex?.floor.openings.find(o=>o.kind==='door');

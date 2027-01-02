@@ -170,3 +170,53 @@ test('a stair opening does not block unrelated floors above or below',async t=>{
   assert.ok(!stairsBlock(plans,'loft',p,6000,1700));
   assert.ok(!stairsBlock(plans,'lower',p,-2600,1700));
 });
+
+test('raised entrance landing connects through the full exterior door threshold',async()=>{
+  const {wallsOf}=await import('../src/model/building.ts');
+  const {entranceStart}=await import('../src/model/walk-levels.ts');
+  const b=exterior();
+  const landing=b.terrain.surfaces.find(s=>s.id==='step0');
+  // Landing starts at the outer wall face, not the room-axis polygon.
+  landing.outline[0].y=9850;landing.outline[1].y=9850;
+  const root=new Group(),grade=drawTerrain(root,b,false);
+  const door=b.openings.find(o=>o.id==='front'),wall=wallsOf(b).find(w=>w.id===door.wallId);
+  const start=entranceStart(b,wall,door,grade);
+  assert.equal(start.point.z,0);
+  assert.ok(start.point.y>9850&&start.point.y<11000);
+  for(let y=start.point.y;y>=9500;y-=40)assert.equal(grade({x:start.point.x,y}),0);
+  assert.ok(grade({x:2500,y:9800})<0,'closed wall is not an invisible exterior platform');
+  root.updateMatrixWorld();
+  const threshold=new Raycaster(new Vector3(4,3,9.78),new Vector3(0,-1,0)).intersectObject(root);
+  assert.ok(threshold.some(h=>h.object.name==='door-threshold'&&Math.abs(h.point.y)<1e-6));
+});
+
+test('terrain triangulation preserves survey vertices and removes needles across a graded lane',()=>{
+  const spot=(x,y,z)=>({x,y,z,estimated:true});
+  const t={boundary:[spot(0,0,-1000),spot(20000,0,-1000),spot(20000,12000,-1000),spot(0,12000,-1000)],
+    points:[spot(2000,1000,-1000),spot(18000,1000,-1000),spot(3000,5000,-800),spot(8000,5000,-400),spot(14000,5000,0),
+      spot(3000,7000,-800),spot(8000,7000,-400),spot(14000,7000,0),spot(18000,10000,-1000)],finish:'grass',surfaces:[],objects:[]};
+  const faces=terrainFaces(t);
+  for(const p of [...t.boundary,...t.points])assert.ok(Math.abs(terrainHeight(faces,p)-p.z)<1e-6);
+  for(let x=3500;x<=13500;x+=250){
+    const heights=[5100,5500,6000,6500,6900].map(y=>terrainHeight(faces,{x,y}));
+    assert.ok(Math.max(...heights)-Math.min(...heights)<2,'lane should remain flat across its width');
+  }
+});
+
+test('sloping glass rail panels have upright edges and stay between the posts',async()=>{
+  const {railing}=await import('../src/model/platform-view.ts');
+  const root=new Group();
+  railing(root,{x:0,y:0},{x:600,y:800},100,300,1000,true);
+  railing(root,{x:600,y:800},{x:1200,y:1600},300,500,1000,true);
+  const panels=root.children.filter(o=>o.name==='rail-glass-panel');
+  assert.equal(panels.length,2);
+  assert.equal(root.children.length,7,'one shared post, two rails and two panes');
+  for(const [i,panel] of panels.entries()){
+    const pos=panel.geometry.attributes.position;
+    assert.equal(pos.count,4);
+    assert.equal(pos.getX(0),pos.getX(3));assert.equal(pos.getZ(0),pos.getZ(3));
+    assert.equal(pos.getX(1),pos.getX(2));assert.equal(pos.getZ(1),pos.getZ(2));
+    assert.ok(pos.getX(0)>i*600&&pos.getX(1)<(i+1)*600);
+    assert.ok(panel.material.transparent&&!panel.material.depthWrite);
+  }
+});

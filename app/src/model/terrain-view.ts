@@ -1,6 +1,6 @@
 import {gardenModel} from './garden.ts';
 import {Surfaces} from './materials/render.ts';
-import {facePoint} from './materials/geometry.ts';
+import {facePoint,skinBoundary} from './materials/geometry.ts';
 import {uv} from './materials/pattern.ts';
 import {allLevels} from './building.ts';
 import {vehicleModel} from './vehicles.ts';
@@ -54,13 +54,24 @@ function furniture(parent:T.Group,o:Terrain['objects'][number],z:number,faces:Re
   g.position.set(o.x,z,o.y);parent.add(g);
 }
 
+// Floor-level exterior door openings have a continuous threshold from the
+// room-axis floor to the exterior wall face, not the height of the soil below.
+export function doorThresholds(building:Building){
+  return [building,...(building.outbuildings??[]).map(o=>o.floor)].flatMap(floor=>
+    wallsOf(floor).filter(w=>w.roomIds.length===1).flatMap(w=>
+      floor.openings.filter(o=>o.wallId===w.id&&(o.kind==='door'||o.kind==='passage')&&o.sill===0).flatMap(o=>{
+        const ring=skinBoundary(floor,w,o.offset,o.offset+o.width,w.thickness/2,w.thickness);
+        return T.ShapeUtils.triangulateShape(ring.map(p=>new T.Vector2(p.x,p.y)),[]).map(ids=>positive(ids.map(i=>ring[i])));
+      })));
+}
 export function drawTerrain(parent:T.Group,building:Building,showObjects:boolean,color:FinishAdapter=terrainColor){
   const terrain=building.terrain;if(!terrain)return;
-  const parcel=drawRegion(parent,building,terrain,showObjects,color);
-  const street=terrain.publicSpace&&drawRegion(parent,building,terrain.publicSpace,showObjects,color);
+  const thresholds=doorThresholds(building);
+  const parcel=drawRegion(parent,building,terrain,showObjects,color,thresholds,true);
+  const street=terrain.publicSpace&&drawRegion(parent,building,terrain.publicSpace,showObjects,color,thresholds,false);
   return (p:Point)=>parcel(p)??street?.(p);
 }
-function drawRegion(parent:T.Group,building:Building,t:Terrain,showObjects:boolean,color:FinishAdapter){
+function drawRegion(parent:T.Group,building:Building,t:Terrain,showObjects:boolean,color:FinishAdapter,thresholds:Point[][],drawThresholds:boolean){
   const root=new T.Group();root.scale.setScalar(.001);parent.add(root);
   const faces=terrainFaces(t);
   const floors=[building,...(building.outbuildings??[]).map(o=>o.floor)];
@@ -69,7 +80,7 @@ function drawRegion(parent:T.Group,building:Building,t:Terrain,showObjects:boole
     return T.ShapeUtils.triangulateShape(ps.map(p=>new T.Vector2(p.x,p.y)),[]).map(ids=>positive(ids.map(i=>ps[i])));
   }));
   const stairs=externalStairPlans(building,'ground').flatMap(s=>[positive(s.flight),positive(s.landing)]);
-  holes.push(...stairs);
+  holes.push(...stairs,...thresholds);
   const layers=[t,...t.surfaces].map(s=>({color:color(s.finish),vertices:[] as number[]}));
   const skirt:number[]=[],courses:number[]=[],lining:number[]=[],soil:number[]=[],base:number[]=[];
   const finish=t.plinth??{pattern:'stone',material:'Fieldstone',width:980,height:760,angle:0,color:'#ac967f',grout:12,relief:4};
@@ -169,6 +180,7 @@ function drawRegion(parent:T.Group,building:Building,t:Terrain,showObjects:boole
   mesh(lining,'#968c80',0,T.DoubleSide,'retaining');
   mesh(soil,'#846c54',0,T.DoubleSide,'soil');
   mesh(base,'#715b47',0,T.FrontSide,'base');
+  if(drawThresholds)mesh(thresholds.flatMap(([a,b,c])=>[a,c,b].flatMap(p=>[p.x,0,p.y])),'#aaa9a1',0,T.FrontSide,'door-threshold');
   if(showObjects)for(const o of t.objects)furniture(root,o,terrainHeight(faces,o)!,faces,t.objects.length<=32);
   const slabs=t.surfaces.filter(s=>s.elevation!==undefined).map(s=>({z:s.elevation!,polygon:positive(s.outline)}));
   return (p:Point)=>{
