@@ -1,4 +1,6 @@
-import {onFloor} from './platform.ts';
+import {clearHeight} from './materials/composites.ts';
+import type {StairPlan as Flight} from './staircase.ts';
+import {inside,levels,onFloor} from './platform.ts';
 import {clearance,type Roof} from './site.ts';
 import {terrainFaces,terrainHeight,type Terrain} from './terrain.ts';
 import {annexLadderGeometry,externalStairPlans,outerBoundsOf,pointAlong,wallsOf,inwardNormal,openingLeaves,type Building,type Point,type AtticAccess,type Outbuilding} from './building.ts';
@@ -81,4 +83,25 @@ export function walkGait(phase:number,blend:number,distanceMeters:number,dt:numb
   const nextPhase=moving?(phase+distanceMeters/stride*Math.PI*2)%(Math.PI*2):phase;
   const swing=Math.sin(nextPhase)*nextBlend;
   return {phase:nextPhase,blend:nextBlend,leg:.44*swing,arm:-.36*swing};
+}
+
+export function ceilingZones(b:Building,flights:Flight[]){
+  if(!b.construction)return [];
+  return levels(b).flatMap(l=>l.floor.rooms.flatMap(room=>{
+    const h=clearHeight(b.construction,l.id,room.id,l.floor.wallHeight);
+    if(h===l.floor.wallHeight)return [];
+    const cuts=flights.filter(f=>f.from.id===l.id&&f.from.zone!==f.to.zone).flatMap(f=>f.treads.map(t=>t.outline));
+    const hatches=(b.accesses??[]).filter(a=>a.fromRoom===room.id);
+    return [{zone:l.elevation===0?'ground':l.id,floor:{...l.floor,rooms:[room]},z:l.elevation+h,top:l.elevation+l.floor.wallHeight,cuts,hatches}];
+  }));
+}
+export function ceilingLimit(zones:ReturnType<typeof ceilingZones>,zone:string,p:Point,radius=0,foot=-Infinity){
+  let limit=Infinity;
+  for(const area of zones){
+    if(area.zone!==zone||foot>=area.top)continue;
+    const samples=radius?[p,{x:p.x-radius,y:p.y},{x:p.x+radius,y:p.y},{x:p.x,y:p.y-radius},{x:p.x,y:p.y+radius}]:[p];
+    if(samples.some(q=>onFloor(area.floor,q)&&!area.cuts.some(poly=>inside(poly,q))&&
+      !area.hatches.some(a=>q.x>=a.x&&q.x<=a.x+a.width&&q.y>=a.y&&q.y<=a.y+a.depth)))limit=Math.min(limit,area.z);
+  }
+  return limit;
 }

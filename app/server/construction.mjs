@@ -28,7 +28,7 @@ export function constructionCommands(obj,kind,list){
     role:{enum:['core','finish','other']},function:str}),48,1);
   const composite=obj({id,name:str,uses:{...list(use,6,1),uniqueItems:true},skins});
   const target=obj({kind:use,owner:str,id:str});
-  const selection=obj({typeId:id,reference:{enum:[...new Set(Object.values(references))]},thickness:mm,override:skins},['typeId','reference','thickness']);
+  const selection=obj({typeId:id,reference:{enum:[...new Set(Object.values(references)),'suspended']},thickness:mm,override:skins},['typeId','reference','thickness']);
   return [obj({type:kind('upsertBuildingMaterial'),material}),obj({type:kind('upsertComposite'),composite}),
     obj({type:kind('assignComposite'),target,selection:{anyOf:[selection,{type:'null'}]}})];
 }

@@ -110,3 +110,41 @@ test('a visual roof finish is independent of the underside and its composite',as
   assert.deepEqual(site.buildings[0].roofs[0].finish,finish);
   assert.throws(()=>store.apply(1,[{...cmd,roof:{...roof,finish:{...finish,color:'red'}}}]));
 });
+test('a suspended ceiling lowers only its own clear plane and preserves the attic, slab, wall and area',async t=>{
+  const {clearHeight}=await import('../src/model/materials/composites.ts');
+  const {sampleBuilding,roomNetArea}=await import('../src/model/building.ts');
+  const {ceilingLimit,ceilingZones}=await import('../src/model/walk-levels.ts');
+  const {roomAnnotation,defaultAnnotations}=await import('../src/model/annotations.ts');
+  const {buildUp}=await import('../src/model/materials/section-view.ts');
+  const {Shape,ShapeGeometry,Group,Box3}=await import('three');
+  const dir=mkdtempSync(join(tmpdir(),'suspended-')),file=join(dir,'demo.sqlite');
+  createProject(file,sampleBuilding());const store=new ProjectStore(file);
+  t.after(()=>{store.close();rmSync(dir,{recursive:true,force:true});});
+  const attic={type:'addLevel',id:'loft',kind:'attic',name:'Loft',elevation:2700,
+    room:{id:'loft-room',name:'Loft',x:0,y:0,width:7500,depth:4000}};
+  const before=store.apply(0,[attic,...catalog,assign('slab','room-1',180,[skin(180)])]);
+  const cmd=assign('ceiling','room-1',150,[{...skin(135),role:'other',function:'Void'},{...skin(15),role:'finish'}]);
+  assert.throws(()=>store.apply(1,[cmd])); // no space above under the existing loft
+  cmd.selection.reference='suspended';
+  const after=store.apply(1,[cmd]),b=after.building,c=b.construction;
+  assert.deepEqual(after.site.buildings,before.site.buildings);
+  assert.deepEqual(c.assignments[0],before.site.construction.assignments[0]);
+  assert.equal(roomNetArea(b,b.rooms[0]),roomNetArea(before.building,before.building.rooms[0]));
+  const h=clearHeight(c,'ground','room-1',b.wallHeight);
+  assert.equal(h,2550);assert.equal(b.wallHeight,2700);assert.equal(clearHeight(c,'ground','room-2',2700),2700);
+  const lines=roomAnnotation(b.rooms[0],'Room','15 m²',null,220,defaultAnnotations,'Clear height '+h+' mm');
+  assert.ok(lines.some(l=>l.text==='Clear height 2550 mm'));
+  const root=new Group(),shape=new Shape();shape.moveTo(0,0);shape.lineTo(1,0);shape.lineTo(1,1);shape.lineTo(0,1);shape.closePath();
+  buildUp(root,new ShapeGeometry(shape),section(c,'ceiling','ground','room-1'),'bottom',h/1000);
+  const box=new Box3().setFromObject(root);
+  assert.ok(Math.abs(box.min.y-2.55)<1e-6&&Math.abs(box.max.y-2.7)<1e-6);
+  const p={x:1000,y:1000},zones=ceilingZones(b,[]);
+  assert.equal(ceilingLimit(zones,'ground',p,160),2550);
+  assert.equal(ceilingLimit(zones,'ground',{x:4800,y:1000},160),Infinity);
+  assert.equal(ceilingLimit(zones,'ground',p,160,2700),Infinity);
+  const drop=thickness=>({...cmd,selection:{...cmd.selection,thickness,override:[skin(thickness)]}});
+  assert.throws(()=>store.apply(2,[drop(2700)]));
+  const low=ceilingZones(store.apply(2,[drop(1100)]).building,[]);
+  assert.ok(ceilingLimit(low,'ground',p,160)<1700&&ceilingLimit(low,'ground',p,95)>=1000);
+  assert.deepEqual(store.undo(3).site,after.site);
+});

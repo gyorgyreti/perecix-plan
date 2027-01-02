@@ -1,4 +1,4 @@
-import {section,type Construction} from './materials/composites';
+import {section,clearHeight,type Construction} from './materials/composites';
 import {uv} from './materials/pattern';
 import {buildUp,wallCap} from './materials/section-view';
 import {stairPlans,stairsBlock,stairGrade,stairClear,type StairPlan} from './staircase';
@@ -19,7 +19,7 @@ import {model as objectModel} from './object-catalog/preview.mjs';
 import {routeColor,type ServiceView} from './services';
 import {wallPieces,circleHits,segmentObstacle,leafObstacle,doorObstacle,objectObstacles,walkStep,clearLanding,walkControls,walkSpeed,canReachOpening,type Obstacle} from './scene-geometry';
 
-import {atticAllows,atticPath,stairPath,stairTreads,walkPointAlong,containsPoint,distance,garageStart,floorContains,walkerEye,walkGait,followCameraOffset,annexAtticPath,type WalkPoint} from './walk-levels';
+import {ceilingZones,ceilingLimit,atticAllows,atticPath,stairPath,stairTreads,walkPointAlong,containsPoint,distance,garageStart,floorContains,walkerEye,walkGait,followCameraOffset,annexAtticPath,type WalkPoint} from './walk-levels';
 type Mode='orbit'|'walk';
 export type WalkHints={opening?:'open-door'|'close-door'|'open-window'|'close-window'|'open-hatch'|'close-hatch';access?:'up'|'down'|'hatch-closed'};
 type Unit={motion?:(open:boolean,blend:number)=>Obstacle[];id:string;kind:'door'|'window'|'ladder';parts:{pivot:T.Group;closed:number;open:number;tilt?:T.Group;passive?:boolean;length:number;panelDepth?:number;collision?:Obstacle;tiltSign:number}[];state:'closed'|'open'|'tilted';obstacle?:Obstacle;fold?:T.Group;ladder?:T.Group;openable:boolean;tiltOnly?:boolean;passiveOpen?:boolean;passiveOpenable?:boolean;canTilt?:boolean};
@@ -180,11 +180,12 @@ export class ThreePlanView{
       mesh.rotateX(-Math.PI/2);mesh.position.y=.006;root.add(mesh);
       if(!attic){
         const shape=cutStairs(new T.ShapeGeometry(this.shape(r,accesses.filter(a=>a.fromRoom===r.id))),this.flights,hostId,true);
-        buildUp(this.whole?root:this.ceiling,shape,section(this.construction,'ceiling',hostId,r.id),'bottom',m(building.wallHeight));
+        const height=clearHeight(this.construction,hostId,r.id,building.wallHeight);
+        buildUp(this.whole?root:this.ceiling,shape,section(this.construction,'ceiling',hostId,r.id),'bottom',m(height));
         const surface=surfaces.floor(building,r.id,shape,true)??new T.MeshStandardMaterial({color:0xe9e5db,roughness:.9});
         surface.side=T.DoubleSide;
         const cover=new T.Mesh(shape,surface);
-        cover.rotateX(-Math.PI/2);cover.position.y=m(building.wallHeight);this.ceiling.add(cover);
+        cover.rotateX(-Math.PI/2);cover.position.y=m(height);this.ceiling.add(cover);
       }
     }
     const walls=wallsOf(building);
@@ -283,8 +284,11 @@ export class ThreePlanView{
   private construction?:Construction;
   private flights:StairPlan[]=[];
   private walkRoofs=new Map<string,Roof[]>();
+  private suspended:ReturnType<typeof ceilingZones>=[];
   private fitsRoof(id:string,p:Point,z:number){
-    return clearance(this.walkRoofs.get(id)??[],p,z,this.walkHeight===1700?160:95)>=this.walkHeight;
+    const radius=this.walkHeight===1700?160:95;
+    return clearance(this.walkRoofs.get(id)??[],p,z,radius)>=this.walkHeight&&
+      ceilingLimit(this.suspended,id,p,radius,z)-z>=this.walkHeight;
   }
   private eye(_level=this.walkLevel){return this.walkProject?walkerEye(this.walkHeight):ceilingHeight;}
   setWalkerSettings(perspective:'first'|'third',height:1000|1700){
@@ -321,7 +325,9 @@ export class ThreePlanView{
     }
     this.camera.position.copy(this.walker).addScaledVector(delta.normalize(),distance);
     const roofs=this.walkRoofs.get(this.walkLevel)??this.walkRoofs.get(this.travel?.to??'')??[];
-    const cap=clearance(roofs,{x:this.camera.position.x*1000,y:this.camera.position.z*1000},this.walkElevation);
+    const point={x:this.camera.position.x*1000,y:this.camera.position.z*1000};
+    const cap=Math.min(clearance(roofs,point,this.walkElevation),
+      ceilingLimit(this.suspended,this.walkLevel,point,0,this.walkElevation)-this.walkElevation);
     this.camera.position.y=Math.min(this.camera.position.y,m(this.walkElevation+cap-60));
     const forward=new T.Vector3(0,0,-1).applyEuler(this.euler);
     this.camera.lookAt(this.walker.clone().addScaledVector(forward,3.5).add(new T.Vector3(0,-.28*scale,0)));
@@ -339,6 +345,7 @@ export class ThreePlanView{
     const site=new T.Group();this.model=site;this.scene.add(site);
     this.construction=project.construction;
     this.flights=stairPlans(project);
+    this.suspended=ceilingZones(project,this.flights);
     this.walkRoofs.clear();
     this.drawRoofs(site,project,true);
     for(const structure of toSite(project).buildings){
@@ -386,6 +393,9 @@ export class ThreePlanView{
     if(!first&&!this.travel){
       const current=allLevels(project).find(l=>l.id===this.walkLevel);
       if(this.walkLevel!=='ground'&&!current)this.resetCamera();
+      else if(!current&&!this.fitsRoof('ground',{x:this.walker.x*1000,y:this.walker.z*1000},this.walkElevation)){
+        this.resetCamera();this.stateMessage('low-roof');
+      }
       else if(current)this.placeWalk({x:this.walker.x*1000,y:this.walker.z*1000,z:current.elevation},current.id,this.yaw);
     }
     this.schematicLighting=false;this.refreshLighting();

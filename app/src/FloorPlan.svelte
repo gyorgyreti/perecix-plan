@@ -2,7 +2,7 @@
   import {planSymbol} from './model/object-catalog/symbol.mjs';
   import {laundryPlanObjects,type PlacedObject} from './model/placed-objects';
   import {markings} from './model/materials/geometry';
-  import {section,type Construction} from './model/materials/composites';
+  import {section,clearHeight,type Construction} from './model/materials/composites';
   import {skinBoundary} from './model/materials/geometry';
   import {floorFinish} from './model/materials/model';
   import TerrainPlan from "./TerrainPlan.svelte";
@@ -28,7 +28,13 @@
     }
     return {left:Math.min(...xs),right:Math.max(...xs),top:Math.min(...ys),bottom:Math.max(...ys)};
   }):[]);
-  let labels=$derived(building.rooms.map(r=>{const box=roomLabelBox(r,walls),net=netRoomDimensions(r,building.wallThickness,walls);return {id:r.id,...avoidFurniture(box,roomAnnotation(box,roomLabel(r.id),area(roomNetArea(building,r,walls)),net?`${units(net.width).replace(' m','')} × ${units(net.depth)}`:null,font*1.15,annotations),occupied)};}));
+  function heightLabel(id:string){
+    const owner=levelId==='ground'?building.outbuildings?.find(o=>o.floor.rooms.some(r=>r.id===id)):undefined;
+    const h=owner?.floor.wallHeight??building.wallHeight;
+    const clear=clearHeight(construction,owner?.id??levelId,id,h);
+    return clear===h?undefined:(locale==='hu'?'Belmagasság ':'Clear height ')+units(clear);
+  }
+  let labels=$derived(building.rooms.map(r=>{const box=roomLabelBox(r,walls),net=netRoomDimensions(r,building.wallThickness,walls);return {id:r.id,...avoidFurniture(box,roomAnnotation(box,roomLabel(r.id),area(roomNetArea(building,r,walls)),net?`${units(net.width).replace(' m','')} × ${units(net.depth)}`:null,font*1.15,annotations,heightLabel(r.id)),occupied)};}));
   let placedDimensions=$derived.by(()=>{const specs:DimensionSpec[]=[];const sizeFor=(length:number,label:string)=>Math.max(115,Math.min(font*.74,length/Math.max(4,label.length*.60)));
     if(annotations.walls)for(const r of building.rooms)for(const f of clearRoomFaces(building,r.id,walls)){const label=`${f.curve?(locale==='hu'?'ív ':'arc '):''}${units(f.length)}`;const outer=-(f.thickness+230);const preferred=f.exterior?[outer,outer-230,outer-460,outer-690,220,440,660,880,1100]:[220,400,580,760,940,1120,1300,1500];specs.push({id:f.id,label,size:sizeFor(f.length,label),preferred,geometry:o=>faceDimension(f,o)});}
     if(annotations.openings)for(const w of walls)for(const o of building.openings.filter(o=>o.wallId===w.id)){const label=`${units(o.width).replace(' m','')} × ${units(o.height)}`;specs.push({id:'opening:'+o.id,label,size:sizeFor(o.width,label),preferred:[220,440,660,880,1100,1320,1540,1760],geometry:dist=>dimensionGeometry(building,w,o.offset,o.offset+o.width,dist)});}
@@ -61,7 +67,7 @@
     {const net=$derived(netRoomDimensions(r,building.wallThickness,walls))}
     <g role="button" tabindex="0" aria-label={roomLabel(r.id)} aria-pressed={selected===r.id} onclick={()=>select(r.id)} onkeydown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();select(r.id);}}}>
       <polygon style:fill={finish?.color} style:fill-opacity={finish?(selected===r.id ? .6 : .32):undefined} points={displayRoomOutline(building,r).map(p=>`${p.x},${p.y}`).join(' ')} class={["room",{chosen:selected===r.id}]}/>
-      <title>{finish?finish.material+" · ":""}{roomLabel(r.id)} · {area(roomNetArea(building,r,walls))}{net?` · ${units(net.width)} × ${units(net.depth)}`:''}</title>
+      <title>{heightLabel(r.id)?heightLabel(r.id)+' · ':''}{finish?finish.material+" · ":""}{roomLabel(r.id)} · {area(roomNetArea(building,r,walls))}{net?` · ${units(net.width)} × ${units(net.depth)}`:''}</title>
 
     </g>
 

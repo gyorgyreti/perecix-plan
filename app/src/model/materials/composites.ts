@@ -10,7 +10,7 @@ export type Material={
 export type Skin={materialId:string;thickness:number|null;role:'core'|'finish'|'other';function:string;status:'known'|'estimated'|'unknown'};
 export type Composite={id:string;name:string;uses:Use[];skins:Skin[]};
 export type Target={kind:Use;id:string;owner:string};
-type Assignment={target:Target;typeId:string;reference:typeof references[Use];thickness:number;override?:Skin[]};
+type Assignment={target:Target;typeId:string;reference:typeof references[Use]|'suspended';thickness:number;override?:Skin[]};
 export type Construction={version:1;materials:Material[];types:Composite[];assignments:Assignment[]};
 export const emptyConstruction=():Construction=>({version:1,materials:[],types:[],assignments:[]});
 export const targetKey=(t:Target)=>JSON.stringify([t.kind,t.owner,t.id]);
@@ -55,7 +55,7 @@ export function validateCatalog(c:Construction){
     fields(a,'target typeId reference thickness','override');
     fields(a.target,'kind id owner');
     const t=c.types.find(t=>t.id===a.typeId),key=targetKey(a.target);
-    check(!seen.has(key)&&t&&t.uses.includes(a.target.kind)&&a.reference===references[a.target.kind]);
+    check(!seen.has(key)&&t&&t.uses.includes(a.target.kind)&&(a.reference===references[a.target.kind]||a.target.kind==='ceiling'&&a.reference==='suspended'));
     seen.add(key);
     check(label(a.target.id)&&label(a.target.owner)&&mm(a.thickness,1,10000));
     if(a.override!==undefined)skins(a.override);
@@ -68,7 +68,7 @@ export function validateConstruction(b:Building){
   validateCatalog(c);
   const floors=levels(b),wallCache=new Map<string,ReturnType<typeof wallsOf>>();
   const intervals:{room:Room;low:number;high:number;building:string}[]=[];
-  for(const {target:{kind,owner,id},thickness} of c.assignments){
+  for(const {target:{kind,owner,id},reference,thickness} of c.assignments){
     if(kind==='roof'){
       const roofs=owner==='main'?b.roofs:b.outbuildings?.find(v=>v.id===owner)?.roofs;
       check(roofs?.some(v=>v.id===id));continue;
@@ -86,7 +86,8 @@ export function validateConstruction(b:Building){
     const room=l.floor.rooms.find(r=>r.id===id);check(room);
     // Ceiling lining grows above the clear plane. Floor build-up grows down.
     // The same space between storeys cannot be occupied twice.
-    const low=l.elevation+(kind==='slab'?-thickness:l.floor.wallHeight),high=low+thickness;
+    if(kind==='ceiling')check(l.kind!=='attic'&&(reference!=='suspended'||thickness<l.floor.wallHeight));
+    const low=l.elevation+(kind==='slab'?-thickness:clearHeight(c,owner,id,l.floor.wallHeight)),high=low+thickness;
     const building=b.outbuildings?.find(o=>o.id===owner||o.attic?.id===owner)?.id??b.levels?.find(v=>v.id===owner)?.buildingId??'main';
     const overlaps=(r:Room)=>r.x<room.x+room.width&&room.x<r.x+r.width&&r.y<room.y+room.depth&&room.y<r.y+r.depth;
     check(!intervals.some(i=>i.building===building&&low<i.high&&high>i.low&&overlaps(i.room)));
@@ -108,4 +109,10 @@ export function section(c:Construction|undefined,kind:Use,owner:string,id:string
     const from=start;start+=s.thickness!;
     return {from,to:start,skin:s,material:c.materials.find(m=>m.id===s.materialId)!};
   });
+}
+
+// A suspended lining includes the void, measured down from structural soffit.
+export function clearHeight(c:Construction|undefined,levelId:string,roomId:string,structural:number){
+  const lining=c?.assignments.find(a=>a.target.kind==='ceiling'&&a.target.owner===levelId&&a.target.id===roomId);
+  return structural-(lining?.reference==='suspended'?lining.thickness:0);
 }

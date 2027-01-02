@@ -7,6 +7,7 @@
   import {defaultAnnotations,clearRoomFaces,type AnnotationOptions} from './model/annotations';
   import {stairPlans} from './model/staircase';
   import {balconyPlans} from './model/platform';
+  import {clearHeight} from './model/materials/composites';
   import FloorPlan from './FloorPlan.svelte';
   import SpatialPreview from './SpatialPreview.svelte';
   import {placedObjects} from './model/placed-objects';
@@ -63,6 +64,10 @@
   let selected=$state('');
   let annotations=$state<AnnotationOptions>({...defaultAnnotations});
   let selectedRoom=$derived(activeBuilding.rooms.find(r=>r.id===selected));
+  let roomHeight=$derived.by(()=>{
+    const owner=levelId==='ground'?building.outbuildings?.find(o=>o.floor.rooms.some(r=>r.id===selected)):undefined;
+    return clearHeight(building.construction,owner?.id??levelId,selected,owner?.floor.wallHeight??activeBuilding.wallHeight);
+  });
   let selectedDimensions=$derived(selectedRoom?netRoomDimensions(selectedRoom,activeBuilding.wallThickness,physicalWalls):null);
   let selectedWalls=$derived(clearRoomFaces(activeBuilding,selected,physicalWalls));
 
@@ -198,7 +203,7 @@
   {#if legend.length}<div class="badges" aria-label={language==='hu'?'Jelmagyarázat':'Legend'}>{#each legend as l}<span><i style:background={l.color}></i>{kindLabel(l.system,language==='hu')} · {kindLabel(l.kind,language==='hu')}</span>{/each}</div>{/if}
   {#if !activeServices.routes.length&&!activeServices.devices.length}<p class="hint">{language==='hu'?'Ezen a szinten még nincs rögzített szakági elem.':'No service elements recorded on this level.'}</p>{/if}
 {/if}
-{#if isAttic}<p class="hint">{t.atticHint}</p>{:else if activeLevel}<p class="hint">{language==='hu'?'Szint magassága:':'Level elevation:'} {fmt(activeLevel.elevation/1000)} m{activeLevel.elevationEstimated?(language==='hu'?' (becsült, ellenőrizendő)':' (estimated, verify)'):''} · {language==='hu'?'Belmagasság':'Clear height'}: {fmt(activeLevel.floor.wallHeight/1000)} m</p>{/if}
+{#if isAttic}<p class="hint">{t.atticHint}</p>{:else if activeLevel}<p class="hint">{language==='hu'?'Szint magassága:':'Level elevation:'} {fmt(activeLevel.elevation/1000)} m{activeLevel.elevationEstimated?(language==='hu'?' (becsült, ellenőrizendő)':' (estimated, verify)'):''} · {language==='hu'?'Falmagasság':'Wall height'}: {fmt(activeLevel.floor.wallHeight/1000)} m</p>{/if}
 {#if stairs.some(s=>s.estimated)}<p class="hint">{language==='hu'?'Külső pincelejáró: vázlatos elhelyezés, méret és lépcsőgeometria ellenőrizendő.':'External basement stair: schematic position, dimensions and stair geometry to verify.'}</p>{/if}
 {#if !activeLevel&&building.outbuildings?.some(o=>o.dimensionsEstimated)}<p class="hint">{language==='hu'?'Melléképület: helye, méretei és szerkezeti adatai becsültek.':'Outbuilding: position, dimensions and construction are estimated.'}</p>{/if}
 <div class="badges">{#if activeBuilding.bays?.some(b=>b.dimensionsEstimated)}<span>{language==='hu'?'Íves kiugrás: becsült méretek':'Curved bay: estimated dimensions'}</span>{/if}<span>{live?t.liveProject:failed?(revision===null?(language==='hu'?'Újracsatlakozás…':'Reconnecting…'):t.projectOffline)+' · '+(diagnostic[reason]??diagnostic.read)[language==='hu'?0:1]:t.sampleOnly}</span><span>{t.engineeringUnchecked}</span></div>
@@ -213,7 +218,7 @@
     <label><input type="checkbox" bind:checked={annotations.accesses}/>{language==='hu'?'Fel-/lejárók':'Access stairs'}</label>
     {#if annotations.walls}<span>{language==='hu'?'Falhossz: belső falsík; ívnél belső ívhossz.':'Wall lengths: inner wall face; inner arc length.'}</span>{/if}
   </div>
-  {#if selectedRoom}<div class="details"><strong>{label(selectedRoom.id)}</strong><span>{fmt(roomNetArea(activeBuilding,selectedRoom,physicalWalls))} m²</span>{#if selectedDimensions}<span>{fmt(selectedDimensions.width/1000)} × {fmt(selectedDimensions.depth/1000)} m</span>{/if}<span>{language==='hu'?'Falszakaszok (belméret):':'Wall segments (clear face):'} {selectedWalls.map(w=>`${w.curve?(language==='hu'?'ív ':'arc '):''}${fmt(w.length/1000)} m`).join(' · ')}</span><button aria-label={language==='hu'?'Kijelölés törlése':'Clear selection'} onclick={()=>selected=''}>×</button></div>{/if}
+  {#if selectedRoom}<div class="details"><strong>{label(selectedRoom.id)}</strong><span>{fmt(roomNetArea(activeBuilding,selectedRoom,physicalWalls))} m²</span>{#if selectedDimensions}<span>{fmt(selectedDimensions.width/1000)} × {fmt(selectedDimensions.depth/1000)} m</span>{/if}{#if !isAttic}<span>{language==='hu'?'Belmagasság':'Clear height'} {fmt(roomHeight/1000)} m</span>{/if}<span>{language==='hu'?'Falszakaszok (belméret):':'Wall segments (clear face):'} {selectedWalls.map(w=>`${w.curve?(language==='hu'?'ív ':'arc '):''}${fmt(w.length/1000)} m`).join(' · ')}</span><button aria-label={language==='hu'?'Kijelölés törlése':'Clear selection'} onclick={()=>selected=''}>×</button></div>{/if}
 {/if}
 {#if view==='real3d'}
   {#key projectHandle+':'+levelId}<ThreeViewport building={activeBuilding} accesses={activeAccesses} attic={isAttic} {language} services={activeServices} {schematic} wholeBuilding={building} {levelId} objects={activeObjects} {chimneys} annex={activeAnnex}/>{/key}

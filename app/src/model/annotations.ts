@@ -12,14 +12,14 @@ function wrap(text:string,size:number,width:number){
     current=current?current+' '+word:word;
   }if(current)lines.push(current);return lines;
 }
-export function roomAnnotation(box:LabelBox,name:string,area:string,dimensions:string|null,preferred:number,options:AnnotationOptions):LabelLine[]{
+export function roomAnnotation(box:LabelBox,name:string,area:string,dimensions:string|null,preferred:number,options:AnnotationOptions,height?:string):LabelLine[]{
   if(box.width<=0||box.depth<=0)return [];
   const longest=Math.max(1,...name.split(/\s+/).map(w=>[...w].length));
   const max=Math.min(preferred,340,options.names?box.width/(longest*.701):Infinity);
   const min=Math.min(max,90,box.width/4,box.depth/2);
   const combinations=[{area:options.areas,dimensions:options.dimensions},{area:options.areas,dimensions:false},{area:false,dimensions:false}];
   for(const flags of combinations)for(let size=max;size>=min;size-=10){
-    const text=options.names?wrap(name,size,box.width):[];const metrics=[...(flags.area?[area]:[]),...(flags.dimensions&&dimensions?[dimensions]:[])];
+    const text=options.names?wrap(name,size,box.width):[];const metrics=[...(flags.area?[area,...(height?[height]:[])]:[]),...(flags.dimensions&&dimensions?[dimensions]:[])];
     const lines=[...text.map(text=>({text,size,weight:650})),...metrics.map(text=>({text,size:size*.83,weight:450}))];
     if(!lines.length)return [];
     const total=lines.reduce((n,l)=>n+l.size*1.35,0);
