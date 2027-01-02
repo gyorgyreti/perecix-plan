@@ -1,3 +1,5 @@
+import {indoorPlans,poolCuts,type IndoorPlan} from './indoor-pool.ts';
+import {drawBasin} from './terrain-view.ts';
 import {recoverPoint,type Scene,type Pose} from './presentation.ts';
 import {drawAssembly,initialVisibility} from './assembly/draw';
 import {floorLayouts} from './assembly/report';
@@ -176,7 +178,7 @@ export class ThreePlanView{
     this.construction=siteProject?.construction??building.construction;
     this.flights=siteProject?stairPlans(siteProject):[];
     drawStairs(root,this.flights,levelId,this.construction);
-    this.installLifts(root,siteProject??building,levelId??'ground');
+    this.installVerticalFeatures(root,siteProject??building,levelId??'ground');
     this.slabGaps.clear();
     this.populateFloor(root,building,accesses,attic,services,schematic,oldStates,true,objects,annex?.attic?.doorId,undefined,levelId);
     this.drawChimneys(root,chimneys);
@@ -197,14 +199,23 @@ export class ThreePlanView{
     for(const l of floorLayouts(building)){
       if(!l.spec.included&&l.spec.phase!=='remove'&&l.spec.kind!=='ceiling'&&l.spec.kind!=='partition')drawAssembly(root,l,{...initialVisibility(),finish:true});
     }
+    for(const {pool,below,clearance} of this.indoor){
+      if(pool.levelId===hostId){
+        const basin=new T.Group();basin.scale.setScalar(.001);root.add(basin);
+        drawBasin(basin,{...pool,rim:0},true);
+        this.obstacles.push(poolBarrier(pool));
+      }else if(below===hostId){
+        if(clearance<this.walkHeight)this.obstacles.push(poolBarrier(pool));
+      }
+    }
     this.ceiling=new T.Group();root.add(this.ceiling);this.ceiling.visible=this.mode==='walk'&&!attic;
     for(const r of building.rooms){
-      const holes=attic?accesses.filter(a=>rectangleInside(a,r,wallsOf(building))):[],geo=cutStairs(new T.ShapeGeometry(this.shape(r,holes)),this.flights,hostId,false,liftCuts(this.shafts,hostId,false));
+      const holes=attic?accesses.filter(a=>rectangleInside(a,r,wallsOf(building))):[],geo=cutStairs(new T.ShapeGeometry(this.shape(r,holes)),this.flights,hostId,false,[...liftCuts(this.shafts,hostId,false),...poolCuts(this.indoor,hostId,false)]);
       buildUp(root,geo,section(this.construction,'slab',hostId,r.id),'top',0,undefined,this.slabGaps.get(hostId));
       const mesh=new T.Mesh(geo,surfaces.floor(building,r.id,geo)??floor);
       mesh.rotateX(-Math.PI/2);mesh.position.y=.006;root.add(mesh);
       if(!attic){
-        const shape=cutStairs(new T.ShapeGeometry(this.shape(r,accesses.filter(a=>a.fromRoom===r.id))),this.flights,hostId,true,liftCuts(this.shafts,hostId,true));
+        const shape=cutStairs(new T.ShapeGeometry(this.shape(r,accesses.filter(a=>a.fromRoom===r.id))),this.flights,hostId,true,[...liftCuts(this.shafts,hostId,true),...poolCuts(this.indoor,hostId,true)]);
         const height=roomHeight(building,this.construction,hostId,r.id);
         buildUp(this.whole?root:this.ceiling,shape,section(this.construction,'ceiling',hostId,r.id),'bottom',m(height));
         const surface=surfaces.floor(building,r.id,shape,true)??new T.MeshStandardMaterial({color:0xe9e5db,roughness:.9});
@@ -276,7 +287,7 @@ export class ThreePlanView{
     const site=new T.Group();this.model=site;this.scene.add(site);
     const model=toSite(building);
     this.construction=building.construction;
-    this.installLifts(site,building);
+    this.installVerticalFeatures(site,building);
     this.slabGaps=slabGaps(model);
     this.flights=stairPlans(building);drawStairs(site,this.flights,undefined,this.construction);
     const add=(floor:Building,elevation:number,id:string,attic=false,objects:PlacedObject[]=[],ladderDoor?:string)=>{
@@ -321,6 +332,7 @@ export class ThreePlanView{
   private suspended:ReturnType<typeof ceilingZones>=[];
   private fitsRoof(id:string,p:Point,z:number){
     const radius=this.walkHeight===1700?160:95;
+    if(this.indoor.some(s=>s.below===id&&s.bottom-z<this.walkHeight&&circleHits(p,radius,poolBarrier(s.pool))))return false;
     return clearance(this.walkRoofs.get(id)??[],p,z,radius)>=this.walkHeight&&
       ceilingLimit(this.suspended,id,p,radius,z)-z>=this.walkHeight;
   }
@@ -383,7 +395,7 @@ export class ThreePlanView{
     this.suspended=ceilingZones(project,this.flights);
     this.walkRoofs.clear();
     this.drawRoofs(site,project,true);
-    this.installLifts(site,project);
+    this.installVerticalFeatures(site,project);
     const siteModel=toSite(project);this.slabGaps=slabGaps(siteModel);
     for(const structure of siteModel.buildings){
       for(const {id,floor,elevation,kind} of structure.levels){
@@ -443,6 +455,8 @@ export class ThreePlanView{
       this.walkLevel='ground';this.walkElevation=0;this.travel=null;this.keyset.clear();
       if(initialLevel!=='ground'&&allLevels(project).some(l=>l.id===initialLevel)){
         const l=allLevels(project).find(l=>l.id===initialLevel)!;
+        const pool=this.indoor.find(p=>p.pool.levelId===initialLevel)?.pool;
+        if(pool){this.setWalkStart('pool:'+pool.id);this.refreshLighting();return;}
         const b=l.floor.rooms[0];if(!b){this.resetCamera();return;}this.placeWalk({x:b.x+b.width/2,y:b.y+b.depth/2,z:l.elevation},l.elevation===0?'ground':l.id,0);
       }else this.resetCamera();
     }
@@ -472,7 +486,7 @@ export class ThreePlanView{
       for(const step of stairTreads(stair,project.terrain))slab(step.outline,step.z);
     }
     if(project.terrain||!fallback)return;
-    const land=new T.Mesh(new T.ShapeGeometry(terrain),material(0xd0d5c8));land.rotateX(-Math.PI/2);land.position.y=-.035;site.add(land);
+    const land=new T.Mesh(cutStairs(new T.ShapeGeometry(terrain),[],'ground',false,poolCuts(this.indoor,'ground',false)),material(0xd0d5c8));land.rotateX(-Math.PI/2);land.position.y=-.035;site.add(land);
   }
   private placeWalk(point:WalkPoint,level:string,yaw:number){
     this.walkLevel=level;this.walkElevation=point.z;this.yaw=yaw;this.pitch=0;
@@ -492,10 +506,11 @@ export class ThreePlanView{
       const start=shaft.stops[0],q=shaft.world(0,shaft.s.depth/2+650);
       this.placeWalk({...q,z:start.elevation},start.id,shaft.sign>0?0:Math.PI);
     }else if(spot.startsWith('pool:')){
-      const pool=p.terrain?.pools?.find(s=>s.id===spot.slice(5));
+      const indoor=this.indoor.find(p=>p.pool.id===spot.slice(5))?.pool;
+      const pool=indoor??p.terrain?.pools?.find(s=>s.id===spot.slice(5));
       if(!pool)return;
       const q={x:pool.x,y:pool.y+pool.length/2+420};
-      this.placeWalk({...q,z:this.grade?.(q)??pool.rim},'ground',0);
+      this.placeWalk({...q,z:indoor?.rim??this.grade?.(q)??pool.rim},indoor?.levelId??'ground',0);
     }else if(spot.startsWith('slider:')){
       const o=p.openings.find(o=>o.id===spot.slice(7)),w=wallsOf(p).find(w=>w.id===o?.wallId);
       if(!o||!w)return;
@@ -585,18 +600,24 @@ export class ThreePlanView{
   private cars:ReturnType<typeof drawLift>[]=[];
   private rideStart?:Pose;
   private choice=0;
-  private installLifts(root:T.Group,project:Building,only?:string){
+  private indoor:IndoorPlan[]=[];
+  private installVerticalFeatures(root:T.Group,project:Building,only?:string){
     this.swimming=undefined;this.rideStart=undefined;this.choice=0;
+    this.indoor=indoorPlans(project);
+    if(only&&this.indoor.some(p=>p.pool.levelId===only))this.ground.visible=false;
     this.shafts=liftPlans(project);
     this.cars=this.shafts.filter(p=>!only||p.floors.some(l=>l.id===only)).map(p=>drawLift(root,p,only));
   }
   private swimming?:Pool;
   private nearPool(){
-    if(!this.walkProject||this.walkLevel!=='ground'||!this.grade)return;
+    if(!this.walkProject)return;
     const pos={x:this.walker.x*1000,y:this.walker.z*1000};
-    for(const pool of this.swimming?[this.swimming]:this.walkProject.terrain?.pools??[]){
-      const point=poolTransfer(pool,pos,!!this.swimming,this.grade,this.barriers('ground'));
-      if(point)return {pool,point};
+    const pools:Pool[]=this.indoor.filter(p=>p.pool.levelId===this.walkLevel).map(p=>p.pool);
+    if(this.walkLevel==='ground')pools.push(...this.walkProject.terrain?.pools??[]);
+    for(const pool of this.swimming?[this.swimming]:pools){
+      const indoor=this.indoor.some(p=>p.pool===pool);
+      const point=poolTransfer(pool,pos,!!this.swimming,indoor?()=>pool.rim:this.grade??(()=>undefined),this.barriers(this.walkLevel),indoor);
+      if(point&&(!indoor||!this.swimming||this.fitsRoof(this.walkLevel,point,point.z)))return {pool,point};
     }
   }
   private usePool(){
@@ -942,6 +963,12 @@ export class ThreePlanView{
       }else{this.eyeNow=this.eye();this.walker.set(x,this.eyeNow,z+size/2+2);this.yaw=0;this.pitch=0;}
       if(this.walkProject){
         const p={x:this.walker.x*1000,y:this.walker.z*1000};
+        const indoor=this.indoor.find(q=>(q.pool.levelId==='ground'||q.below==='ground'&&q.clearance<this.walkHeight)&&circleHits(p,220,poolBarrier(q.pool)));
+        if(indoor){
+          const q={x:indoor.pool.x,y:indoor.pool.y+indoor.pool.length/2+420};
+          const safe=recoverPoint(q,220,this.barriers('ground'),v=>this.floorAllows(v));
+          if(safe)this.walker.set(m(safe.x),this.eyeNow,m(safe.y));
+        }
         const pool=this.walkProject.terrain?.pools?.find(s=>circleHits(p,220,poolBarrier(s)));
         if(pool){
           const dry=poolTransfer(pool,swimPoint(pool,p),true,this.grade??(()=>undefined),this.barriers('ground'));
@@ -1067,8 +1094,9 @@ export class ThreePlanView{
       const level=allLevels(project).find(l=>l.id===p.level);
       if(p.level!=='ground'&&!level)return false;
       this.walkLevel=p.level;
-      const pool=project.terrain?.pools?.find(s=>s.id===p.pool);
-      if(pool&&p.level==='ground'&&distance(p,swimPoint(pool,p))<1){
+      const pool=this.indoor.find(q=>q.pool.levelId===p.level&&q.pool.id===p.pool)?.pool??
+        (p.level==='ground'?project.terrain?.pools?.find(s=>s.id===p.pool):undefined);
+      if(pool&&distance(p,swimPoint(pool,p))<1){
         this.swimming=pool;this.walkElevation=waterLevel(pool);this.eyeNow=.18;
         this.walker.set(m(p.x),m(this.walkElevation)+this.eyeNow,m(p.y));
         this.yaw=p.yaw;this.pitch=p.pitch;this.applyLook();return true;

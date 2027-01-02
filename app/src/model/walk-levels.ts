@@ -43,6 +43,7 @@ export function containsPoint(outline:Point[],p:Point,padding=0){
 export function walkStartPoints(building:Building){
   return [{id:'entry',name:'entry'},
     ...(building.lifts??[]).map(l=>({id:'lift:'+l.id,name:'lift'})),
+    ...(building.indoorPools??[]).map(l=>({id:'pool:'+l.id,name:'indoor'})),
     ...(building.terrain?.pools??[]).map(l=>({id:'pool:'+l.id,name:'pool'})),
     ...building.openings.filter(o=>o.operation?.type==='wood-slider').map(o=>({id:'slider:'+o.id,name:'slider'})),
     ...(building.staircases??[]).map(s=>({id:'flight:'+s.id,name:'flight'})),...externalStairPlans(building,'ground').map(s=>({id:'stair:'+s.id,name:'stair'})),...(building.accesses??[]).map(a=>({id:'access:'+a.id,name:'attic'})),...(building.outbuildings??[]).filter(o=>o.attic).map(o=>({id:'annex-attic:'+o.id,name:'annex-attic'})),...(building.outbuildings??[]).filter(o=>o.floor.openings.some(d=>d.kind==='door')).map(o=>({id:'garage:'+o.id,name:'garage'}))];

@@ -107,7 +107,7 @@
   let quality=$state<'fast'|'visual'>('visual');
   $effect(()=>{controller?.setQuality(quality);});
   let spots=$derived(wholeBuilding?walkStartPoints(wholeBuilding):[]);
-  const spotName=(name:string)=>language==='hu'?({lift:'Lift',pool:'Medence',slider:'Fa tolóajtó',flight:'Lépcső alja',entry:'Bejárati ajtó',stair:'Pincelejáró teteje',attic:'Padláslétra','annex-attic':'Garázspadlás külső létrája',garage:'Garázskapu előtt'} as Record<string,string>)[name]:({lift:'Elevator',pool:'Pool',slider:'Wood slider',flight:'Foot of stairs',entry:'Entrance',stair:'Top of basement stairs',attic:'Attic ladder','annex-attic':'Garage attic ladder',garage:'Garage entrance'} as Record<string,string>)[name];
+  const spotName=(name:string)=>language==='hu'?({lift:'Lift',indoor:'Beltéri medence',pool:'Medence',slider:'Fa tolóajtó',flight:'Lépcső alja',entry:'Bejárati ajtó',stair:'Pincelejáró teteje',attic:'Padláslétra','annex-attic':'Garázspadlás külső létrája',garage:'Garázskapu előtt'} as Record<string,string>)[name]:({lift:'Elevator',indoor:'Indoor pool',pool:'Pool',slider:'Wood slider',flight:'Foot of stairs',entry:'Entrance',stair:'Top of basement stairs',attic:'Attic ladder','annex-attic':'Garage attic ladder',garage:'Garage entrance'} as Record<string,string>)[name];
   function walkerSettings(){
     if(controller?.setWalkerSettings(cameraPerspective,walkerHeight)===false)walkerHeight=1000;
     controller?.renderer.domElement.focus();

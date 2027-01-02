@@ -15,7 +15,7 @@
   import {kindLabel,routeColor,type ServiceView} from './model/services';
   import type {Balcony} from "./model/platform";
   import type {StairPlan} from './model/staircase';
-  let { lifts=[],findings=[],construction,levelId='ground',staircases=[],balconies=[],zoom=1,electrical=false,building, selected, roomLabel, select, locale, accesses=[],services={routes:[],devices:[]},schematic=false,stairs=[],annotations=defaultAnnotations,objects=[],chimneys=[],annexLadders=[] }: {lifts?:import('./model/lift').LiftPlan[];findings?:import('./model/clearance').Finding[];construction?:Construction;staircases?:StairPlan[];levelId?:string;balconies?:Balcony[];zoom?:number;electrical?:boolean;building:Building; selected:string; roomLabel:(id:string)=>string;select:(id:string)=>void;locale:string;accesses?:AtticAccess[];services?:ServiceView;schematic?:boolean;stairs?:ReturnType<typeof externalStairPlans>;annotations?:AnnotationOptions;objects?:PlacedObject[];chimneys?:ChimneyView[];annexLadders?:ReturnType<typeof annexLadderPlans>}=$props();
+  let { indoorPools=[],lifts=[],findings=[],construction,levelId='ground',staircases=[],balconies=[],zoom=1,electrical=false,building, selected, roomLabel, select, locale, accesses=[],services={routes:[],devices:[]},schematic=false,stairs=[],annotations=defaultAnnotations,objects=[],chimneys=[],annexLadders=[] }: {indoorPools?:import('./model/indoor-pool').IndoorPool[];lifts?:import('./model/lift').LiftPlan[];findings?:import('./model/clearance').Finding[];construction?:Construction;staircases?:StairPlan[];levelId?:string;balconies?:Balcony[];zoom?:number;electrical?:boolean;building:Building; selected:string; roomLabel:(id:string)=>string;select:(id:string)=>void;locale:string;accesses?:AtticAccess[];services?:ServiceView;schematic?:boolean;stairs?:ReturnType<typeof externalStairPlans>;annotations?:AnnotationOptions;objects?:PlacedObject[];chimneys?:ChimneyView[];annexLadders?:ReturnType<typeof annexLadderPlans>}=$props();
   let bounds=$derived.by(()=>{const b=outerBoundsOf(building),points=[...staircases.flatMap(s=>s.treads.flatMap(t=>t.outline)),...balconies.flatMap(s=>s.outline),...(building.terrain?.publicSpace?.boundary??[]),...(building.terrain?.boundary??[]),...services.routes.flatMap(r=>[r.a,r.b]),...services.devices.map(d=>d.position),...stairs.flatMap(s=>[...s.landing,...s.flight]),...annexLadders.flatMap(s=>[{x:s.x,y:s.y},{x:s.x+s.width,y:s.y+s.depth}])];if(!points.length)return b;const x=Math.min(b.x,...points.map(p=>p.x)),y=Math.min(b.y,...points.map(p=>p.y));return {...b,x,y,width:Math.max(b.x+b.width,...points.map(p=>p.x))-x,height:Math.max(b.y+b.height,...points.map(p=>p.y))-y};});
   let walls=$derived(wallsOf(building));
 
@@ -264,6 +264,13 @@
       {:else}
         <path d="M-4 4L4 -4M1 -4H4V-1" fill="none" stroke-width="2.5"/>
       {/if}
+    </g>
+  {/each}
+  {#each indoorPools as s}
+    <g transform={`translate(${s.x} ${s.y})`} pointer-events="none">
+      <rect x={-s.width/2} y={-s.length/2} width={s.width} height={s.length} fill="#b5e7ed" stroke="#307e91" stroke-width="65"/>
+      <path d={`M-230 ${s.length/2+110}v-410h460v410m0 -200h-460`} stroke="#294d54" stroke-width="36" fill="none"/>
+      <text text-anchor="middle" font-size="145" fill="#204853">{locale==='hu'?'Vízmélység':'Water depth'} {s.depth-s.freeboard} mm</text>
     </g>
   {/each}
   {#each lifts as lift}

@@ -33,6 +33,8 @@ export function parseSiteCommand(c){
       check(c.selection===null||c.selection?.typeId&&!Object.hasOwn(c.selection,'target'));break;
     case 'setPlinthFinish':
       fields('finish');if(c.finish!==null)validateFinish(c.finish);break;
+    case 'upsertIndoorPool':fields('pool');check(c.pool?.id);break;
+    case 'removeIndoorPool':fields('id');check(typeof c.id==='string');break;
     case 'upsertLift':fields('lift');check(c.lift?.id);break;
     case 'removeLift':fields('id');check(typeof c.id==='string');break;
     case 'upsertStaircase':fields('staircase');check(c.staircase?.id);break;
@@ -113,6 +115,14 @@ export function execute(site,c){
       check(site.terrain);
       if(c.finish===null)delete site.terrain.plinth;else site.terrain.plinth=c.finish;
       break;
+    case 'upsertIndoorPool':
+    case 'removeIndoorPool':{
+      const items=site.indoorPools??[],i=items.findIndex(s=>s.id===(c.pool?.id??c.id));
+      if(c.type==='removeIndoorPool'){check(i>=0);items.splice(i,1);}
+      else if(i<0)items.push(c.pool);else items[i]=c.pool;
+      if(items.length)site.indoorPools=items;else delete site.indoorPools;
+      break;
+    }
     case 'upsertLift':
     case 'removeLift':{
       const items=site.lifts??[],i=items.findIndex(s=>s.id===(c.lift?.id??c.id));

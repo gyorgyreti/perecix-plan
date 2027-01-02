@@ -14,8 +14,9 @@ export function swimPoint(s:Pool,p:Point){
   const limit=(v:number,mid:number,size:number)=>mid+Math.max(300-size/2,Math.min(size/2-300,v-mid));
   return {x:limit(p.x,s.x,s.width),y:limit(p.y,s.y,s.length)};
 }
-export function poolTransfer(s:Pool,p:Point,swimming:boolean,grade:(q:Point)=>number|undefined,barriers:Obstacle[]){
-  const q=swimPoint(s,p);
+export function poolTransfer(s:Pool,p:Point,swimming:boolean,grade:(q:Point)=>number|undefined,barriers:Obstacle[],ladder=false){
+  if(ladder&&(Math.abs(p.x-s.x)>350||Math.abs(p.y-s.y-s.length/2)>750))return;
+  const q=swimPoint(s,ladder?{x:s.x,y:s.y+s.length/2}:p);
   const own=poolBarrier(s);
   const obstacles=barriers.filter(b=>b.minX!==own.minX||b.minY!==own.minY||b.maxX!==own.maxX||b.maxY!==own.maxY);
   function unobstructed(a:Point,b:Point){
@@ -26,7 +27,7 @@ export function poolTransfer(s:Pool,p:Point,swimming:boolean,grade:(q:Point)=>nu
     }
     return true;
   }
-  const edges=[{x:s.x-s.width/2-400,y:q.y},{x:s.x+s.width/2+400,y:q.y},
+  const edges=ladder?[{x:s.x,y:s.y+s.length/2+420}]:[{x:s.x-s.width/2-400,y:q.y},{x:s.x+s.width/2+400,y:q.y},
     {y:s.y-s.length/2-400,x:q.x},{y:s.y+s.length/2+400,x:q.x}];
   const distance=(v:Point)=>Math.hypot(p.x-v.x,p.y-v.y);
   if(!swimming){

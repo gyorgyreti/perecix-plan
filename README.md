@@ -53,3 +53,13 @@ Use Geometry checks in the 2D or 3D level view, or call MCP `validate_project` w
 - Registry-backed MCP exposes `list_projects`, `create_project`, `select_project` and `project_image`. Use the latest generation and current active ID for changes. Selection and images require the target ID, handle and revision. Images are local simplified orthographic PNGs of one level, with walls cut at 1200 mm. They do not capture or change the live camera.
 
 These are design previews. Verify dimensions, landings, overlaps, loads and applicable requirements independently.
+
+### Recessed indoor pools
+
+Use a main building room on the ground floor, a basement or a storey. The room slab sets the rim elevation. The following command uses millimetres, centre coordinates, outside dimensions and depth from rim to basin floor. The water is 120 mm below the rim. Reserve space below for the basin including an 80 mm base and keep 750 mm clear at the ladder on the positive y side.
+
+```json
+{"type":"upsertIndoorPool","pool":{"id":"spa","levelId":"ground","roomId":"hall","x":4500,"y":3600,"width":4800,"length":3600,"depth":1500,"freeboard":120}}
+```
+
+In Walk inside, choose Indoor pool. Press E at the ladder, swim with WASD, return to the ladder and press E to exit. Use `{"type":"removeIndoorPool","id":"spa"}` to remove it. Geometry checks are conservative and do not verify structure or waterproofing.

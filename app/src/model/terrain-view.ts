@@ -1,4 +1,5 @@
-import {poolOutline,waterLevel} from './pool.ts';
+import {baseThickness} from './indoor-pool.ts';
+import {poolOutline,waterLevel,type Pool} from './pool.ts';
 import {gardenModel} from './garden.ts';
 import {Surfaces} from './materials/render.ts';
 import {facePoint,skinBoundary} from './materials/geometry.ts';
@@ -109,23 +110,7 @@ function drawRegion(parent:T.Group,building:Building,t:Terrain,showObjects:boole
   const pools=t.pools??[];
   const masks=pools.map(poolOutline);
   holes.push(...stairs,...thresholds,...masks);
-  for(const s of pools){
-    const tile=new T.MeshStandardMaterial({color:0xb8d7dc}),cap=new T.MeshStandardMaterial({color:0xe6dcc3});
-    const box=(x:number,y:number,z:number,w:number,d:number,h:number,mat:T.Material,name:string)=>{
-      const part=new T.Mesh(new T.BoxGeometry(w,h,d),mat);
-      part.position.set(s.x+x,z,s.y+y);part.name=name;root.add(part);
-    };
-    box(0,0,s.rim-s.depth-40,s.width,s.length,80,tile,'pool-base');
-    for(const k of [-1,1]){
-      const mid=s.rim-s.depth/2;
-      box(k*(s.width/2-50),0,mid,100,s.length,s.depth,tile,'pool-wall');
-      box(0,k*(s.length/2-50),mid,s.width-200,100,s.depth,tile,'pool-wall');
-      box(k*(s.width/2-50),0,s.rim+15,210,s.length+110,30,cap,'pool-rim');
-      box(0,k*(s.length/2-50),s.rim+15,s.width-310,210,30,cap,'pool-rim');
-    }
-    const water=new T.MeshStandardMaterial({color:0x25aaca,transparent:true,opacity:.64,roughness:.14,depthWrite:false});
-    box(0,0,waterLevel(s)-1,s.width-200,s.length-200,2,water,'pool-water');
-  }
+  for(const s of pools)drawBasin(root,s);
   const layers=[t,...t.surfaces].map(s=>({color:color(s.finish),vertices:[] as number[]}));
   const skirt:number[]=[],courses:number[]=[],lining:number[]=[],soil:number[]=[],base:number[]=[];
   const finish=t.plinth??{pattern:'stone',material:'Fieldstone',width:980,height:760,angle:0,color:'#ac967f',grout:12,relief:4};
@@ -236,4 +221,28 @@ function drawRegion(parent:T.Group,building:Building,t:Terrain,showObjects:boole
     if(ground===undefined)return;
     return slabs.reduce((z,s)=>s.z>z&&edges(s.polygon).every(([a,b])=>cross(a,b,p)>=0)?s.z:z,ground);
   };
+}
+
+// Parent uses millimetres. Indoor basins are local to the host floor.
+export function drawBasin(root:T.Group,s:Pool,ladder=false){
+  const tile=new T.MeshStandardMaterial({color:0xb8d7dc}),cap=new T.MeshStandardMaterial({color:0xe6dcc3});
+  const box=(x:number,y:number,z:number,w:number,d:number,h:number,mat:T.Material,name:string)=>{
+    const part=new T.Mesh(new T.BoxGeometry(w,h,d),mat);
+    part.position.set(s.x+x,z,s.y+y);part.name=name;root.add(part);
+  };
+  box(0,0,s.rim-s.depth-baseThickness/2,s.width,s.length,baseThickness,tile,'pool-base');
+  for(const k of [-1,1]){
+    const mid=s.rim-s.depth/2;
+    box(k*(s.width/2-50),0,mid,100,s.length,s.depth,tile,'pool-wall');
+    box(0,k*(s.length/2-50),mid,s.width-200,100,s.depth,tile,'pool-wall');
+    box(k*(s.width/2-50),0,s.rim+15,210,s.length+110,30,cap,'pool-rim');
+    box(0,k*(s.length/2-50),s.rim+15,s.width-310,210,30,cap,'pool-rim');
+  }
+  const water=new T.MeshStandardMaterial({color:0x25aaca,transparent:true,opacity:.64,roughness:.14,depthWrite:false});
+  box(0,0,waterLevel(s)-1,s.width-200,s.length-200,2,water,'pool-water');
+  if(ladder){
+    const steel=new T.MeshStandardMaterial({color:0x788f93,metalness:.45});
+    for(const x of [-230,230])box(x,s.length/2-180,s.rim+300-s.depth/2,36,36,s.depth+600,steel,'pool-rail');
+    for(let z=150;z<s.depth;z+=280)box(0,s.length/2-180,s.rim-z,460,55,30,steel,'pool-rung');
+  }
 }

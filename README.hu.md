@@ -53,3 +53,13 @@ A 2D és 3D szintnézetben bekapcsolható az ellenőrzés. MCP-n a `validate_pro
 - Projektjegyzékkel használható MCP-eszközök a `list_projects`, `create_project`, `select_project` és `project_image`. Váltáshoz és létrehozáshoz az aktuális generáció és az aktív azonosító kell. Váltáshoz és képhez a célprojekt azonosítója, handle értéke és revíziója is szükséges. A helyi PNG egy szint egyszerűsített, párhuzamos vetülete, 1200 mm-en metszett falakkal. Az élő kamerát nem használja és nem módosítja.
 
 A méreteket, a megállókat, az átfedéseket, a terhelést és az alkalmazandó követelményeket külön ellenőrizni kell.
+
+### Beltéri süllyesztett medence
+
+A főépület földszintjén, pincéjében vagy emeletén válassz helyiséget. A perem a helyiség padlószintjét követi. A példában minden méret milliméterben értendő. Az x és y a középpont, a szélesség és a hossz külső méret, a mélység a peremtől a medencefenékig tart. A víz 120 mm-rel a perem alatt van. Hagyj helyet alul a teknőnek a 80 mm-es aljzattal együtt, a pozitív y oldal közepén pedig 750 mm-t a létránál.
+
+```json
+{"type":"upsertIndoorPool","pool":{"id":"spa","levelId":"ground","roomId":"hall","x":4500,"y":3600,"width":4800,"length":3600,"depth":1500,"freeboard":120}}
+```
+
+A Belső séta kezdőpontjai közül válaszd a Beltéri medencét. A létránál az E beléptet, a WASD az úszást vezérli. A létrához visszatérve az E kivezet. Törléshez használd a `{"type":"removeIndoorPool","id":"spa"}` parancsot. A geometriai ellenőrzés óvatos becslés. A tartószerkezet és a vízszigetelés külön vizsgálatot igényel.

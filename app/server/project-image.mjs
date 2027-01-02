@@ -55,6 +55,10 @@ export function projectImage(building,{levelId,view,azimuth,elevation}){
     for(const surface of terrain.surfaces)solid(surface.outline,elevation,surface.elevation??elevation+1,'#c7c9bd');
   }
   for(const room of floor.rooms)solid(displayRoomOutline(floor,room),-80,0,'#e3dac7');
+  for(const p of building.indoorPools??[])if(p.levelId===levelId){
+    solid(poolOutline(p),0,1,'#558c99');
+    solid(poolOutline({...p,width:p.width-200,length:p.length-200}),1,2,'#83d7e4');
+  }
   for(const deck of balconyPlans(building))if(deck.levelId===levelId)solid(deck.outline,-deck.thickness,deck.offset,deck.finish.color);
   if(levelId==='ground')for(const p of building.terrain?.pools??[])solid(poolOutline(p),p.rim-p.freeboard,p.rim-p.freeboard,'#63bacb');
   for(const w of wallsOf(floor)){
