@@ -32,6 +32,17 @@ const m=(mm:number)=>mm/1000;
 const material=sceneMaterial;
 const geometry=(x:number,y:number,z:number)=>new T.BoxGeometry(Math.max(x,.001),Math.max(y,.001),Math.max(z,.001));
 const normalAngle=(a:number)=>Math.atan2(Math.sin(a),Math.cos(a));
+function slabGaps(site:ReturnType<typeof toSite>){
+  const gaps=new Map<string,number>();
+  for(const structure of site.buildings){
+    const sorted=[...structure.levels].sort((a,b)=>a.elevation-b.elevation);
+    sorted.slice(1).forEach((upper,i)=>{
+      const lower=sorted[i],gap=upper.elevation-lower.elevation-lower.floor.wallHeight;
+      if(gap>0&&gap<=1000)gaps.set(upper.id,gap);
+    });
+  }
+  return gaps;
+}
 const ceilingHeight=1.7; // camera eye, not a design dimension
 export class ThreePlanView{
   readonly renderer:T.WebGLRenderer;
@@ -162,6 +173,7 @@ export class ThreePlanView{
     this.construction=siteProject?.construction??building.construction;
     this.flights=siteProject?stairPlans(siteProject):[];
     drawStairs(root,this.flights,levelId,this.construction);
+    this.slabGaps.clear();
     this.populateFloor(root,building,accesses,attic,services,schematic,oldStates,true,objects,annex?.attic?.doorId,undefined,levelId);
     this.drawChimneys(root,chimneys);
     if(siteProject)drawBalconies(root,siteProject,levelId);
@@ -173,6 +185,7 @@ export class ThreePlanView{
     if(this.mode==='walk'&&attic)this.setMode('orbit');
     this.schematicLighting=schematic;this.refreshLighting();
   }
+  private slabGaps=new Map<string,number>();
   private populateFloor(root:T.Group,building:Building,accesses:AtticAccess[],attic:boolean,services:ServiceView,schematic:boolean,oldStates:Map<string,{state:Unit['state'];passiveOpen?:boolean}>,drawAccesses=true,objects:PlacedObject[]=[],ladderDoor?:string,walkId?:string,hostId=walkId??"ground"){
     const surfaces=new Surfaces();
     const floor=material(0xb18a61),wallMat=material(0xe1dfd7),white=material(0xf1eee6),wood=material(0x9a6e42),metal=material(0x5e635c);
@@ -183,7 +196,7 @@ export class ThreePlanView{
     this.ceiling=new T.Group();root.add(this.ceiling);this.ceiling.visible=this.mode==='walk'&&!attic;
     for(const r of building.rooms){
       const holes=attic?accesses.filter(a=>rectangleInside(a,r,wallsOf(building))):[],geo=cutStairs(new T.ShapeGeometry(this.shape(r,holes)),this.flights,hostId,false);
-      buildUp(root,geo,section(this.construction,'slab',hostId,r.id),'top');
+      buildUp(root,geo,section(this.construction,'slab',hostId,r.id),'top',0,undefined,this.slabGaps.get(hostId));
       const mesh=new T.Mesh(geo,surfaces.floor(building,r.id,geo)??floor);
       mesh.rotateX(-Math.PI/2);mesh.position.y=.006;root.add(mesh);
       if(!attic){
@@ -192,8 +205,9 @@ export class ThreePlanView{
         buildUp(this.whole?root:this.ceiling,shape,section(this.construction,'ceiling',hostId,r.id),'bottom',m(height));
         const surface=surfaces.floor(building,r.id,shape,true)??new T.MeshStandardMaterial({color:0xe9e5db,roughness:.9});
         surface.side=T.DoubleSide;
+        surface.polygonOffset=true;surface.polygonOffsetFactor=-1;surface.polygonOffsetUnits=-2;
         const cover=new T.Mesh(shape,surface);
-        cover.rotateX(-Math.PI/2);cover.position.y=m(height);this.ceiling.add(cover);
+        cover.rotateX(-Math.PI/2);cover.position.y=m(height)-.001;this.ceiling.add(cover);
       }
     }
     const walls=wallsOf(building);
@@ -258,6 +272,7 @@ export class ThreePlanView{
     const site=new T.Group();this.model=site;this.scene.add(site);
     const model=toSite(building);
     this.construction=building.construction;
+    this.slabGaps=slabGaps(model);
     this.flights=stairPlans(building);drawStairs(site,this.flights,undefined,this.construction);
     const add=(floor:Building,elevation:number,id:string,attic=false,objects:PlacedObject[]=[],ladderDoor?:string)=>{
       this.building=floor;
@@ -363,7 +378,8 @@ export class ThreePlanView{
     this.suspended=ceilingZones(project,this.flights);
     this.walkRoofs.clear();
     this.drawRoofs(site,project,true);
-    for(const structure of toSite(project).buildings){
+    const siteModel=toSite(project);this.slabGaps=slabGaps(siteModel);
+    for(const structure of siteModel.buildings){
       for(const {id,floor,elevation,kind} of structure.levels){
         const roofZone=kind==='ground'?'ground':id;
         this.walkRoofs.set(roofZone,[...(this.walkRoofs.get(roofZone)??[]),...structure.roofs]);

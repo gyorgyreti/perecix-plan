@@ -116,6 +116,9 @@
       {#each s.treads as step}
         <polygon points={step.outline.map(p=>p.x+','+p.y).join(' ')} fill={s.spec.finish.color} stroke="#3b443e" stroke-width="16"/>
       {/each}
+      {#if down}
+        {#each s.guards as [a,b]}<line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke="#406378" stroke-width="55"/>{/each}
+      {/if}
       <polyline points={s.path.map(p=>p.x+','+p.y).join(' ')} stroke="#254837" stroke-width="30" fill="none" stroke-dasharray="70 28"/>
       <text x={start.x} y={start.y} text-anchor="middle" font-size="190" font-weight="bold" stroke="#fff" stroke-width="36" paint-order="stroke" fill="#204339">{down?(locale==='hu'?'↓ Le':'↓ Down'):(locale==='hu'?'↑ Fel':'↑ Up')}</text>
     </g>

@@ -17,6 +17,14 @@ export function drawStairs(parent:T.Group,plans:StairPlan[],only?:string,catalog
     if(only&&only!==from.id&&only!==to.id&&!(only==='ground'&&[from.zone,to.zone].includes(only)))continue;
     const base=only&&only!=='ground'?(only===to.id?to.z:from.z):0;
     const mat=surfaces.material(s.finish),layers=section(catalog,'stairs','site',s.id);
+    if(s.openingGuard&&(!only||only===to.id)){
+      const items=barriers.get(to.zone)??[];
+      for(const [a,b] of plan.guards){
+        railing(root,a,b,to.z-base,to.z-base,s.openingGuard.height,s.openingGuard.rail==='glass');
+        items.push(leafObstacle(a,b,45));
+      }
+      barriers.set(to.zone,items);
+    }
     for(const t of treads){
       const [a,b,c,d]=t.outline,z=t.z-base,start=t.landing?z:z-rise;
       const solid=s.structure==='solid';

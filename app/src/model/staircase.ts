@@ -10,6 +10,7 @@ type Segment={kind:'run';count:number;going:number}|{kind:'arc';count:number;rad
 export type Staircase={
   id:string;from:End|{terrain:true};to:End;origin:Point;heading:number;width:number;
   segments:Segment[];structure:'solid'|'floating'|'side'|'central';closed:boolean;thickness:number;
+  openingGuard?:{rail:'glass'|'metal';height:number;omit:number[]};
   finish:Finish;rail:'none'|'glass'|'metal';railHeight:number;estimated:boolean;
 };
 type Tread={outline:Point[];z:number;landing:boolean;rails:[Point,Point][];start:Point;end:Point};
@@ -19,7 +20,12 @@ function offset(p:Point,a:number,forward:number,right=0){
   return {x:p.x+Math.cos(a)*forward-Math.sin(a)*right,y:p.y+Math.sin(a)*forward+Math.cos(a)*right};
 }
 export function stairGeometry(b:Building,s:Staircase){
-  fields(s,'id from to origin heading width segments structure closed thickness finish rail railHeight estimated');
+  fields(s,'id from to origin heading width segments structure closed thickness finish rail railHeight estimated','openingGuard');
+  if(s.openingGuard!==undefined){
+    const g=s.openingGuard;
+    fields(g,'rail height omit');
+    check(['glass','metal'].includes(g.rail)&&mm(g.height,100,3000)&&Array.isArray(g.omit)&&g.omit.every(i=>mm(i,0,1200)));
+  }
   fields(s.origin,'x y');
   check(validId(s.id)&&mm(s.origin.x)&&mm(s.origin.y)&&mm(s.heading,-360,360)&&mm(s.width,450,6000));
   check(typeof s.estimated==='boolean'&&typeof s.closed==='boolean'&&mm(s.thickness,20,500)&&
@@ -98,7 +104,19 @@ export function stairGeometry(b:Building,s:Staircase){
   // The underside of a solid exterior flight extends to grade on its low side.
   const terrain=from.zone===to.zone&&b.terrain?terrainFaces(b.terrain):undefined;
   const foundation=terrain?Math.min(from.z,...treads.flatMap(t=>t.outline.map(q=>terrainHeight(terrain,q)??from.z))):from.z;
-  return {spec:s,from,to,before,after,treads,path,rise,count,foundation};
+  const guards:[Point,Point][]=[];
+  if(s.openingGuard){
+    check(from.zone!==to.zone);
+    const first=treads[0].outline;
+    const edges:[Point,Point][]=[[first[0],first[3]],...treads.flatMap(t=>t.rails)];
+    check(s.openingGuard.omit.every(i=>i<edges.length));
+    edges.forEach(([a,b],i)=>{
+      if(s.openingGuard!.omit.includes(i))return;
+      const mid={x:(a.x+b.x)/2,y:(a.y+b.y)/2};
+      if(treads.filter(t=>inside(t.outline,mid)).length===1)guards.push([a,b]);
+    });
+  }
+  return {spec:s,from,to,before,after,treads,path,rise,count,foundation,guards};
 }
 export function stairPlans(b:Building){
   if(b.staircases===undefined)return [];

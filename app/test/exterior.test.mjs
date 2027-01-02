@@ -232,3 +232,19 @@ test('excavated stair landing exposes the basement door instead of covering it w
   const ray=new Raycaster(new Vector3(center.x/1000,-.8,y),new Vector3(-1,0,0));
   assert.ok(ray.intersectObject(root).every(h=>h.object.name!=='plinth'||Math.abs(h.point.x*1000-doorX)>1));
 });
+
+import {buildUp} from '../src/model/materials/section-view.ts';
+test('upper guard has editable breaks and the estimated slab shares the ceiling cut',t=>{
+  const store=storeFor(t),{level}=balconyExample('supported'),command=flightExample('straight');
+  command.staircase.openingGuard={rail:'glass',height:1050,omit:[1]};
+  const [plan]=stairPlans(store.apply(0,[level,command]).building);
+  assert.equal(plan.guards.length,plan.count*2);
+  assert.ok(drawStairs(new Group(),[plan]).get('upper').length>=plan.guards.length);
+  const shape=new Shape();shape.moveTo(0,0);shape.lineTo(0,-10);shape.lineTo(10,-10);shape.lineTo(10,0);shape.closePath();
+  const floor=cutStairs(new ShapeGeometry(shape),[plan],'upper',false);
+  const ceiling=cutStairs(new ShapeGeometry(shape),[plan],'ground',true);
+  assert.deepEqual(floor.attributes.position.array,ceiling.attributes.position.array);
+  const root=new Group();buildUp(root,floor,[],'top',0,undefined,200);
+  assert.equal(root.getObjectByName('construction-surface').position.y,-.2);
+  assert.equal(store.undo(1).building.staircases,undefined);
+});
