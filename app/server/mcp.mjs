@@ -180,7 +180,13 @@ command.oneOf.push(
 );
 const revision={type:'integer',minimum:0};
 const handle={type:'string',pattern:'^[a-f0-9]{64}$'};
+const selection={generation:revision,expectedActive:{type:['string','null']}};
 const tools=[
+  ...(registry?[
+    {name:'list_projects',description:'Local IDs, handles, revisions and selection generation. / Helyi projektek és verziók.',inputSchema:obj({}),annotations:{readOnlyHint:true}},
+    {name:'create_project',description:'Create and select a uniquely named empty local project. / Új üres projekt létrehozása és kiválasztása.',inputSchema:obj({...selection,name:str}),annotations:{readOnlyHint:false}},
+    {name:'select_project',description:'Select a listed target at its exact revision. / Projektváltás az azonosító és a revízió ellenőrzésével.',inputSchema:obj({...selection,id:str,expectedProject:handle,expectedRevision:revision}),annotations:{readOnlyHint:false}}
+  ]:[]),
   {name:'get_assembly_layout',description:'Page through generated parts, sheet blanks or cutting stock. Start at offset 0. Local mm x along wall or ceiling, y up wall or along ceiling, d towards room. Stock cuts use sheet-local coordinates. / Elemek, táblák és szabásterv, 50 sor oldalanként.',inputSchema:obj({expectedProject:handle,expectedRevision:revision,levelId:{type:'string'},id:{type:'string'},section:{enum:['parts','sheets','stock']},offset:{type:'integer',minimum:0}}),annotations:{readOnlyHint:true}},
   {name:'get_assembly_takeoff',description:'Read assemblies, planned room and project takeoffs. Net quantities, waste, stock count and purchases include no prices. / Szerkezetek és tervezett mennyiségek.',inputSchema:obj({expectedProject:handle,expectedRevision:revision}),annotations:{readOnlyHint:true}},
   {name:'validate_project',description:'Read-only geometry checks. Optional commands preview. Clearance in mm is a design preference, not a code requirement. / Geometriai ellenőrzés mentés nélkül, opcionális parancsokkal. A szabad méret tervezési beállítás.',inputSchema:obj({expectedProject:handle,expectedRevision:revision,clearance:{type:'integer',minimum:1,maximum:5000},commands:{type:'array',maxItems:50,items:command}},['expectedProject','expectedRevision']),annotations:{readOnlyHint:true}},
@@ -217,6 +223,14 @@ function dispatch(m){
   const name=params?.name,args=params?.arguments??{};
   if(!tools.some(t=>t.name===name))return err(id,-32602,'Unknown tool');
   try {
+    if(registry&&['list_projects','create_project','select_project'].includes(name)){
+      const keys=tools.find(t=>t.name===name).inputSchema.required;
+      if(!args||Array.isArray(args)||typeof args!=='object'||Object.keys(args).length!==keys.length||keys.some(k=>!Object.hasOwn(args,k)))throw Error('invalid-arguments');
+      if(name==='list_projects')return rpc(id,content(registry.describe()));
+      const {generation,id:projectId,name:label}=args;
+      const request=name==='create_project'?{action:'create',generation,name:label}:{action:'select',generation,id:projectId};
+      return rpc(id,content(registry.change(request,args)));
+    }
     const keys=name==='validate_project'?['expectedProject','expectedRevision',...['commands','clearance'].filter(k=>Object.hasOwn(args,k))]:name==='get_assembly_layout'?['expectedProject','expectedRevision','levelId','id','section','offset']:name==='validate_assembly'?['expectedProject','expectedRevision','command']:name==='apply_commands'?['expectedProject','expectedRevision','commands']:name==='undo'||name==='get_assembly_takeoff'?['expectedProject','expectedRevision']:[];
     if(!args||typeof args!=='object'||Array.isArray(args)||Object.keys(args).length!==keys.length||keys.some(k=>!Object.hasOwn(args,k)))throw new Error('invalid-arguments');
     const run=store=>{

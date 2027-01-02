@@ -50,10 +50,51 @@ export class Registry {
     }finally{store.close();}
   }
   register(path,name){return this.#locked(()=>this.#add(path,name,randomUUID()));}
-  change(request){
+  // A read of an unselected project must never switch the viewer.
+  snapshot({id,generation,expectedProject,expectedRevision}){
+    return this.#locked(()=>{
+      check(this.list().generation===generation);
+      const entry=this.#db.prepare('SELECT * FROM projects WHERE id=?').get(id);
+      return this.#use(entry,true,store=>{
+        const current=store.read();
+        check(current.projectHandle===expectedProject&&current.revision===expectedRevision);
+        return current;
+      });
+    });
+  }
+  describe(){
+    return this.#locked(()=>{
+      const catalog=this.list();
+      return {...catalog,projects:catalog.projects.map(({id,name})=>{
+        const entry=this.#db.prepare('SELECT * FROM projects WHERE id=?').get(id);
+        try{
+          return this.#use(entry,true,store=>{
+            const {projectHandle,revision}=store.read();
+            return {id,name,projectHandle,revision};
+          });
+        }catch{return {id,name,unavailable:true};}
+      })};
+    });
+  }
+  change(request,guard){
     return this.#locked(()=>{
       const {action,id,name,generation}=request;
       check(generation===this.list().generation);
+      if(guard){
+        const {active,projects}=this.list();
+        check(active===guard.expectedActive);
+        if(action==='create'){
+          const key=s=>label(s).normalize('NFC').toLowerCase();
+          check(!projects.some(p=>key(p.name)===key(name)));
+        }else{
+          check(action==='select');
+          const entry=this.#db.prepare('SELECT * FROM projects WHERE id=?').get(id);
+          this.#use(entry,true,store=>{
+            const snapshot=store.read();
+            check(snapshot.projectHandle===guard.expectedProject&&snapshot.revision===guard.expectedRevision);
+          });
+        }
+      }
       const fields=action==='create'?['name']:action==='rename'?['id','name']:['id'];
       check(Object.keys(request).every(k=>['action','generation',...fields].includes(k)));
       if(action==='create'){

@@ -36,6 +36,13 @@ test('registry preserves existing revisions and rejects stale or cross-project M
     assert.equal(run.status,0,run.stderr);
     return JSON.parse(JSON.parse(run.stdout.trim().split('\n').at(-1)).result.content[0].text);
   };
+  const catalog=rpc('list_projects');
+  assert.equal(catalog.active,second.active);assert.equal(catalog.projects[0].revision,1);
+  assert.ok(!JSON.stringify(catalog).includes('.sqlite'));
+  const guard={generation:catalog.generation,expectedActive:catalog.active};
+  assert.ok(rpc('create_project',{...guard,name:' first '}).code);
+  assert.ok(rpc('select_project',{...guard,id,expectedProject:first.projectHandle,expectedRevision:0}).code);
+  assert.equal(registry.list().generation,second.generation);
   const b=rpc('get_project');
   assert.equal(b.revision,0);
   assert.equal(rpc('get_project',{},a).projectHandle,first.projectHandle);
@@ -50,6 +57,11 @@ test('registry preserves existing revisions and rejects stale or cross-project M
   const fresh=registry.change({action:'create',name:'New',generation:renamed.generation});
   assert.ok(!JSON.stringify(fresh).includes('.sqlite'));
   assert.equal(rpc('get_project').building.rooms.length,0);
+  const selected=rpc('select_project',{generation:fresh.generation,expectedActive:fresh.active,id,expectedProject:first.projectHandle,expectedRevision:2});
+  assert.equal(selected.active,id);
+  const created=rpc('create_project',{generation:selected.generation,expectedActive:id,name:'Test house'});
+  assert.equal(created.projects.length,4);assert.notEqual(created.active,id);
+  assert.ok(rpc('create_project',{generation:selected.generation,expectedActive:id,name:'Stale'}).code);
 });
 test('guarded selection publishes new handle even at a lower revision, recovers from missing SQLite',async t=>{
   const {dir,index,a,id,second}=pair(t);
