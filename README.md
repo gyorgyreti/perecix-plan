@@ -38,3 +38,14 @@ Use empty arrays or a null floor finish to clear. Clear affected assignments bef
 ### Geometry checks
 
 Use Geometry checks in the 2D or 3D level view, or call MCP `validate_project` with expectedProject and expectedRevision, optionally commands (preview only) and clearance in mm. The default 800 mm is a design estimate for clear width and approach depth on either side. Warnings do not block saving. The checker samples door swings and uses model parts with overlapping heights. Touching surfaces, stacked parts, chair/table, basin/vanity and sink/worktop pairs are exempt. Review intentional nesting manually. Route checks sample a straight line from the open doorway to the centre of the largest rectangular room cell every 50 mm or less. The reported width is twice the smallest sampled lateral clearance. Door approaches do not prove a continuous accessible route or code compliance.
+
+### Walking and vertical circulation
+
+- On a straight shared wall use the wood-slider template from Opening Lab. The entire opening stays clear when open. Right follows wall A to B. Positive mounts on the normal (−dy, dx). Reserve one cut width on the chosen side. Use E for doors and garden gates.
+- Stair Lab exports ramps via `upsertStaircase` with `mode: "ramp"`. Slope follows the rise and combined lengths of runs and arcs. Landings are level. Walk directly on same-zone ramps. Use F at either end for guided travel between levels. Optional `openingGuard` uses upper-level rail edges, starting at index 0 across the lower end, then the rails of successive treads. List omitted edges in `omit`. Check the proposed layout, especially on turns.
+- For an inclined platform use `platform` on a staircase between levels. P starts guided travel. The folding tray, guide and load value are illustrative.
+- Elevator examples use `upsertLift`, with main building stop IDs, shaft centre, outer dimensions, cabin clear dimensions, pit and headroom in mm. E calls the car. Walk in, cycle destinations with R, then press E. Exit after the doors open. Check the shaft against walls, roof, furnishings and other openings.
+- Use `terrain.pools` for recessed rectangular pools, distinct from freestanding catalog objects. Enter with E near a clear edge, swim on the surface with WASD, and leave with E at a clear edge. Set centre x/y, width along X, length along Y, absolute rim elevation, depth below rim and freeboard to water, all in mm. Keep the excavation clear of buildings and other structures.
+- Registry-backed MCP exposes `list_projects`, `create_project`, `select_project` and `project_image`. Use the latest generation and current active ID for changes. Selection and images require the target ID, handle and revision. Images are local simplified orthographic PNGs of one level, with walls cut at 1200 mm. They do not capture or change the live camera.
+
+These are design previews. Verify dimensions, landings, overlaps, loads and applicable requirements independently.
