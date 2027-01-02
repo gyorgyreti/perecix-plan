@@ -1,3 +1,4 @@
+import {validateFinish,type Finish as Surface} from './materials/model.ts';
 import {validVehicle,type Vehicle} from './vehicle-spec.ts';
 import type {Point} from './building';
 
@@ -8,7 +9,7 @@ export type Spot=Point & {z:number;estimated:boolean};
 type Outdoor=Point & {id:string;estimated:boolean} & (Vehicle | {
   kind:typeof outdoorKinds[number];width:number;depth:number;height:number;angle:number
 });
-export type Terrain=Region & {publicSpace?:Region};
+export type Terrain=Region & {publicSpace?:Region;plinth?:Surface};
 export type Region={
   boundary:Spot[]; points:Spot[]; finish:Finish;
   surfaces:{id:string;elevation?:number;kind:'step'|'terrace'|'area'|'walkway'|'driveway'|'road';finish:Finish;outline:Point[];estimated:boolean}[];
@@ -67,7 +68,8 @@ export function terrainHeight(faces:Face[],p:Point){
   return f?elevation(f,p):undefined;
 }
 export function validateTerrain(t:Terrain){
-  const {publicSpace,...parcel}=t;
+  const {publicSpace,plinth,...parcel}=t;
+  if(plinth!==undefined)validateFinish(plinth);
   const ids=new Set<string>();
   validateRegion(parcel,ids);
   if(publicSpace!==undefined){

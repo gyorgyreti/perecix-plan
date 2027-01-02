@@ -1,3 +1,4 @@
+import {validateFinish} from '../src/model/materials/model.ts';
 import {isDeepStrictEqual} from 'node:util';
 import {annexAtticLevel,applyCommand,decode,validate} from '../src/model/building.ts';
 import {applyObjectGroup} from '../src/model/placed-objects.ts';
@@ -20,6 +21,8 @@ export function parseSiteCommand(c){
       check(Array.isArray(c.items)&&c.items.length>0&&c.items.length<=250);
       for(const item of c.items){check(item?.type==='addObject');parseCommand(item);}
       break;
+    case 'setPlinthFinish':
+      fields('finish');if(c.finish!==null)validateFinish(c.finish);break;
     case 'migrateSite':fields();break;
     case 'editLevel':
       fields('levelId','command');
@@ -87,6 +90,10 @@ export function execute(site,c){
       view.objects=applyObjectGroup(view,c.items);
       return toSite(view);
     }
+    case 'setPlinthFinish':
+      check(site.terrain);
+      if(c.finish===null)delete site.terrain.plinth;else site.terrain.plinth=c.finish;
+      break;
     case 'migrateSite':break;
     case 'editLevel':
       check(level);

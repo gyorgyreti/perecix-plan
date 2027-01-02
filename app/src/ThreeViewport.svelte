@@ -11,7 +11,7 @@
   let host:HTMLDivElement;
   let controller=$state.raw<ThreePlanView|null>(null);
   let interactionHints=$state<WalkHints>({});
-  let mode=$state<'orbit'|'walk'|'whole'>('orbit'),showRoof=$state(true),showObjects=$state(true),cameraPerspective=$state<'first'|'third'>('first'),walkerHeight=$state<1000|1700>(1700),startSpot=$state('entry'),message=$state(''),failed=$state(false);
+  let mode=$state<'orbit'|'walk'|'whole'>('orbit'),showTerrain=$state(true),showRoof=$state(true),showObjects=$state(true),cameraPerspective=$state<'first'|'third'>('first'),walkerHeight=$state<1000|1700>(1700),startSpot=$state('entry'),message=$state(''),failed=$state(false);
   const roofs=$derived(wholeBuilding?toSite(wholeBuilding).buildings.flatMap(b=>b.roofs):[]);
   const words=$derived(language==='hu'?{
     orbit:'Körbejárás',walk:'Belső séta',whole:'Teljes épület',roof:'Tetők',wholeHint:'Minden szint együtt · a tető külön épületelem · csak bemutató',reset:'Kamera visszaállítása',intro:'Forgatás: húzás · nagyítás: görgetés · nyílászáró: kattintás',
@@ -28,7 +28,7 @@
     if(schematic&&next==='walk'||next==='whole'&&(!wholeBuilding||schematic))return;
     if(next==='orbit'&&(mode==='whole'||mode==='walk'))controller?.setModel(building,accesses,attic,services,schematic,showObjects?objects:[],chimneys,annex);
     mode=next;message='';interactionHints={};
-    if(next==='whole'&&wholeBuilding)controller?.setWholeModel(wholeBuilding,showRoof,showObjects);
+    if(next==='whole'&&wholeBuilding)controller?.setWholeModel(wholeBuilding,showRoof,showObjects,showTerrain);
     else if(next==='walk'&&wholeBuilding){controller?.setWalkerSettings(cameraPerspective,walkerHeight);controller?.setWalkSite(wholeBuilding,levelId,showObjects);}
     else if(next!=='whole')controller?.setMode(next);
     controller?.renderer.domElement.focus();
@@ -39,7 +39,7 @@
     return()=>{cancelled=true;controller?.dispose();controller=null;};
   });
   $effect(()=>{const c=controller;if(c){
-    if(mode==='whole'&&wholeBuilding&&!schematic){c.setWholeModel(wholeBuilding,showRoof,showObjects);return;}
+    if(mode==='whole'&&wholeBuilding&&!schematic){c.setWholeModel(wholeBuilding,showRoof,showObjects,showTerrain);return;}
     if(mode==='walk'&&wholeBuilding&&!schematic){c.setWalkSite(wholeBuilding,levelId,showObjects);return;}
     c.setModel(building,accesses,attic,services,schematic,showObjects?objects:[],chimneys,annex);
     if(schematic&&mode==='walk'||mode==='whole'){mode='orbit';c.setMode('orbit');}
@@ -66,6 +66,9 @@
     <label class="roof-toggle">{language==='hu'?'Karakter magassága':'Character height'} <select aria-label={language==='hu'?'Karakter magassága':'Character height'} value={walkerHeight} onchange={e=>{walkerHeight=Number(e.currentTarget.value)===1000?1000:1700;walkerSettings();e.currentTarget.value=String(walkerHeight);}} disabled={message==='travelling'}><option value={1700}>170 cm</option><option value={1000}>100 cm</option></select></label>
   {/if}
   {#if mode==='walk'&&spots.length>1}<label class="roof-toggle">{language==='hu'?'Séta kezdőpontja':'Walk starting point'} <select value={startSpot} onchange={e=>{startSpot=e.currentTarget.value;startAt();}}>{#each spots as spot}<option value={spot.id}>{spotName(spot.name)}</option>{/each}</select></label>{/if}
+  {#if mode==='whole'&&wholeBuilding?.terrain}
+    <label class="roof-toggle"><input type="checkbox" bind:checked={showTerrain}/>{language==='hu'?'Terep és lábazat':'Terrain and plinth'}</label>
+  {/if}
   {#if mode==='whole'}<label class="roof-toggle"><input type="checkbox" bind:checked={showRoof}/>{words.roof} · {roofs.length}
     {#if roofs.some(r=>r.estimated)}({roofs.filter(r=>r.estimated).length} {language==='hu'?'becsült':'estimated'}){/if}</label>{/if}
   {#if !schematic}<label class="roof-toggle">{language==='hu'?'Grafika':'Graphics'} <select aria-label={language==='hu'?'Grafikai minőség':'Graphics quality'} bind:value={quality}><option value="fast">{language==='hu'?'Gyors':'Fast'}</option><option value="visual">{language==='hu'?'Látvány':'Visual'}</option></select></label>{/if}

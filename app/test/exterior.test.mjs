@@ -1,0 +1,43 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {Group,Vector3,Raycaster} from 'three';
+import {exterior} from './exterior-fixture.mjs';
+import {coreBoundsOf} from '../src/model/building.ts';
+import {drawTerrain} from '../src/model/terrain-view.ts';
+import {terrainHeight,terrainFaces} from '../src/model/terrain.ts';
+import {toSite} from '../src/model/site.ts';
+import {parseSiteCommand,execute,readModel,writeSite} from '../server/site-commands.mjs';
+
+test('closed soil conceals the cellar from beneath, real cut and door stay open',()=>{
+  const b=exterior(),scene=new Group(),grade=drawTerrain(scene,b,true);
+  scene.updateMatrixWorld();
+  const ray=(p,d)=>new Raycaster(new Vector3(...p),new Vector3(...d)).intersectObject(scene);
+  assert.equal(ray([8,-10,2],[0,1,0])[0].object.name,'base');
+  assert.equal(ray([23,-1,2],[-1,0,0])[0].object.name,'soil');
+  assert.ok(ray([10.3,1,1.7],[0,-1,0]).length===0);
+  assert.ok(ray([10.3,-1.7,1.7],[-1,0,0]).every(h=>h.distance>1));
+  assert.equal(ray([10.3,-1.7,1.7],[1,0,0])[0].object.name,'retaining');
+  const heights=[12600,12350,12050,11750,11450,11150,10800,9600].map(y=>grade({x:4000,y}));
+  assert.ok(heights.every((z,i)=>!i||z>=heights[i-1]&&z-heights[i-1]<=250));
+  assert.equal(grade({x:14350,y:6700}),0);
+  assert.ok(Math.abs(grade({x:14350,y:6900}))<250);
+});
+test('plinth conforms to the exterior face and finish is independent of geometry',()=>{
+  const b=exterior(),site=toSite(b),core=coreBoundsOf(b);
+  assert.equal(core.width,10000);assert.equal(core.height,10000);
+  const finish={pattern:'stone',material:'Fieldstone',width:1200,height:800,color:'#b7ad92',angle:15};
+  const cmd={type:'setPlinthFinish',finish};
+  assert.throws(()=>parseSiteCommand({...cmd,finish:{...finish,angle:360}}));
+  const changed=readModel(writeSite(execute(site,parseSiteCommand(cmd))));
+  assert.deepEqual(changed.terrain.plinth,finish);
+  assert.deepEqual(coreBoundsOf(changed),core);
+  const root=new Group();drawTerrain(root,changed,false);
+  const mesh=root.getObjectByName('plinth'),pos=mesh.geometry.attributes.position;
+  assert.ok(mesh.material.normalMap&&mesh.material.map);
+  assert.equal(mesh.geometry.attributes.uv.count,pos.count);
+  const faces=terrainFaces(b.terrain);
+  assert.equal(Math.min(...Array.from({length:pos.count},(_,i)=>pos.getX(i))),core.x);
+  for(let i=0;i<pos.count;i++)if(pos.getY(i)!==0)
+    assert.ok(Math.abs(terrainHeight(faces,{x:pos.getX(i),y:pos.getZ(i)})-pos.getY(i))<.01);
+  assert.deepEqual(execute(site,{...cmd,finish:null}).terrain,b.terrain);
+});

@@ -10,6 +10,7 @@ export function materialOperations(obj,kind){
   const patch=obj({finish,start:offset,end:offset,bottom:offset,top:offset},['finish']);
   const list=items=>({type:'array',maxItems:32,items});
   return [
+    obj({type:kind('setPlinthFinish'),finish:nullable(finish)}),
     obj({type:kind('setWallFace'),levelId:text,wallId:text,side:text,patches:list(patch)}),
     obj({type:kind('setWallLayers'),levelId:text,wallId:text,layers:list(layer)}),
     obj({type:kind('setChimneyFinish'),id:text,finish:nullable(finish)}),

@@ -1,3 +1,7 @@
+import {Surfaces} from './materials/render.ts';
+import {facePoint} from './materials/geometry.ts';
+import {uv} from './materials/pattern.ts';
+import {allLevels} from './building.ts';
 import {vehicleModel} from './vehicles.ts';
 import * as T from 'three';
 import {displayRoomOutline,externalStairPlans,wallPolyline,wallsOf,type Building,type Point} from './building.ts';
@@ -80,12 +84,36 @@ function drawRegion(parent:T.Group,building:Building,t:Terrain,showObjects:boole
   const stairs=externalStairPlans(building,'ground').flatMap(s=>[positive(s.flight),positive(s.landing)]);
   holes.push(...stairs);
   const layers=[t,...t.surfaces].map(s=>({color:color(s.finish),vertices:[] as number[]}));
-  const skirt:number[]=[];
+  const skirt:number[]=[],courses:number[]=[],lining:number[]=[],soil:number[]=[],base:number[]=[];
+  const finish=t.plinth??{pattern:'stone',material:'Fieldstone',width:980,height:760,angle:0,color:'#ac967f',grout:12,relief:4};
+  const datum=Math.min(-500,...allLevels(building).map(l=>l.elevation),...faces.flat().map(p=>p.z))-500;
+  function vertical(out:number[],a:Point,b:Point,h:number,k:number,z:number){
+    out.push(a.x,h,a.y,b.x,k,b.y,a.x,z,a.y,b.x,k,b.y,b.x,z,b.y,a.x,z,a.y);
+  }
+  for(const [a,b] of edges(t.boundary))vertical(soil,a,b,a.z,b.z,datum);
+  const cuts=externalStairPlans(building,'ground').flatMap(s=>{
+    const [a,b,c,d]=s.flight;
+    // Leave the doorway and the internal landing-to-flight seam open.
+    const outside=[[a,b],[b,c],[c,d],...edges(s.landing).slice(1).filter(([u,v])=>
+      !(cross(a,d,u)===0&&cross(a,d,v)===0))];
+    return outside.map(([a,b])=>({a,b,z:s.elevation}));
+  });
   const walls=floors.flatMap(f=>wallsOf(f).filter(w=>w.roomIds.length===1).flatMap(w=>{
     const ps=wallPolyline(w);
-    return ps.slice(1).map((p,i)=>[ps[i],p]);
+    const outer=ps.map((_,i)=>facePoint(f,w,'outside',w.length*i/(ps.length-1)));
+    if(!w.curve){
+      const dx=(w.b.x-w.a.x)/w.length,dy=(w.b.y-w.a.y)/w.length;
+      for(const [i,sign] of [[0,-1],[outer.length-1,1]]){
+        const p=ps[i];
+        const meetsArc=wallsOf(f).some(q=>q.curve&&[q.a,q.b].some(v=>v.x===p.x&&v.y===p.y));
+        if(!meetsArc){outer[i].x+=sign*dx*w.thickness/2;outer[i].y+=sign*dy*w.thickness/2;}
+      }
+    }
+    return outer.slice(1).map((b,i)=>({a:outer[i],b,z:undefined}));
   }));
   for(const face of faces){
+    // Downward winding leaves the floor and stairwell open from above.
+    for(const p of face)base.push(p.x,datum,p.y);
     let pieces:Point[][]=[face];
     for(const hole of holes)pieces=pieces.flatMap(p=>partition(p,hole).outside);
     function paint(poly:Point[],index:number){
@@ -98,7 +126,7 @@ function drawRegion(parent:T.Group,building:Building,t:Terrain,showObjects:boole
       t.surfaces.forEach((s,i)=>paint(partition(piece,positive(s.outline)).inside,i+1));
     }
     // Clip each exterior wall to this plane and split where grade crosses zero.
-    for(const [a,b] of walls){
+    for(const {a,b,z} of [...walls,...cuts]){
       let lo=0,hi=1;
       for(const [u,v] of edges(face)){
         const x=cross(u,v,a),y=cross(u,v,b);
@@ -109,19 +137,23 @@ function drawRegion(parent:T.Group,building:Building,t:Terrain,showObjects:boole
       if(hi<=lo)continue;
       let p=mix(a,b,lo),q=mix(a,b,hi);
       const h=elevation(face,p),k=elevation(face,q);
+      if(z!==undefined){vertical(lining,p,q,h,k,z);continue;}
       if(h>=0&&k>=0)continue;
       if(h>0)p=mix(p,q,h/(h-k));
       if(k>0)q=mix(p,q,h/(h-k));
-      skirt.push(p.x,0,p.y,q.x,0,q.y,p.x,elevation(face,p),p.y,
-        q.x,0,q.y,q.x,elevation(face,q),q.y,p.x,elevation(face,p),p.y);
+      const along=(v:Point)=>Math.hypot(v.x-a.x,v.y-a.y)+('u' in a?Number(a.u):0);
+      for(const [v,height] of [[p,0],[q,0],[p,elevation(face,p)],[q,0],[q,elevation(face,q)],[p,elevation(face,p)]] as const){
+        skirt.push(v.x,height,v.y);courses.push(...uv(finish,along(v),height));
+      }
     }
   }
-  function mesh(vertices:number[],color:string,index:number,side:T.Side){
+  function mesh(vertices:number[],color:string,index:number,side:T.Side,name='surface'){
     if(!vertices.length)return;
     const geometry=new T.BufferGeometry();
     geometry.setAttribute('position',new T.Float32BufferAttribute(vertices,3));geometry.computeVertexNormals();
-    const material=new T.MeshStandardMaterial({color,side,polygonOffset:index>0,polygonOffsetFactor:-1,polygonOffsetUnits:-index});
-    const surface=new T.Mesh(geometry,material);surface.renderOrder=index;root.add(surface);
+    if(name==='plinth')geometry.setAttribute('uv',new T.Float32BufferAttribute(courses,2));
+    const material=name==='plinth'?new Surfaces().material(finish,1):new T.MeshStandardMaterial({color,side,polygonOffset:index>0,polygonOffsetFactor:-1,polygonOffsetUnits:-index});
+    const surface=new T.Mesh(geometry,material);surface.name=name;surface.renderOrder=index;root.add(surface);
   }
   for(const [i,s] of t.surfaces.entries()){
     if(s.elevation===undefined)continue;
@@ -130,11 +162,14 @@ function drawRegion(parent:T.Group,building:Building,t:Terrain,showObjects:boole
     for(let j=2;j<poly.length;j++)for(const p of [poly[0],poly[j],poly[j-1]])vertices.push(p.x,top,p.y);
     for(const [a,b] of edges(poly)){
       const low=Math.min(top-100,terrainHeight(faces,a)!,terrainHeight(faces,b)!);
-      skirt.push(a.x,top,a.y,b.x,top,b.y,b.x,low,b.y,a.x,top,a.y,b.x,low,b.y,a.x,low,a.y);
+      lining.push(a.x,top,a.y,b.x,top,b.y,b.x,low,b.y,a.x,top,a.y,b.x,low,b.y,a.x,low,a.y);
     }
   }
   layers.forEach((l,i)=>mesh(l.vertices,l.color,i,T.FrontSide));
-  mesh(skirt,'#938b81',0,T.DoubleSide);
+  mesh(skirt,'#938b81',0,T.DoubleSide,'plinth');
+  mesh(lining,'#968c80',0,T.DoubleSide,'retaining');
+  mesh(soil,'#846c54',0,T.DoubleSide,'soil');
+  mesh(base,'#715b47',0,T.FrontSide,'base');
   if(showObjects)for(const o of t.objects)furniture(root,o,terrainHeight(faces,o)!);
   const slabs=t.surfaces.filter(s=>s.elevation!==undefined).map(s=>({z:s.elevation!,polygon:positive(s.outline)}));
   return (p:Point)=>{

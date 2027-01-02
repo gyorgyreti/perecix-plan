@@ -201,7 +201,7 @@ export class ThreePlanView{
       for(const d of services.devices.filter(d=>!objects.some(o=>o.item.link?.systemId===d.systemId&&o.item.link.deviceId===d.device.id))){const point=pos(d.position),mat=new T.MeshBasicMaterial({color:['power','lighting','data'].includes(d.systemKind)?0x7752c2:0xbd5937,depthTest:false,depthWrite:false,transparent:true,opacity:d.device.estimated?.6:1});const box=this.box(root,.22,.22,.22,point.x,point.y,point.z,mat);box.renderOrder=11;}
     }
   }
-  setWholeModel(building:Building,showRoof=true,showObjects=true){
+  setWholeModel(building:Building,showRoof=true,showObjects=true,showTerrain=true){
     if(this.disposed)return;
     const first=!this.whole;
     if(this.model){this.scene.remove(this.model);this.disposeObject(this.model);}
@@ -215,7 +215,7 @@ export class ThreePlanView{
       this.populateFloor(group,floor,[],attic,{routes:[],devices:[]},false,new Map(),true,objects,ladderDoor);
       if(this.ceiling)this.ceiling.visible=false;
     };
-    drawTerrain(site,building,showObjects);
+    if(showTerrain)drawTerrain(site,building,showObjects);
     this.drawSiteStairs(site,building,false);
     this.drawChimneys(site,chimneyView(building));
     for(const structure of model.buildings){
