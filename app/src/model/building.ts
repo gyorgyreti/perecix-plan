@@ -1,3 +1,4 @@
+import {validateConstruction,type Construction} from './materials/composites.ts';
 import {stairPlans,type Staircase} from './staircase.ts';
 import {validateBalconies,type Balcony} from './platform.ts';
 import {checkRoof,type Roof} from './site.ts';
@@ -17,7 +18,7 @@ export type OpeningOperation =
   | {type:'asymmetric-double';passiveSide:'left'|'right';passiveWidth:number;passiveOpenable:boolean;passiveHandle:boolean;direction:'inward';view:'outside'};
 export type Opening = {opensInto?:string; id: string; wallId: string; kind: 'door' | 'window' | 'passage'; offset: number; width: number; sill: number; height: number; documents?:OpeningDocument[]; operation?:OpeningOperation; framePosition?:'exterior-face'|'center' };
 type WallSpec={wallId:string;thickness:number;category:'interior'|'exterior'|'party'};
-export type Building = {staircases?:Staircase[];balconies?:Balcony[];wallSpecs?:WallSpec[]; materials?:Treatment[]; terrain?:Terrain; schema: 1; roofs?:Roof[]; rooms: Room[]; openings: Opening[]; wallThickness: number; wallHeight: number; exteriorWallThickness?: number; levels?: Level[]; accesses?: AtticAccess[]; bays?: CurvedBay[]; services?:ServiceSystem[]; outbuildings?:Outbuilding[]; externalStairs?:ExternalStair[]; objects?:ObjectInstance[];chimneys?:Chimney[] };
+export type Building = {construction?:Construction;staircases?:Staircase[];balconies?:Balcony[];wallSpecs?:WallSpec[]; materials?:Treatment[]; terrain?:Terrain; schema: 1; roofs?:Roof[]; rooms: Room[]; openings: Opening[]; wallThickness: number; wallHeight: number; exteriorWallThickness?: number; levels?: Level[]; accesses?: AtticAccess[]; bays?: CurvedBay[]; services?:ServiceSystem[]; outbuildings?:Outbuilding[]; externalStairs?:ExternalStair[]; objects?:ObjectInstance[];chimneys?:Chimney[] };
 // Compatibility projection for the original viewer and command vocabulary.
 export type LevelKind='attic'|'basement'|'storey'|'garage';
 export type Level = {buildingId?:string;id:string; name:string; kind:LevelKind; elevation:number; floor:Building; elevationEstimated?:boolean};
@@ -301,6 +302,7 @@ export function validate(building: Building,minimumHeight=1800): void {
   validateBalconies(building);
   if(building.terrain!==undefined)validateTerrain(building.terrain);
   stairPlans(building);
+  validateConstruction(building);
   if(building.chimneys!==undefined){
     requireValid(Array.isArray(building.chimneys)&&building.chimneys.length<=30);
     const used=new Set<string>();
@@ -579,7 +581,7 @@ export function applyCommand(building: Building, command: Command,minimumHeight=
       if(!next.levels.length)delete next.levels;
       break;
     }
-    case 'setFloorFinish': case 'setWallFace': case 'setWallLayers': setMaterial(next,command);break;
+    case 'setCeilingFinish': case 'setFloorFinish': case 'setWallFace': case 'setWallLayers': setMaterial(next,command);break;
     case 'exteriorWallThickness':next.exteriorWallThickness=command.thickness;break;
     case 'wallDimensions': next.wallThickness=command.thickness; next.wallHeight=command.height;  break;
     default: throw new Error('invalid-command');
@@ -587,7 +589,7 @@ export function applyCommand(building: Building, command: Command,minimumHeight=
   validate(next,minimumHeight);
   // Never silently move a shared wall's opening to a different wall as the topology changes.
   const before=wallsOf(building),after=wallsOf(next);
-  const treated=(next.materials??[]).filter(t=>t.type!=='setFloorFinish');
+  const treated=(next.materials??[]).filter(t=>'wallId' in t);
   for (const o of [...next.openings,...treated,...(next.wallSpecs??[])]) {
     const old=before.find(w=>w.id===o.wallId), updated=after.find(w=>w.id===o.wallId);
     if (old) {
@@ -612,6 +614,7 @@ export function decode(text: string,minimumHeight=1800): Building {
       ...(atticLevel?{atticLevel:{id:atticLevel.id,name:atticLevel.name,kind:atticLevel.kind,elevation:atticLevel.elevation,
         ...(atticLevel.elevationEstimated===undefined?{}:{elevationEstimated:atticLevel.elevationEstimated}),floor:decode(JSON.stringify(atticLevel.floor))}}:{}),floor:decode(JSON.stringify(floor)),dimensionsEstimated,...(attic?{attic:clone(attic)}:{})}))}),
     ...(input.services===undefined?{}:{services:clone(input.services)}),
+    ...(input.construction===undefined?{}:{construction:clone(input.construction)}),
     ...(input.staircases===undefined?{}:{staircases:clone(input.staircases)}),
     ...(input.balconies===undefined?{}:{balconies:clone(input.balconies)}),
     ...(input.terrain===undefined?{}:{terrain:clone(input.terrain)}),

@@ -10,6 +10,7 @@ export type Layer={material:string|null; role:string|null; thickness:number|null
 export type Treatment=
   | {type:'setWallFace'; wallId:string; side:string; patches:Patch[]}
   | {type:'setWallLayers'; wallId:string; layers:Layer[]}
+  | {type:'setCeilingFinish'; roomId:string; finish:Finish|null}
   | {type:'setFloorFinish'; roomId:string; finish:Finish|null};
 export type MaterialCommand=Treatment & {levelId:string};
 
@@ -29,11 +30,11 @@ export function validateFinish(f:Finish){
   check([f.width,f.height].every(n=>mm(n)&&n>=10&&n<=20000)&&Number.isInteger(f.angle)&&f.angle>=0&&f.angle<360);
 }
 function key(t:Treatment){
-  return JSON.stringify([t.type,t.type==='setFloorFinish'?t.roomId:t.wallId,t.type==='setWallFace'?t.side:null]);
+  return JSON.stringify([t.type,'roomId' in t?t.roomId:t.wallId,t.type==='setWallFace'?t.side:null]);
 }
 function validateShape(t:Treatment){
   check(t&&typeof t==='object');
-  if(t.type==='setFloorFinish'){
+  if(t.type==='setFloorFinish'||t.type==='setCeilingFinish'){
     fields(t,['type','roomId','finish']);
     check(label(t.roomId));
     if(t.finish!==null)validateFinish(t.finish);
@@ -61,7 +62,7 @@ function validateShape(t:Treatment){
   }
 }
 function empty(t:Treatment){
-  return t.type==='setFloorFinish'?!t.finish:t.type==='setWallFace'?!t.patches.length:!t.layers.length;
+  return 'roomId' in t?!t.finish:t.type==='setWallFace'?!t.patches.length:!t.layers.length;
 }
 export function parseMaterial(c:MaterialCommand){
   const {levelId,...t}=c;
@@ -86,7 +87,7 @@ export function validateMaterials(b:Building,walls:Map<string,Wall>){
     validateShape(t);
     check(!empty(t)&&!seen.has(key(t)));
     seen.add(key(t));
-    if(t.type==='setFloorFinish'){
+    if(t.type==='setFloorFinish'||t.type==='setCeilingFinish'){
       check(b.rooms.some(r=>r.id===t.roomId));
       continue;
     }

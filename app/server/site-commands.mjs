@@ -1,3 +1,4 @@
+import {changeConstruction} from './construction.mjs';
 import {validateFinish} from '../src/model/materials/model.ts';
 import {isDeepStrictEqual} from 'node:util';
 import {annexAtticLevel,applyCommand,decode,validate} from '../src/model/building.ts';
@@ -21,6 +22,12 @@ export function parseSiteCommand(c){
       check(Array.isArray(c.items)&&c.items.length>0&&c.items.length<=250);
       for(const item of c.items){check(item?.type==='addObject');parseCommand(item);}
       break;
+    case 'upsertBuildingMaterial':fields('material');check(c.material?.id);break;
+    case 'upsertComposite':fields('composite');check(c.composite?.id);break;
+    case 'assignComposite':
+      fields('target','selection');
+      check(c.target?.kind&&c.target?.owner&&c.target?.id&&Object.keys(c.target).length===3);
+      check(c.selection===null||c.selection?.typeId&&!Object.hasOwn(c.selection,'target'));break;
     case 'setPlinthFinish':
       fields('finish');if(c.finish!==null)validateFinish(c.finish);break;
     case 'upsertStaircase':fields('staircase');check(c.staircase?.id);break;
@@ -94,6 +101,8 @@ export function execute(site,c){
       view.objects=applyObjectGroup(view,c.items);
       return toSite(view);
     }
+    case 'upsertBuildingMaterial':case 'upsertComposite':case 'assignComposite':
+      changeConstruction(site,c);break;
     case 'setPlinthFinish':
       check(site.terrain);
       if(c.finish===null)delete site.terrain.plinth;else site.terrain.plinth=c.finish;

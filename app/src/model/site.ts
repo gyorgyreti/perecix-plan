@@ -8,7 +8,7 @@ type Floor=Pick<Building,'schema'|'rooms'|'openings'|'wallHeight'|'wallThickness
 type SiteLevel=Omit<Level,'floor'|'kind'|'buildingId'>&{kind:Level['kind']|'ground';floor:Floor};
 type Ladder={levelId:string;doorId:string;width:number;gableRise:number;estimated:boolean};
 type Structure={id:string;name:string;dimensionsEstimated?:boolean;levels:SiteLevel[];roofs:Roof[];ladder?:Ladder};
-export type Site=Pick<Building,'staircases'|'balconies'|'terrain'|'services'|'objects'|'accesses'|'chimneys'|'externalStairs'>&{schema:2;buildings:Structure[]};
+export type Site=Pick<Building,'construction'|'staircases'|'balconies'|'terrain'|'services'|'objects'|'accesses'|'chimneys'|'externalStairs'>&{schema:2;buildings:Structure[]};
 
 export function roofRise(r:Roof){
   return r.rise??Math.tan(r.pitchDegrees!*Math.PI/180)*((r.ridgeAxis==='y'?r.width:r.depth)/2+r.overhang);
@@ -92,7 +92,7 @@ function legacyRoof(floor:Building,eaveElevation:number,attic?:AnnexAttic):Roof[
 
 // The compatibility view exists only at the API boundary. Persist each floor once.
 export function toSite(b:Building):Site{
-  const {levels=[],outbuildings=[],staircases,balconies,terrain,services,objects,accesses,chimneys,externalStairs,roofs,...floor}=b;
+  const {levels=[],outbuildings=[],construction,staircases,balconies,terrain,services,objects,accesses,chimneys,externalStairs,roofs,...floor}=b;
   const owned=(id?:string)=>levels.filter(l=>l.buildingId===id).map(({buildingId,...l})=>l);
   const main=owned();
   const top=main.find(l=>l.kind==='attic')??main.filter(l=>l.elevation>0).sort((a,b)=>b.elevation-a.elevation)[0];
@@ -107,7 +107,7 @@ export function toSite(b:Building):Site{
         levelId:o.attic.id,doorId:o.attic.doorId,width:o.attic.ladderWidth,gableRise:o.attic.rise,estimated:o.attic.dimensionsEstimated
       }:undefined});
   }
-  return {schema:2,buildings,staircases,balconies,terrain,services,objects,accesses,chimneys,externalStairs};
+  return {schema:2,buildings,construction,staircases,balconies,terrain,services,objects,accesses,chimneys,externalStairs};
 }
 
 export function projectView(site:Site):Building{

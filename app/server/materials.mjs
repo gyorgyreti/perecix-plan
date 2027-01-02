@@ -14,6 +14,7 @@ export function materialOperations(obj,kind){
     obj({type:kind('setWallFace'),levelId:text,wallId:text,side:text,patches:list(patch)}),
     obj({type:kind('setWallLayers'),levelId:text,wallId:text,layers:list(layer)}),
     obj({type:kind('setChimneyFinish'),id:text,finish:nullable(finish)}),
+    obj({type:kind('setCeilingFinish'),levelId:text,roomId:text,finish:nullable(finish)}),
     obj({type:kind('setFloorFinish'),levelId:text,roomId:text,finish:nullable(finish)})
   ];
 }
