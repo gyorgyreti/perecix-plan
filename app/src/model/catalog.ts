@@ -5,6 +5,7 @@ type Frame = {material?:typeof materials[number];frameWidth:number; frameDepth:n
 export type CatalogOperation = Frame & (
   | {type:'fixed'; columns:number; rows:number}
   | {type:'garage';slats:number}
+  | {type:'wood-slider';slideSide:'left'|'right';mountSide:'positive'|'negative';material:'wood'}
   | {type:'sliding';slideSide:'left'|'right'}
   | {type:'side-hung';glazed?:boolean; direction:'inward'|'outward'; view:'inside'; hingeSide:'left'|'right'; sashWidth:number; handleHeight:number}
   | {type:'tilt'; direction:'inward'; view:'inside'; sashWidth:number}
@@ -23,7 +24,11 @@ export function validCatalogShape(op:Record<string,unknown>){
     keys.push('material');
   }
   if(op.type==='garage')keys.push('slats');
-  else if(op.type==='sliding'){
+  else if(op.type==='sliding'||op.type==='wood-slider'){
+    if(op.type==='wood-slider'){
+      if(op.material!=='wood'||!['positive','negative'].includes(String(op.mountSide))||typeof op.mountSide!=='string')return false;
+      keys.push('mountSide');
+    }
     if(op.slideSide!=='left'&&op.slideSide!=='right')return false;
     keys.push('slideSide');
   }
@@ -51,6 +56,8 @@ export function validCatalogShape(op:Record<string,unknown>){
 
 export function fitsOpening(op:CatalogOperation,o:Opening,w:Wall){
   if(!validCatalogShape(op)||w.curve||op.frameDepth>w.thickness)return false;
+  if(op.type==='wood-slider')return o.kind==='door'&&w.roomIds.length===2&&
+    (op.slideSide==='right'?w.length-o.offset-o.width:o.offset)>=o.width;
   if(op.type==='garage'||op.type==='sliding')return o.kind==='door'&&o.width-2*op.frameWidth>=600&&o.height-op.frameWidth>=500;
   if(op.type==='side-hung'&&op.glazed!==undefined&&o.kind!=='door')return false;
   if(o.kind!=='window'&&!(o.kind==='door'&&op.type==='side-hung'))return false;
@@ -65,4 +72,15 @@ export function fitsOpening(op:CatalogOperation,o:Opening,w:Wall){
 export function divisions(span:number,count:number,bar:number){
   const pitch=(span-bar)/count;
   return Array.from({length:count-1},(_,i)=>bar/2+(i+1)*pitch);
+}
+
+export function sliderPose(w:Wall,o:Opening,progress:number){
+  const op=o.operation;
+  if(op?.type!=='wood-slider')throw Error('invalid-slider');
+  const direction=op.slideSide==='right'?1:-1,side=op.mountSide==='positive'?1:-1;
+  const x=direction*progress*o.width;
+  const y=side*((w.thickness+op.frameDepth)/2+10+Math.max(0,...Object.values(w.lining??{})));
+  const c=(w.b.x-w.a.x)/w.length,s=(w.b.y-w.a.y)/w.length;
+  const end=(u:number)=>({x:w.a.x+(o.offset+u)*c-y*s,y:w.a.y+(o.offset+u)*s+y*c});
+  return {x,y,direction,side,a:end(x),b:end(x+o.width)};
 }

@@ -15,5 +15,6 @@ export const templates=[
     {kind:'door',operation:{...pair,passiveWidth:700,passiveHandle:true}},
     {kind:'door',operation:{...example,type:'garage',slats:14}},
     {kind:'door',operation:{...single,handleHeight:1000,glazed:true}},
-    {kind:'door',operation:{...example,type:'sliding',slideSide:'right'}}
+    {kind:'door',operation:{...example,type:'sliding',slideSide:'right'}},
+    {kind:'door',operation:{type:'wood-slider',material:'wood',color:'#9b623e',frameWidth:40,frameDepth:40,slideSide:'right',mountSide:'positive'}}
   ] as const;

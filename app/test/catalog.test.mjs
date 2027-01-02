@@ -11,6 +11,7 @@ const single=catalog.templates.find(t=>t.kind==='window'&&t.operation.type==='si
 test('all catalog templates can be inserted and round trip',()=>{
   for(const template of catalog.templates){
     const opening={...template,id:'unit',wallId:'room-1:north',offset:0,width:1400,height:2100,sill:0};
+    if(template.operation?.type==='wood-slider'){assert.throws(()=>applyCommand(model,parseCommand({type:'addOpening',opening})));continue;}
     const next=applyCommand(model,parseCommand({type:'addOpening',opening}));
     assert.deepEqual(decode(encode(next)),next);
   }
@@ -58,4 +59,23 @@ test('document links never certify a generic or modified object',()=>{
   for(const patch of [{officialUrl:'file:///example'},{officialUrl:'https://a:b@example.org'},{range:{...doc.range,maxWidth:1}},
     {sha256:'bad'},{verified:true},{kind:'other'},{variantId:''}])
     assert.throws(()=>openingPreview({...input,documents:[{...doc,...patch}]}));
+});
+
+import {sliderPose} from '../src/model/catalog.ts';
+import {leafObstacle,circleHits} from '../src/model/scene-geometry.ts';
+test('solid wood panel clears a full shared cut and tracks both faces during travel',()=>{
+  for(const slideSide of ['left','right'])for(const mountSide of ['positive','negative']){
+    const sample=openingExamples().at(-1);
+    Object.assign(sample.operation,{slideSide,mountSide});
+    const {building,opening:o}=openingPreview(sample,100),w=wallsOf(building).find(w=>w.id===o.wallId);
+    assert.deepEqual([o.width,o.height],[800,2100]);
+    if(slideSide==='right')assert.equal(o.offset,100);
+    assert.deepEqual(decode(encode(building)),building);
+    for(const t of [0,.5,1]){
+      const p=sliderPose(w,o,t),barrier=leafObstacle(p.a,p.b,40);
+      assert.equal(Math.sign(p.y),mountSide==='positive'?1:-1);
+      assert.equal(circleHits({x:o.offset+(slideSide==='right'?600:200),y:p.y},50,barrier),t<1);
+    }
+    assert.throws(()=>applyCommand(building,{type:'updateOpening',id:o.id,patch:{operation:{...o.operation,slideSide:slideSide==='left'?'right':'left'}}}));
+  }
 });

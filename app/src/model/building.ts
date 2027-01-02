@@ -238,7 +238,7 @@ export function openingFrame(building:Building,w:Wall,o:Opening,frameDepth=0):{a
   return {a:shift(pointAlong(w,o.offset)),b:shift(pointAlong(w,o.offset+o.width))};
 }
 export function openingLeaves(building:Building,w:Wall,o:Opening,frameDepth=0):{hinge:Point;latch:Point;tip:Point;sweep:number;passive:boolean}[]{
-  const op=o.operation;if(!op||op.type==='garage'||op.type==='sliding'||op.type==='fixed'||op.type==='tilt')return [];
+  const op=o.operation;if(!op||op.type==='wood-slider'||op.type==='garage'||op.type==='sliding'||op.type==='fixed'||op.type==='tilt')return [];
   const n=inwardNormal(building,w),{a,b}=openingFrame(building,w,o,frameDepth);
   if(o.opensInto&&o.opensInto!==w.roomIds[0]){n.x*=-1;n.y*=-1;}
   if(op.type==='side-hung'){
@@ -445,9 +445,13 @@ export function validate(building: Building,minimumHeight=1800): void {
       o.operation?.type==='side-hung'&&o.operation.direction==='inward');
     if(o.operation!==undefined){
       const op=o.operation;
-      requireValid(op&&typeof op==='object'&&(w?.roomIds.length===1||o.opensInto!==undefined));
+      requireValid(op&&typeof op==='object'&&(w?.roomIds.length===1||o.opensInto!==undefined||op.type==='wood-slider'));
       if('frameDepth' in op){
         requireValid(fitsOpening(op,o,w!));
+        if(op.type==='wood-slider'){
+          const start=o.offset+(op.slideSide==='right'?o.width:-o.width);
+          requireValid(!building.openings.some(other=>other!==o&&other.wallId===o.wallId&&overlap(start,start+o.width,other.offset,other.offset+other.width)>0));
+        }
       }else{
       requireValid(op.direction==='inward'&&!('frameDepth' in op));
       if(op.type==='tilt-turn')requireValid(o.kind==='window'&&op.view==='inside'&&(op.hingeSide==='left'||op.hingeSide==='right'));

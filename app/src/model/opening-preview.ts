@@ -1,11 +1,11 @@
-import {applyCommand,type Opening,type Building} from './building.ts';
+import {wallsOf,applyCommand,type Opening,type Building} from './building.ts';
 import {parseCommand} from './commands.ts';
 import {templates} from './opening-templates.ts';
 import {documentStatus} from './opening-documents.ts';
 
 export type PreviewInput=Omit<Opening,'id'|'offset'|'wallId'>;
 export function openingExamples():PreviewInput[]{
-  return templates.map(t=>({...structuredClone(t),width:t.kind==='door'&&t.operation.type==='garage'?3000:t.kind==='door'&&t.operation.type==='sliding'?2000:1400,height:t.kind==='window'?1200:2100,sill:t.kind==='window'?900:0}));
+  return templates.map(t=>({...structuredClone(t),width:t.kind==='door'&&t.operation.type==='wood-slider'?800:t.kind==='door'&&t.operation.type==='garage'?3000:t.kind==='door'&&t.operation.type==='sliding'?2000:1400,height:t.kind==='window'?1200:2100,sill:t.kind==='window'?900:0}));
 }
 
 // Equal panes. Each clear pane must fit the supplied limit after subtracting jambs and mullions.
@@ -27,6 +27,13 @@ export function openingPreview(input:PreviewInput,wallThickness=300,maxPaneWidth
   }
   const fixture:Building={schema:1,wallThickness,wallHeight:Math.max(2700,opening.height+opening.sill+200),
     rooms:[{id:'fixture',name:'',x:0,y:0,width:opening.width+1000,depth:3000}],openings:[]};
+  if(opening.operation?.type==='wood-slider'){
+    const room=fixture.rooms[0];
+    room.width=opening.width*2+1000;
+    fixture.rooms.push({...room,id:'adjacent',y:-room.depth});
+    opening.wallId=wallsOf(fixture).find(w=>w.roomIds.length===2)!.id;
+    opening.offset=opening.operation.slideSide==='right'?100:room.width-opening.width-100;
+  }
   const building=applyCommand(fixture,parseCommand({type:'addOpening',opening}));
   return {building,opening,status:documentStatus(opening),
     documents:(opening.documents??[]).map(document=>({document,status:documentStatus(opening,document)}))};

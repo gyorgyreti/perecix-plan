@@ -9,7 +9,7 @@
   import {skinBoundary} from './model/materials/geometry';
   import {floorFinish} from './model/materials/model';
   import TerrainPlan from "./TerrainPlan.svelte";
-  import { divisions } from './model/catalog';
+  import { sliderPose, divisions } from './model/catalog';
   import { outerBoundsOf, wallsOf, pointAlong, wallPath, wallStrokePaths, roomNetArea, netRoomDimensions, displayRoomOutline, roomLabelBox, openingFrame, openingLeaves, type AtticAccess, type Building,type ChimneyView,annexLadderPlans, externalStairPlans } from './model/building';
   import {avoidFurniture,roomAnnotation,dimensionGeometry,clearRoomFaces,faceDimension,arrangeDimensions,textBox,wallLabelObstacles,defaultAnnotations,type AnnotationOptions,type DimensionSpec} from './model/annotations';
   import {kindLabel,routeColor,type ServiceView} from './model/services';
@@ -156,9 +156,18 @@
         {const profile=$derived(o.operation)}
         {const ends=$derived(openingFrame(building,w,o))}
         <g transform={`translate(${ends.a.x} ${ends.a.y}) rotate(${Math.atan2(ends.b.y-ends.a.y,ends.b.x-ends.a.x)*180/Math.PI})`} fill={profile.color} pointer-events="none">
+          {#if profile.type==='wood-slider'}
+            {const pose=$derived(sliderPose(w,o,1))}
+            <g transform={`translate(0 ${pose.y})`}>
+              <rect width={o.width} height={profile.frameDepth} y={-profile.frameDepth/2}/>
+              <rect x={pose.x} width={o.width} height={profile.frameDepth} y={-profile.frameDepth/2} fill="none" stroke={profile.color} stroke-width="12" stroke-dasharray="50 25"/>
+              <path transform={`translate(${o.width/2} ${pose.side*130}) scale(${pose.direction} 1)`} d="M-150 0H150L80 -50M150 0L80 50" fill="none" stroke={profile.color} stroke-width="20"/>
+            </g>
+          {:else}
           {#each [profile.frameWidth/2,...divisions(o.width,profile.type==='fixed'?profile.columns:1,profile.frameWidth),o.width-profile.frameWidth/2] as x}
             <rect x={x-profile.frameWidth/2} y={-profile.frameDepth/2} width={profile.frameWidth} height={profile.frameDepth}/>
           {/each}
+          {/if}
           {#if profile.type==='garage'}
             <rect x={profile.frameWidth} y="-35" width={o.width-2*profile.frameWidth} height="70"/>
             <path d={`M0 120H${o.width}`} stroke={profile.color} stroke-width="20" stroke-dasharray="75 35"/>

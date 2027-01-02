@@ -79,7 +79,7 @@ const room=obj({id:str,name:str,x:integer,y:integer,width:integer,depth:integer}
 const patch=obj({name:str,x:integer,y:integer,width:integer,depth:integer},[]);
 const side={enum:['left','right']};
 const operation={oneOf:[
-  ...operations.map(fields=>obj(fields,Object.keys(fields).filter(k=>k!=='material'&&k!=='glazed'))),
+  ...operations.map(fields=>obj(fields,Object.keys(fields).filter(k=>(k!=='material'||fields.type.const==='wood-slider')&&k!=='glazed'))),
   obj({type:kind('tilt-turn'),hingeSide:side,direction:kind('inward'),view:kind('inside')}),
   obj({type:kind('double-casement'),direction:kind('inward'),view:kind('inside'),handles:kind('both')}),
   obj({type:kind('asymmetric-double'),passiveSide:side,passiveWidth:integer,passiveOpenable:{type:'boolean'},passiveHandle:{type:'boolean'},direction:kind('inward'),view:kind('outside')})

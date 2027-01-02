@@ -6,11 +6,11 @@
   import {defaultAnnotations} from './model/annotations';
   import FloorPlan from './FloorPlan.svelte';
   import {ThreePlanView} from './model/three-view';
-  const names=['Falnyílás|Passage','Egyszárnyú ajtó|Single door','Aszimmetrikus kétszárnyú ajtó|Asymmetric double door','Fix ablak|Fixed window','Osztott fix ablak|Divided fixed window','Oldalnyíló ablak|Side-hung window','Bukó ablak|Tilt window','Bukó-nyíló ablak|Tilt-turn window','Kétszárnyú ablak|Double casement','Kétszárnyú ajtó|Double door','Garázskapu|Garage shutter','Üvegezett teraszajtó|Glazed patio door','Tolóajtó|Sliding door'];
+  const names=['Falnyílás|Passage','Egyszárnyú ajtó|Single door','Aszimmetrikus kétszárnyú ajtó|Asymmetric double door','Fix ablak|Fixed window','Osztott fix ablak|Divided fixed window','Oldalnyíló ablak|Side-hung window','Bukó ablak|Tilt window','Bukó-nyíló ablak|Tilt-turn window','Kétszárnyú ablak|Double casement','Kétszárnyú ajtó|Double door','Garázskapu|Garage shutter','Üvegezett teraszajtó|Glazed patio door','Tolóajtó|Sliding door','Beltéri fa tolóajtó|Interior wood slider'];
   let en=$state(localStorage.getItem("lab-language")==="en"),index=$state(1),input=$state<PreviewInput>(openingExamples()[1]),thickness=$state(300),maxPane=$state(0),host:HTMLDivElement,controller:ThreePlanView|null=null;
   let message=$state(''),query=$state(''),docTitle=$state(''),docUrl=$state(''),product=$state(''),version=$state(''),variant=$state('');
   const t=(s:string)=>s.split('|')[en?1:0]??s;
-  const optionLabel=(value:string)=>t(({left:'Bal|Left',right:'Jobb|Right',inward:'Befelé|Inward',outward:'Kifelé|Outward',
+  const optionLabel=(value:string)=>t(({positive:'Pozitív (+)|Positive (+)',negative:'Negatív (−)|Negative (−)',left:'Bal|Left',right:'Jobb|Right',inward:'Befelé|Inward',outward:'Kifelé|Outward',
     wood:'Fa|Wood',aluminium:'Alumínium|Aluminium',pvc:'PVC'} as Record<string,string>)[value]??value);
   let op=$derived(input.operation);
   let result=$derived.by(()=>{try{return {preview:openingPreview($state.snapshot(input),thickness,maxPane>0&&op?.type==='fixed'?maxPane:undefined),error:''}}catch(e){return {preview:null,error:String((e as Error).message)}}});
@@ -55,11 +55,11 @@
     <label>{t('Falvastagság|Wall thickness')} (mm)<input type="number" min="50" max="1000" bind:value={thickness}/></label>
     {#if op}
       {#each Object.entries(op).filter(([k])=>k!=='type'&&k!=='view') as [key,value]}
-        <label>{({slats:t('Lamellák|Slats'),slideSide:t('Tolásirány|Slide direction'),glazed:t('Üvegezett|Glazed'),frameWidth:t('Tokszélesség|Frame width'),frameDepth:t('Tokmélység|Frame depth'),color:t('Szín|Colour'),material:t('Anyag|Material'),sashWidth:t('Szárnyprofil|Sash profile'),columns:t('Oszlopok|Columns'),rows:t('Sorok|Rows'),handleHeight:t('Kilincsmagasság|Handle height'),hingeSide:t('Pánt oldala|Hinge side'),direction:t('Nyitásirány|Swing'),passiveSide:t('Passzív oldal|Passive side'),passiveWidth:t('Passzív szárny szélessége|Passive width'),passiveOpenable:t('Passzív szárny nyitható|Passive leaf opens'),passiveHandle:t('Passzív kilincs|Passive handle'),handles:t('Kilincsek|Handles')} as Record<string,string>)[key]??key}
+        <label>{({mountSide:t('Szerelési oldal|Mount side'),slats:t('Lamellák|Slats'),slideSide:t('Tolásirány|Slide direction'),glazed:t('Üvegezett|Glazed'),frameWidth:t('Tokszélesség|Frame width'),frameDepth:t('Tokmélység|Frame depth'),color:t('Szín|Colour'),material:t('Anyag|Material'),sashWidth:t('Szárnyprofil|Sash profile'),columns:t('Oszlopok|Columns'),rows:t('Sorok|Rows'),handleHeight:t('Kilincsmagasság|Handle height'),hingeSide:t('Pánt oldala|Hinge side'),direction:t('Nyitásirány|Swing'),passiveSide:t('Passzív oldal|Passive side'),passiveWidth:t('Passzív szárny szélessége|Passive width'),passiveOpenable:t('Passzív szárny nyitható|Passive leaf opens'),passiveHandle:t('Passzív kilincs|Passive handle'),handles:t('Kilincsek|Handles')} as Record<string,string>)[key]??key}
           {#if typeof value==='boolean'}<input type="checkbox" checked={value} onchange={e=>operation(key,e.currentTarget.checked)}/>
           {:else if typeof value==='number'}<input type="number" value={value} min="0" onchange={e=>operation(key,e.currentTarget.valueAsNumber)}/>
           {:else if key==='color'}<input type="color" value={value} oninput={e=>operation(key,e.currentTarget.value)}/>
-          {:else if ['slideSide','hingeSide','passiveSide','direction','material'].includes(key)}<select value={value} onchange={e=>operation(key,e.currentTarget.value)}>{#each key==='direction'?(op.type==='side-hung'?['inward','outward']:['inward']):key==='material'?['wood','aluminium','pvc']:['left','right'] as opt}<option value={opt}>{optionLabel(opt)}</option>{/each}</select>
+          {:else if ['mountSide','slideSide','hingeSide','passiveSide','direction','material'].includes(key)}<select value={value} onchange={e=>operation(key,e.currentTarget.value)}>{#each key==='mountSide'?['positive','negative']:key==='direction'?(op.type==='side-hung'?['inward','outward']:['inward']):key==='material'?op.type==='wood-slider'?['wood']:['wood','aluminium','pvc']:['left','right'] as opt}<option value={opt}>{optionLabel(opt)}</option>{/each}</select>
           {:else}<span>{value}</span>{/if}
         </label>
       {/each}

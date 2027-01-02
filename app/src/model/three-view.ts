@@ -13,7 +13,7 @@ import {clearance,ladderGable,soffit,toSite,roofVertices,type Roof} from './site
 import {Surfaces,taperArc,boxUV} from './materials/render';
 import {drawTerrain} from './terrain-view';
 import {radiatorDoorSide} from './object-catalog/door-side';
-import {divisions} from './catalog.ts';
+import {sliderPose,divisions} from './catalog.ts';
 import * as T from 'three';
 import {sceneMaterial} from './scene-material';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
@@ -653,6 +653,20 @@ export class ThreePlanView{
       metalness:profile.material==='aluminium'?.55:0,roughness:profile.material==='wood'?.85:.45});
     const depth=m(profile?.frameDepth??80);
     const width=m(Math.hypot(frame.b.x-frame.a.x,frame.b.y-frame.a.y)),height=m(o.height),trim=m(profile?.frameWidth??45);
+    if(profile?.type==='wood-slider'){
+      const pose=sliderPose(w,o,0);
+      this.box(fixture,2*width,trim,depth,width*(1+pose.direction)/2,height+trim/2,m(pose.y),metal,o.id);
+      const leaf=this.box(fixture,width,height,depth,width/2,height/2,m(pose.y),frameMat,o.id);
+      const target=new T.MeshBasicMaterial({transparent:true,opacity:0,depthWrite:false,colorWrite:false});
+      this.box(fixture,width,height,.006,width/2,height/2,0,target,o.id).userData.openingTarget=true;
+      let progress=0;
+      return {id:o.id,kind:'door',state:'closed',openable:true,parts:[],motion:(open,blend)=>{
+        progress+=(Number(open)-progress)*blend;
+        const p=sliderPose(w,o,progress);
+        leaf.position.x=width/2+m(p.x);
+        return [leafObstacle(p.a,p.b,profile.frameDepth)];
+      }};
+    }
     this.box(fixture,trim,height,depth,trim/2,height/2,0,frameMat,o.id);
     this.box(fixture,trim,height,depth,width-trim/2,height/2,0,frameMat,o.id);
     this.box(fixture,width,trim,depth,width/2,height-trim/2,0,frameMat,o.id);
