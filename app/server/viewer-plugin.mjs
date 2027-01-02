@@ -39,7 +39,7 @@ export function projectViewer(path,registryPath) {
   function send(client,message){
     if(client.destroyed||client.writableEnded){clients.delete(client);return;}
     // Slow or suspended viewers reconnect from SQLite rather than accumulating data.
-    if(client.writableLength>2_000_000){disconnect(client);client.end();return;}
+    if(client.writableLength>33_554_432){disconnect(client);client.end();return;}
     client.write(message);
   }
   function stateKey(value){

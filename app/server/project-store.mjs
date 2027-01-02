@@ -2,7 +2,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { existsSync, lstatSync, openSync, closeSync, unlinkSync, realpathSync, statSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { allLevels, emptyBuilding, wallsOf } from '../src/model/building.ts';
-import {editableSite,execute,parseSiteCommand,readModel,writeModel,writeSite} from './site-commands.mjs';
+import {editableSite,executeBatch,parseSiteCommand,readModel,writeModel,writeSite} from './site-commands.mjs';
 import {toSite} from '../src/model/site.ts';
 
 const SCHEMA=1;
@@ -92,12 +92,8 @@ export class ProjectStore {
     assert(Array.isArray(commands)&&commands.length>0&&commands.length<=MAX_BATCH,'invalid-command-batch');
     const parsed=commands.map(parseSiteCommand);
     return this.#transaction(expectedRevision,row=>{
-      let site=editableSite(row.building);
-      // A sequence is never visible until every command succeeds.
-      for(let i=0;i<parsed.length;i++){
-        try{site=execute(site,parsed[i]);}
-        catch(error){throw new ProjectError('invalid-model',`Command ${i+1} (${parsed[i].type}) rejected: ${error.message}`);}
-      }
+      const site=executeBatch(editableSite(row.building),parsed,(error,i,command)=>
+        new ProjectError('invalid-model',`Command ${i+1} (${command.type}) rejected: ${error.message}`));
       return this.#write(row,writeSite(site),row.revision,JSON.stringify(parsed));
     });
   }

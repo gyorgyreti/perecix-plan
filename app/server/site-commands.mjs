@@ -3,7 +3,7 @@ import {changeConstruction} from './construction.mjs';
 import {validateFinish} from '../src/model/materials/model.ts';
 import {isDeepStrictEqual} from 'node:util';
 import {annexAtticLevel,applyCommand,decode,validate} from '../src/model/building.ts';
-import {applyObjectGroup} from '../src/model/placed-objects.ts';
+import {applyObjectGroup,editObjects,MAX_OBJECT_GROUP} from '../src/model/placed-objects.ts';
 import {parseCommand} from '../src/model/commands.ts';
 import {checkRoof,projectView,toSite} from '../src/model/site.ts';
 
@@ -20,7 +20,7 @@ export function parseSiteCommand(c){
       break;
     case 'addObjectGroup':
       fields('items');
-      check(Array.isArray(c.items)&&c.items.length>0&&c.items.length<=250);
+      check(Array.isArray(c.items)&&c.items.length>0&&c.items.length<=MAX_OBJECT_GROUP);
       for(const item of c.items){check(item?.type==='addObject');parseCommand(item);}
       break;
     case 'upsertAssembly':fields('levelId','assembly');check(typeof c.levelId==='string'&&c.assembly?.id);break;
@@ -61,7 +61,7 @@ export function parseSiteCommand(c){
 }
 
 export function readModel(content){
-  if(content.length>1_000_000)throw Error('project-too-large');
+  if(Buffer.byteLength(content)>8_388_608)throw Error('project-too-large');
   const raw=JSON.parse(content);
   if(raw.schema===1)return decode(content);
   if(raw.schema!==2)throw Error('unsupported-model-schema');
@@ -175,5 +175,34 @@ export function execute(site,c){
     }
   }
   projectView(site);
+  return site;
+}
+
+// Reuse the projection only while levels and service links cannot change.
+export function executeBatch(site,commands,onError){
+  let editor;
+  function flush(){
+    if(!editor)return;
+    const items=editor.values();
+    if(items.length)site.objects=items;
+    else delete site.objects;
+    editor=undefined;
+  }
+  for(const [index,command] of commands.entries()){
+    try{
+      if(['addObject','replaceObject','removeObject','addObjectGroup'].includes(command.type)){
+        editor??=editObjects(projectView(site));
+        if(command.type==='addObjectGroup'){
+          for(const item of command.items)editor.apply(item);
+        }else editor.apply(command);
+      }else{
+        flush();
+        site=execute(site,command);
+      }
+    }catch(error){
+      throw onError?onError(error,index,command):error;
+    }
+  }
+  flush();
   return site;
 }

@@ -5,7 +5,7 @@ export function createEventParser(onData:(value:unknown)=>void) {
   return (chunk:string)=>{
     pending+=chunk;
     // A corrupted or incomplete connection must not accumulate unbounded data.
-    if(pending.length>2_000_000)throw new Error('event-too-large');
+    if(pending.length>33_554_432)throw new Error('event-too-large');
     let end:number;
     while((end=pending.indexOf('\n\n'))!==-1){
       const frame=pending.slice(0,end);pending=pending.slice(end+2);

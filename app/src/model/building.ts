@@ -615,7 +615,7 @@ export function applyCommand(building: Building, command: Command,minimumHeight=
 }
 export function encode(building: Building): string { validate(building); return JSON.stringify(building,null,2); }
 export function decode(text: string,minimumHeight=1800): Building {
-  requireValid(text.length <= 1_000_000);
+  requireValid(text.length <= 8_388_608);
   const input=JSON.parse(text) as Building;
   validate(input,minimumHeight);
   // Reconstruct only fields in the documented schema, never carry untrusted extra properties.

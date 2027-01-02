@@ -5,19 +5,41 @@ function exact(value, allowed) {
   check(record(value) && Object.keys(value).every((k) => allowed.includes(k)), 'keys');
 }
 // Pure reducer for the host's revision-checked MCP transaction. No storage.
-export function applyObject(items, command, { levels, services = [], definitions = catalog }) {
+export function applyObject(items, command, context) {
+  const edit = objectEditor(items, context);
+  edit.apply(command);
+  return edit.values();
+}
+
+// A private copy preserves insertion order and leaves the caller untouched on failure.
+export function objectEditor(items, { levels, services = [], definitions = catalog }) {
+  const entries = new Map(items.map(item => [item.id, item]));
+  const types = new Map(definitions.map(def => [def.id, def]));
+  return {
+    values: () => Array.from(entries.values()),
+    apply(command) {
+      const item = validateChange(entries, command, levels, services, types);
+      if (item) entries.set(item.id, item);
+      else entries.delete(command.id);
+      return item;
+    },
+    get size() { return entries.size; },
+  };
+}
+
+function validateChange(items, command, levels, services, types) {
   exact(command, ['type', 'id', 'object']);
   const { type: op, id, object } = command;
   check(key(id) && ['addObject', 'replaceObject', 'removeObject'].includes(op), 'command');
-  const index = items.findIndex((i) => i.id === id);
-  check(index < 0 === (op === 'addObject'), 'id');
+
+  check(!items.has(id) === (op === 'addObject'), 'id');
   if (op === 'removeObject') {
     check(!Object.hasOwn(command, 'object'), 'object');
-    return items.filter((i) => i.id !== id);
+    return;
   }
   exact(object, ['type', 'position', 'rotation', 'parameters', 'technical', 'link','documents']);
   const { type, position, rotation, parameters, technical, link, documents } = object;
-  const def = definitions.find((o) => o.id === type);
+  const def = types.get(type);
   check(def, 'type');
   check(Number.isFinite(rotation) && rotation >= 0 && rotation < 360, 'rotation');
   if (link !== undefined) {
@@ -27,7 +49,7 @@ export function applyObject(items, command, { levels, services = [], definitions
     check(
       device &&
         device.kind === type &&
-        !items.some(
+        !Array.from(items.values()).some(
           (i) => i.id !== id && i.link?.systemId === link.systemId && i.link.deviceId === link.deviceId,
         ),
       'link',
@@ -51,5 +73,5 @@ export function applyObject(items, command, { levels, services = [], definitions
     ...(refs.length?{documents:refs}:{}),
     ...structuredClone(link ? { link } : { position }),
   };
-  return index < 0 ? [...items, item] : items.map((i) => (i.id === id ? item : i));
+  return item;
 }

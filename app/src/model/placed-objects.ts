@@ -1,29 +1,42 @@
 import {allLevels,type Building} from './building.ts';
 import {catalog} from './object-catalog/catalog.mjs';
 import {parts,type ShapePart} from './object-catalog/geometry.mjs';
-import {applyObject,type ObjectInstance,type ObjectCommand} from './object-catalog/instances.mjs';
+import {objectEditor,type ObjectInstance,type ObjectCommand} from './object-catalog/instances.mjs';
 export type {ObjectCommand,ObjectInstance};
 const context=(b:Building)=>({levels:[{id:'ground',elevation:0},...allLevels(b)],services:b.services??[]});
+export const MAX_OBJECTS=2000;
+export const MAX_OBJECT_GROUP=500;
+
+// The caller supplies an already validated project or an empty list for imports.
+export function editObjects(b:Building,initial:ObjectInstance[]=b.objects??[]){
+  const editor=objectEditor(initial,context(b));
+  return {
+    values:editor.values,
+    apply(command:ObjectCommand){
+      const item=editor.apply(command);
+      if(editor.size>MAX_OBJECTS)throw Error('invalid-objects');
+      const pos=item?.position;
+      if(pos&&[pos.x,pos.y,pos.z].some(n=>Math.abs(n)>100_000))throw Error('object-position');
+    }
+  };
+}
 export function normalizeObjects(b:Building,items:unknown):ObjectInstance[]{
-  if(!Array.isArray(items)||items.length>250)throw Error('invalid-objects');
-  let result:ObjectInstance[]=[];
+  if(!Array.isArray(items)||items.length>MAX_OBJECTS)throw Error('invalid-objects');
+  const editor=editObjects(b,[]);
   for(const item of items){
     if(!item||typeof item!=='object'||Array.isArray(item))throw Error('invalid-object');
     const {id,...object}=item;
-    result=applyObject(result,{type:'addObject',id,object},context(b));
+    editor.apply({type:'addObject',id,object});
   }
-  for(const item of result)if(item.position&&[item.position.x,item.position.y,item.position.z].some(n=>Math.abs(n)>100_000))throw Error('object-position');
-  return result;
+  return editor.values();
 }
 export function applyObjectCommand(b:Building,command:ObjectCommand){
-  return normalizeObjects(b,applyObject(b.objects??[],command,context(b)));
+  return applyObjectGroup(b,[command]);
 }
-// Validate each incoming object against earlier members of the group, then
-// normalize the final list once, including project capacity and coordinate bounds.
 export function applyObjectGroup(b:Building,items:ObjectCommand[]){
-  const ctx=context(b);
-  const result=items.reduce((objects,item)=>applyObject(objects,item,ctx),b.objects??[]);
-  return normalizeObjects(b,result);
+  const editor=editObjects(b);
+  for(const item of items)editor.apply(item);
+  return editor.values();
 }
 export type PlacedObject={item:ObjectInstance;label:string;position:{x:number;y:number;z:number;levelId:string};parts:ShapePart[]};
 export function placedObjects(b:Building,levelId:string):PlacedObject[]{

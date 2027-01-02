@@ -7,3 +7,8 @@ export interface ObjectPlacement{type:string;rotation:number;position?:Position;
 export interface ObjectInstance extends ObjectPlacement{id:string;parameters:Record<string,string|number>;technical:Record<string,TechnicalDatum>}
 export type ObjectCommand={type:'addObject'|'replaceObject';id:string;object:ObjectPlacement}|{type:'removeObject';id:string};
 export function applyObject(items:ObjectInstance[],command:ObjectCommand,context:{levels:{id:string;elevation:number}[];services?:ServiceSystem[]}):ObjectInstance[];
+export function objectEditor(items:ObjectInstance[],context:Parameters<typeof applyObject>[2]):{
+  apply(command:ObjectCommand):ObjectInstance|undefined;
+  values():ObjectInstance[];
+  readonly size:number;
+};
