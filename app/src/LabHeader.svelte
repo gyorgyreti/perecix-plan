@@ -1,9 +1,10 @@
 <script lang="ts">
-  let {active,onLanguage}:{active:'objects'|'openings'|'materials';onLanguage:(english:boolean)=>void}=$props();
+  let {active,onLanguage}:{active:'objects'|'openings'|'materials'|'stairs';onLanguage:(english:boolean)=>void}=$props();
   const tabs=[
     ['objects','/lab.html','Objektumok','Objects'],
     ['openings','/opening-lab.html','Nyílászárók','Openings'],
-    ['materials','/material-lab.html','Anyagok','Materials']
+    ['materials','/material-lab.html','Anyagok','Materials'],
+    ['stairs','/stair-lab.html','Lépcsők','Stairs']
   ];
   let english=$state(localStorage.getItem('lab-language')==='en');
   let dark=$state((localStorage.getItem('lab-theme')??(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'))==='dark');
@@ -50,5 +51,5 @@
   button{border:1px solid var(--line)}
   a[aria-current],a:hover,button:hover{background:var(--active);color:var(--accent)}
   a[aria-current]{font-weight:650}
-  @media(max-width:720px){.lab-header{padding:9px;gap:5px}strong{margin-right:auto}div{order:5;width:100%;justify-content:center}a,button{padding:6px 8px}}
+  @media(max-width:720px){.lab-header{padding:9px;gap:5px}strong{margin-right:auto}div{order:5;flex-wrap:wrap;width:100%;justify-content:center}a,button{padding:6px 8px}}
 </style>
