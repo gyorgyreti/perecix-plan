@@ -1,3 +1,4 @@
+import {changeAssembly} from './assembly.mjs';
 import {changeConstruction} from './construction.mjs';
 import {validateFinish} from '../src/model/materials/model.ts';
 import {isDeepStrictEqual} from 'node:util';
@@ -22,6 +23,8 @@ export function parseSiteCommand(c){
       check(Array.isArray(c.items)&&c.items.length>0&&c.items.length<=250);
       for(const item of c.items){check(item?.type==='addObject');parseCommand(item);}
       break;
+    case 'upsertAssembly':fields('levelId','assembly');check(typeof c.levelId==='string'&&c.assembly?.id);break;
+    case 'removeAssembly':fields('levelId','id');check(typeof c.levelId==='string'&&typeof c.id==='string');break;
     case 'upsertBuildingMaterial':fields('material');check(c.material?.id);break;
     case 'upsertComposite':fields('composite');check(c.composite?.id);break;
     case 'assignComposite':
@@ -101,6 +104,7 @@ export function execute(site,c){
       view.objects=applyObjectGroup(view,c.items);
       return toSite(view);
     }
+    case 'upsertAssembly':case 'removeAssembly':changeAssembly(level,c);break;
     case 'upsertBuildingMaterial':case 'upsertComposite':case 'assignComposite':
       changeConstruction(site,c);break;
     case 'setPlinthFinish':

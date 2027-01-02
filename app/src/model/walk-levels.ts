@@ -1,4 +1,4 @@
-import {clearHeight} from './materials/composites.ts';
+import {roomHeight} from './assembly/host.ts';
 import type {StairPlan as Flight} from './staircase.ts';
 import {inside,levels,onFloor} from './platform.ts';
 import {clearance,type Roof} from './site.ts';
@@ -86,9 +86,9 @@ export function walkGait(phase:number,blend:number,distanceMeters:number,dt:numb
 }
 
 export function ceilingZones(b:Building,flights:Flight[]){
-  if(!b.construction)return [];
+
   return levels(b).flatMap(l=>l.floor.rooms.flatMap(room=>{
-    const h=clearHeight(b.construction,l.id,room.id,l.floor.wallHeight);
+    const h=roomHeight(l.floor,b.construction,l.id,room.id);
     if(h===l.floor.wallHeight)return [];
     const cuts=flights.filter(f=>f.from.id===l.id&&f.from.zone!==f.to.zone).flatMap(f=>f.treads.map(t=>t.outline));
     const hatches=(b.accesses??[]).filter(a=>a.fromRoom===room.id);

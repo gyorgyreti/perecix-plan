@@ -6,7 +6,7 @@ export type Roof={
   id:string;kind:'gable'|'hip';ridgeLength?:number;ridgeAxis:'x'|'y';x:number;y:number;width:number;depth:number;
   eaveElevation:number;overhang:number;rise?:number;pitchDegrees?:number;estimated:boolean;
 };
-type Floor=Pick<Building,'schema'|'rooms'|'openings'|'wallHeight'|'wallThickness'|'exteriorWallThickness'|'bays'|'materials'|'wallSpecs'>;
+type Floor=Pick<Building,'schema'|'rooms'|'openings'|'wallHeight'|'wallThickness'|'exteriorWallThickness'|'bays'|'materials'|'wallSpecs'|'assemblies'>;
 type SiteLevel=Omit<Level,'floor'|'kind'|'buildingId'>&{kind:Level['kind']|'ground';floor:Floor};
 type Ladder={levelId:string;doorId:string;width:number;gableRise:number;estimated:boolean};
 type Structure={id:string;name:string;dimensionsEstimated?:boolean;levels:SiteLevel[];roofs:Roof[];ladder?:Ladder};
@@ -126,7 +126,15 @@ export function projectView(site:Site):Building{
       new Set(s.roofs.map(r=>r.id)).size!==s.roofs.length)throw Error('invalid-structure');
     s.roofs.forEach(checkRoof);
     for(const l of s.levels){
-      if(ids.has(l.id)||Object.keys(l.floor).some(k=>!['schema','rooms','openings','wallHeight','wallThickness','exteriorWallThickness','bays','materials','wallSpecs'].includes(k)))throw Error('invalid-site-level');
+      if(ids.has(l.id)||Object.keys(l.floor).some(k=>!['schema','rooms','openings','wallHeight','wallThickness','exteriorWallThickness','bays','materials','wallSpecs','assemblies'].includes(k)))throw Error('invalid-site-level');
+      for(const a of l.floor.assemblies??[]){
+        if(a.phase==='remove')continue;
+        if(l.kind==='attic'&&a.kind==='ceiling')throw Error('unsupported-attic-ceiling');
+        if(a.kind==='ceiling'){
+          const existing=site.construction?.assignments.find(v=>v.target.kind==='ceiling'&&v.target.owner===l.id&&v.target.id===a.roomId);
+          if(existing&&(existing.reference!=='suspended'||existing.thickness!==a.depth))throw Error('incompatible-ceiling');
+        }
+      }
       ids.add(l.id);
     }
     for(const l of rest){

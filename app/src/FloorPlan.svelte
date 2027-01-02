@@ -2,7 +2,8 @@
   import {planSymbol} from './model/object-catalog/symbol.mjs';
   import {laundryPlanObjects,type PlacedObject} from './model/placed-objects';
   import {markings} from './model/materials/geometry';
-  import {section,clearHeight,type Construction} from './model/materials/composites';
+  import {roomHeight} from './model/assembly/host';
+  import {section,type Construction} from './model/materials/composites';
   import {skinBoundary} from './model/materials/geometry';
   import {floorFinish} from './model/materials/model';
   import TerrainPlan from "./TerrainPlan.svelte";
@@ -31,7 +32,7 @@
   function heightLabel(id:string){
     const owner=levelId==='ground'?building.outbuildings?.find(o=>o.floor.rooms.some(r=>r.id===id)):undefined;
     const h=owner?.floor.wallHeight??building.wallHeight;
-    const clear=clearHeight(construction,owner?.id??levelId,id,h);
+    const clear=roomHeight(owner?.floor??building,construction,owner?.id??levelId,id);
     return clear===h?undefined:(locale==='hu'?'Belmagasság ':'Clear height ')+units(clear);
   }
   let labels=$derived(building.rooms.map(r=>{const box=roomLabelBox(r,walls),net=netRoomDimensions(r,building.wallThickness,walls);return {id:r.id,...avoidFurniture(box,roomAnnotation(box,roomLabel(r.id),area(roomNetArea(building,r,walls)),net?`${units(net.width).replace(' m','')} × ${units(net.depth)}`:null,font*1.15,annotations,heightLabel(r.id)),occupied)};}));

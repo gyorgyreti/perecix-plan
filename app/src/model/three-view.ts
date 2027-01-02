@@ -1,4 +1,5 @@
-import {section,clearHeight,type Construction} from './materials/composites';
+import {roomHeight} from './assembly/host';
+import {section,type Construction} from './materials/composites';
 import {uv} from './materials/pattern';
 import {buildUp,wallCap} from './materials/section-view';
 import {stairPlans,stairsBlock,stairGrade,stairClear,type StairPlan} from './staircase';
@@ -17,7 +18,7 @@ import {ladderAnchor,rectangleInside,allLevels,annexAtticLevel,annexLadderGeomet
 import {placedObjects,type PlacedObject} from './placed-objects';
 import {model as objectModel} from './object-catalog/preview.mjs';
 import {routeColor,type ServiceView} from './services';
-import {wallPieces,circleHits,segmentObstacle,leafObstacle,doorObstacle,objectObstacles,walkStep,clearLanding,walkControls,walkSpeed,canReachOpening,type Obstacle} from './scene-geometry';
+import {liningObstacles,wallPieces,circleHits,segmentObstacle,leafObstacle,doorObstacle,objectObstacles,walkStep,clearLanding,walkControls,walkSpeed,canReachOpening,type Obstacle} from './scene-geometry';
 
 import {ceilingZones,ceilingLimit,atticAllows,atticPath,stairPath,stairTreads,walkPointAlong,containsPoint,distance,garageStart,floorContains,walkerEye,walkGait,followCameraOffset,annexAtticPath,type WalkPoint} from './walk-levels';
 type Mode='orbit'|'walk';
@@ -180,7 +181,7 @@ export class ThreePlanView{
       mesh.rotateX(-Math.PI/2);mesh.position.y=.006;root.add(mesh);
       if(!attic){
         const shape=cutStairs(new T.ShapeGeometry(this.shape(r,accesses.filter(a=>a.fromRoom===r.id))),this.flights,hostId,true);
-        const height=clearHeight(this.construction,hostId,r.id,building.wallHeight);
+        const height=roomHeight(building,this.construction,hostId,r.id);
         buildUp(this.whole?root:this.ceiling,shape,section(this.construction,'ceiling',hostId,r.id),'bottom',m(height));
         const surface=surfaces.floor(building,r.id,shape,true)??new T.MeshStandardMaterial({color:0xe9e5db,roughness:.9});
         surface.side=T.DoubleSide;
@@ -196,7 +197,7 @@ export class ThreePlanView{
       for(const w of walls){
         // A footprint alone does not imply full-height perimeter walls.
         if(attic&&w.roomIds.length===1&&!building.openings.some(o=>o.wallId===w.id&&o.id!==ladderDoor))continue;
-        const pieces=wallPieces(building,w);
+        const pieces=wallPieces(building,w);this.obstacles.push(...liningObstacles(building,pieces,this.walkHeight));
         wallCap(root,building,w,pieces,section(this.construction,'wall',hostId,w.id));
         surfaces.wall(root,building,w,pieces,walls);
         for(const piece of pieces){

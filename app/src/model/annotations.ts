@@ -55,18 +55,19 @@ function intersection(a:ClearFace,b:ClearFace,vertex:Point):Point|null{
   const u={x:a.b.x-a.a.x,y:a.b.y-a.a.y},v={x:b.b.x-b.a.x,y:b.b.y-b.a.y},cross=u.x*v.y-u.y*v.x;if(Math.abs(cross)<1e-8)return null;
   const d={x:b.a.x-a.a.x,y:b.a.y-a.a.y},t=(d.x*v.y-d.y*v.x)/cross;return {x:a.a.x+t*u.x,y:a.a.y+t*u.y};
 }
-export function clearRoomFaces(building:Building,roomId:string,walls:Wall[]):ClearFace[]{
+export function clearRoomFaces(building:Building,roomId:string,walls:Wall[],merge=true):ClearFace[]{
   const todo=walls.filter(w=>w.roomIds.includes(roomId));if(!todo.length)return [];
   const ordered:{w:Wall;from:Point;to:Point}[]=[];
   const first=todo.shift()!;ordered.push({w:first,from:first.a,to:first.b});
   while(todo.length){const end=ordered.at(-1)!.to,i=todo.findIndex(w=>near(w.a,end)||near(w.b,end));if(i<0)return [];const w=todo.splice(i,1)[0];ordered.push({w,from:near(w.a,end)?w.a:w.b,to:near(w.a,end)?w.b:w.a});}
   if(!near(ordered.at(-1)!.to,ordered[0].from))return [];
-  const faces:ClearFace[]=ordered.map(({w,from,to})=>{const base=inwardNormal(building,w),side=w.roomIds[0]===roomId?1:-1,n={x:base.x*side,y:base.y*side},th=w.thickness/2;
+  const faces:ClearFace[]=ordered.map(({w,from,to})=>{const base=inwardNormal(building,w),side=w.roomIds[0]===roomId?1:-1,n={x:base.x*side,y:base.y*side},th=w.thickness/2+(w.lining?.[roomId]??0);
     const shift=(p:Point)=>{if(w.curve){const c=w.curve.center,d=dist(p,c);return {x:p.x+(c.x-p.x)*th/d,y:p.y+(c.y-p.y)*th/d};}return {x:p.x+n.x*th,y:p.y+n.y*th};};
     const a=shift(from),b=shift(to),curve=w.curve?{center:w.curve.center,radius:w.curve.radius-th,start:Math.atan2(a.y-w.curve.center.y,a.x-w.curve.center.x),sweep:delta(Math.atan2(a.y-w.curve.center.y,a.x-w.curve.center.x),Math.atan2(b.y-w.curve.center.y,b.x-w.curve.center.x))}:undefined;
     return {id:roomId+':'+w.id,roomId,wallId:w.id,a,b,normal:n,length:dist(a,b),thickness:w.thickness,exterior:w.roomIds.length===1,...(curve?{curve}:{})};});
   for(let i=0;i<faces.length;i++){const a=faces[i],b=faces[(i+1)%faces.length],v=ordered[i].to,p=intersection(a,b,v);if(p&&dist(p,v)<=Math.max(a.thickness,b.thickness)*3){a.b=p;b.a=p;}}
   for(const f of faces){if(f.curve){const c=f.curve;c.start=Math.atan2(f.a.y-c.center.y,f.a.x-c.center.x);c.sweep=delta(c.start,Math.atan2(f.b.y-c.center.y,f.b.x-c.center.x));f.length=Math.abs(c.sweep)*c.radius;}else f.length=dist(f.a,f.b);}
+  if(!merge)return faces;
   // Shared-wall splits with identical interior plane are one continuous room face.
   const merged:ClearFace[]=[];
   const canMerge=(a:ClearFace,b:ClearFace)=>!a.curve&&!b.curve&&near(a.b,b.a)&&near(a.normal,b.normal)&&a.exterior===b.exterior&&Math.abs(a.length+b.length-dist(a.a,b.b))<.01;

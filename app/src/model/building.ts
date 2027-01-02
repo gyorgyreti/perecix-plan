@@ -1,3 +1,5 @@
+import {finishedWalls,faceArea,validateAssemblies,type Assembly} from './assembly/host.ts';
+import {clearRoomFaces} from './annotations.ts';
 import {validateConstruction,type Construction} from './materials/composites.ts';
 import {stairPlans,type Staircase} from './staircase.ts';
 import {validateBalconies,type Balcony} from './platform.ts';
@@ -18,7 +20,7 @@ export type OpeningOperation =
   | {type:'asymmetric-double';passiveSide:'left'|'right';passiveWidth:number;passiveOpenable:boolean;passiveHandle:boolean;direction:'inward';view:'outside'};
 export type Opening = {opensInto?:string; id: string; wallId: string; kind: 'door' | 'window' | 'passage'; offset: number; width: number; sill: number; height: number; documents?:OpeningDocument[]; operation?:OpeningOperation; framePosition?:'exterior-face'|'center' };
 type WallSpec={wallId:string;thickness:number;category:'interior'|'exterior'|'party'};
-export type Building = {construction?:Construction;staircases?:Staircase[];balconies?:Balcony[];wallSpecs?:WallSpec[]; materials?:Treatment[]; terrain?:Terrain; schema: 1; roofs?:Roof[]; rooms: Room[]; openings: Opening[]; wallThickness: number; wallHeight: number; exteriorWallThickness?: number; levels?: Level[]; accesses?: AtticAccess[]; bays?: CurvedBay[]; services?:ServiceSystem[]; outbuildings?:Outbuilding[]; externalStairs?:ExternalStair[]; objects?:ObjectInstance[];chimneys?:Chimney[] };
+export type Building = {assemblies?:Assembly[];construction?:Construction;staircases?:Staircase[];balconies?:Balcony[];wallSpecs?:WallSpec[]; materials?:Treatment[]; terrain?:Terrain; schema: 1; roofs?:Roof[]; rooms: Room[]; openings: Opening[]; wallThickness: number; wallHeight: number; exteriorWallThickness?: number; levels?: Level[]; accesses?: AtticAccess[]; bays?: CurvedBay[]; services?:ServiceSystem[]; outbuildings?:Outbuilding[]; externalStairs?:ExternalStair[]; objects?:ObjectInstance[];chimneys?:Chimney[] };
 // Compatibility projection for the original viewer and command vocabulary.
 export type LevelKind='attic'|'basement'|'storey'|'garage';
 export type Level = {buildingId?:string;id:string; name:string; kind:LevelKind; elevation:number; floor:Building; elevationEstimated?:boolean};
@@ -32,7 +34,7 @@ export type AtticAccess={id:string;fromRoom:string;levelId:string;kind:AccessKin
 export type Point = { x: number; y: number };
 export type CurvedBay={id:string;wallId:string;offset:number;chord:number;rise:number;dimensionsEstimated:boolean};
 export type Arc={center:Point;outward:Point;tangent:Point;radius:number;halfAngle:number};
-export type Wall = {category?:WallSpec['category']; id: string; a: Point; b: Point; roomIds: string[]; length: number; thickness: number; curve?:Arc };
+export type Wall = {lining?:Record<string,number>;category?:WallSpec['category']; id: string; a: Point; b: Point; roomIds: string[]; length: number; thickness: number; curve?:Arc };
 export type Command = ObjectCommand | MaterialCommand
   | { type: 'addRoom'; room: Room }
   | { type: 'updateRoom'; id: string; patch: Partial<Pick<Room, 'name' | 'x' | 'y' | 'width' | 'depth'>> }
@@ -123,7 +125,7 @@ function bayGeometry(building:Building,wall:Wall,bay:CurvedBay):Wall{
 }
 export function wallsOf(building:Building):Wall[]{
   const base=baseWallsOf(building);
-  return base.flatMap(w=>{
+  return finishedWalls(building,base.flatMap(w=>{
     const bay=building.bays?.find(b=>b.wallId===w.id);if(!bay)return [w];
     const arc=bayGeometry(building,w,bay),after=bay.offset+bay.chord;
     return [
@@ -131,7 +133,7 @@ export function wallsOf(building:Building):Wall[]{
       arc,
       {...w,id:`${w.id}:after-${bay.id}`,a:arc.b,length:w.length-after}
     ].filter(w=>w.length>0);
-  });
+  }));
 }
 export function wallPolyline(w:Wall,start=0,end=w.length):Point[]{
   const count=w.curve?Math.max(1,Math.ceil((end-start)/100)):1;
@@ -406,6 +408,7 @@ export function validate(building: Building,minimumHeight=1800): void {
     }
   }
   const wallList=wallsOf(building);
+  validateAssemblies(building,wallList);
   validateMaterials(building,new Map(wallList.map(w=>[w.id,w])));
   const walls = new Map(wallList.map(w=>[w.id,w]));
   if(building.accesses!==undefined){
@@ -614,6 +617,7 @@ export function decode(text: string,minimumHeight=1800): Building {
       ...(atticLevel?{atticLevel:{id:atticLevel.id,name:atticLevel.name,kind:atticLevel.kind,elevation:atticLevel.elevation,
         ...(atticLevel.elevationEstimated===undefined?{}:{elevationEstimated:atticLevel.elevationEstimated}),floor:decode(JSON.stringify(atticLevel.floor))}}:{}),floor:decode(JSON.stringify(floor)),dimensionsEstimated,...(attic?{attic:clone(attic)}:{})}))}),
     ...(input.services===undefined?{}:{services:clone(input.services)}),
+    ...(input.assemblies===undefined?{}:{assemblies:clone(input.assemblies)}),
     ...(input.construction===undefined?{}:{construction:clone(input.construction)}),
     ...(input.staircases===undefined?{}:{staircases:clone(input.staircases)}),
     ...(input.balconies===undefined?{}:{balconies:clone(input.balconies)}),
@@ -676,7 +680,7 @@ export function netRoomDimensions(room:Room,wallThickness:number,walls?:Wall[]):
   const edges=walls.filter(w=>w.roomIds.includes(room.id));
   const half=(axis:'x'|'y',v:number)=>{
     const matching=edges.filter(w=>w.a[axis]===v&&w.b[axis]===v);
-    const values=[...new Set(matching.map(w=>w.thickness/2))];
+    const values=[...new Set(matching.map(w=>w.thickness/2+(w.lining?.[room.id]??0)))];
     return values.length===1?values[0]:NaN;
   };
   const width=room.width-half('x',room.x)-half('x',room.x+room.width);
@@ -684,6 +688,7 @@ export function netRoomDimensions(room:Room,wallThickness:number,walls?:Wall[]):
   return Number.isFinite(width)&&Number.isFinite(depth)?{width:Math.max(0,width),depth:Math.max(0,depth)}:null;
 }
 export function roomNetArea(building:Building,r:Room,walls=wallsOf(building)):number{
+  if(walls.some(w=>w.lining?.[r.id]))return faceArea(clearRoomFaces(building,r.id,walls,false));
   const arcs=walls.filter(w=>w.curve&&w.roomIds.includes(r.id));
   if(!arcs.length)return netRoomArea(r,building.wallThickness,walls);
   let area=netRoomArea(r,building.wallThickness,baseWallsOf(building));
@@ -712,7 +717,8 @@ export function boundsOf(building: Building) {
 // Presentation-only composite of independent ground footprints. Never persist as the root model.
 export function siteGround(building:Building):Building{
   if(!building.outbuildings?.length)return building;
-  return {...building,bays:[...(building.bays??[]),...building.outbuildings.flatMap(o=>o.floor.bays??[])],rooms:[...building.rooms,...building.outbuildings.flatMap(o=>o.floor.rooms)],openings:[...building.openings,...building.outbuildings.flatMap(o=>o.floor.openings)]};
+  const assemblies=[...(building.assemblies??[]),...building.outbuildings.flatMap(o=>o.floor.assemblies??[])];
+  return {...building,...(assemblies.length?{assemblies}:{}),bays:[...(building.bays??[]),...building.outbuildings.flatMap(o=>o.floor.bays??[])],rooms:[...building.rooms,...building.outbuildings.flatMap(o=>o.floor.rooms)],openings:[...building.openings,...building.outbuildings.flatMap(o=>o.floor.openings)]};
 }
 
 // Plan-view outline for a dog-leg external basement access: bottom landing at

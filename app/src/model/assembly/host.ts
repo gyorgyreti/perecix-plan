@@ -1,0 +1,107 @@
+import {clearRoomFaces,type ClearFace} from '../annotations.ts';
+import {wallsOf,type Building,type Point,type Wall} from '../building.ts';
+import {clearHeight,type Construction} from '../materials/composites.ts';
+import {fields,mm,validId} from '../platform.ts';
+
+export const systems=['bonded','direct','independent','partition','ceiling'] as const;
+export type System=typeof systems[number];
+export type Assembly={
+  version:1;id:string;kind:System;roomId:string;wallId?:string;
+  phase:'existing'|'planned'|'remove';estimated:boolean;
+  depth:number;layers:number;boardWidth:number;boardLength:number;boardThickness:number;
+  materialId:string;insulation:number;stockLength:number;allowance:number;dabs:boolean;
+};
+export function check(value:unknown):asserts value{if(!value)throw Error('invalid-assembly');}
+export function assembly(kind:System):Assembly{
+  return {version:1,id:'sample-'+kind,kind,roomId:'room',...(kind==='ceiling'?{}:{wallId:'room:north'}),
+    phase:'planned',estimated:true,depth:{bonded:25,direct:60,independent:90,partition:100,ceiling:150}[kind],
+    layers:1,boardWidth:1200,boardLength:3000,boardThickness:12.5,materialId:'board-125',
+    insulation:kind==='bonded'?0:40,stockLength:4000,allowance:5,dabs:kind==='bonded'};
+}
+export function validateSpec(s:Assembly){
+  fields(s,'version id kind roomId phase estimated depth layers boardWidth boardLength boardThickness materialId insulation stockLength allowance dabs','wallId');
+  check(s.version===1&&validId(s.id)&&validId(s.materialId)&&validId(s.roomId)&&systems.includes(s.kind));
+  check(['existing','planned','remove'].includes(s.phase)&&typeof s.estimated==='boolean'&&typeof s.dabs==='boolean');
+  check(mm(s.layers,1,3)&&[1200,1250].includes(s.boardWidth)&&mm(s.boardLength,1000,5000));
+  check(mm(s.boardThickness*2,12,60)&&typeof s.boardThickness==='number'&&mm(s.depth,10,1200)&&mm(s.stockLength,1000,12000)&&mm(s.allowance,0,50));
+  const cavity=s.depth-s.boardThickness*s.layers*(s.kind==='partition'?2:1);
+  check(mm(s.insulation,0,cavity)&&cavity>=({bonded:1,direct:27,independent:50,partition:50,ceiling:54}[s.kind]));
+  check(s.kind==='bonded'?s.layers===1&&!s.insulation:!s.dabs);
+  check(s.kind==='ceiling'?s.wallId===undefined:typeof s.wallId==='string'&&s.wallId.length>0&&s.wallId.length<=180);
+}
+export function finishedWalls(b:Building,walls:Wall[]){
+  if(!b.assemblies)return walls;
+  for(const s of b.assemblies){
+    if(!s.wallId||s.kind==='partition'||s.phase==='remove')continue;
+    const w=walls.find(w=>w.id===s.wallId);
+    if(w)w.lining={...w.lining,[s.roomId]:s.depth};
+  }
+  return walls;
+}
+export function faceArea(faces:ClearFace[]){
+  let sum=0;
+  for(const [i,f] of faces.entries()){
+    const n=faces[(i+1)%faces.length];
+    sum+=f.a.x*f.b.y-f.b.x*f.a.y+f.b.x*n.a.y-n.a.x*f.b.y;
+    if(f.curve)sum+=f.curve.radius**2*(f.curve.sweep-Math.sin(f.curve.sweep));
+  }
+  return Math.abs(sum)/2e6;
+}
+export function roomHeight(f:Building,c:Construction|undefined,levelId:string,id:string){
+  const lining=f.assemblies?.find(s=>s.kind==='ceiling'&&s.roomId===id&&s.phase!=='remove');
+  return lining?f.wallHeight-lining.depth:clearHeight(c,levelId,id,f.wallHeight);
+}
+export type Rect={x:number;y:number;w:number;h:number};
+export type Plane={width:number;height:number;holes:Rect[];point:(u:number,v:number,depth:number)=>Point&{z:number};curve:boolean};
+export function hostPlane(b:Building,s:Assembly,walls=wallsOf(b)):Plane{
+  const room=b.rooms.find(r=>r.id===s.roomId);check(room);
+  const faces=clearRoomFaces(b,s.roomId,walls,false);
+  check(faces.length>=3&&faceArea(faces)>0);
+  if(s.kind==='ceiling'){
+    check(!room.outline&&faces.every(f=>!f.curve)&&s.depth<b.wallHeight);
+    const xs=faces.map(f=>f.a.x),ys=faces.map(f=>f.a.y),x=Math.min(...xs),y=Math.min(...ys);
+    const width=Math.max(...xs)-x,height=Math.max(...ys)-y;
+    check(Math.abs(width*height-faceArea(faces)*1e6)<.01);
+    return {width,height,holes:[],curve:false,point:(u,v,d)=>({x:x+u,y:y+v,z:b.wallHeight-d})};
+  }
+  const wall=walls.find(w=>w.id===s.wallId),face=faces.find(f=>f.wallId===s.wallId);check(wall&&face);
+  const partition=s.kind==='partition';
+  if(partition)check(wall.roomIds.length===2&&!wall.curve&&wall.thickness===s.depth);
+  const depth=partition?s.depth:wall.lining?.[s.roomId]??0;
+  const {a,b:end,curve,length:width,normal}=face;
+  const dot=(u:Point,v:Point)=>u.x*v.x+u.y*v.y;
+  const axis={x:(wall.b.x-wall.a.x)/wall.length,y:(wall.b.y-wall.a.y)/wall.length};
+  const forward=dot(axis,{x:end.x-a.x,y:end.y-a.y})>0;
+  const start=forward?a:end;
+  const offset=curve?Math.acos(Math.max(-1,Math.min(1,dot({x:start.x-curve.center.x,y:start.y-curve.center.y},
+    {x:wall.a.x-curve.center.x,y:wall.a.y-curve.center.y})/(curve.radius*wall.curve!.radius))))*wall.curve!.radius:
+    dot(axis,{x:start.x-wall.a.x,y:start.y-wall.a.y});
+  const scale=curve?curve.radius/wall.curve!.radius:1;
+  check(!curve||curve.radius>0);
+  const holes=b.openings.filter(o=>o.wallId===wall.id).flatMap(o=>{
+    const x=Math.max(0,(o.offset-offset)*scale),right=Math.min(width,(o.offset+o.width-offset)*scale);
+    return right>x?[{x,y:o.sill,w:right-x,h:o.height}]:[];
+  });
+  const point=(u:number,v:number,d:number)=>{
+    if(curve){
+      const angle=curve.start+curve.sweep*(forward?u/width:1-u/width),radius=curve.radius+depth-d;
+      return {x:curve.center.x+radius*Math.cos(angle),y:curve.center.y+radius*Math.sin(angle),z:v};
+    }
+    return {x:start.x+u*axis.x+(d-depth)*normal.x,y:start.y+u*axis.y+(d-depth)*normal.y,z:v};
+  };
+  return {width,height:b.wallHeight,holes,point,curve:!!curve};
+}
+export function validateAssemblies(b:Building,walls:Wall[]){
+  if(!b.assemblies)return;
+  check(Array.isArray(b.assemblies)&&b.assemblies.length<=128);
+  const ids=new Set<string>(),hosts=new Set<string>();
+  for(const s of b.assemblies){
+    validateSpec(s);
+    const key=JSON.stringify([s.kind==='partition'?null:s.roomId,s.wallId??null,s.phase==='remove']);
+    check(!ids.has(s.id)&&!hosts.has(key));ids.add(s.id);hosts.add(key);
+    const p=hostPlane(b,s,walls);
+    check(p.width>=50&&p.height>=50&&p.width<=30000&&p.height<=30000);
+    check(s.kind!=='bonded'||s.boardLength>=p.height);
+    if(s.kind==='partition')check(!b.assemblies.some(o=>o!==s&&o.wallId===s.wallId&&o.phase!=='remove'&&s.phase!=='remove'));
+  }
+}

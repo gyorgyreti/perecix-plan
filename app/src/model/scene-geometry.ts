@@ -1,3 +1,4 @@
+import {facePoint} from './materials/geometry.ts';
 import type {ShapePart} from './object-catalog/geometry.mjs';
 import {pointAlong,wallPolyline,type Building,type Opening,type Point,type Wall} from './building.ts';
 export type WallPiece={wall:Wall;start:number;end:number;a:Point;b:Point;low:number;high:number};
@@ -107,3 +108,13 @@ export const walkSpeed=(keys:ReadonlySet<string>)=>keys.has('shift')?3000:1500;
 
 // Door/window reach is shorter than ceiling hatches (which also need to work for a 1 m avatar).
 export const canReachOpening=(distanceMeters:number,kind:'door'|'window'|'ladder')=>distanceMeters<=(kind==='ladder'?3.5:1.75);
+
+export function liningObstacles(floor:Building,pieces:WallPiece[],height:number){
+  return pieces.flatMap(p=>{
+    if(!p.wall.lining||p.low>=height||p.high<=100)return [];
+    return Object.entries(p.wall.lining).map(([id,depth])=>{
+      const on=(d:number)=>facePoint(floor,p.wall,'room:'+id,d,-depth/2);
+      return leafObstacle(on(p.start),on(p.end),depth);
+    });
+  });
+}
