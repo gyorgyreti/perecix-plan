@@ -63,3 +63,36 @@ test('garden catalog shares deterministic symbols and meshes, including slope-fo
     }
   }
 });
+
+import {balconyExample} from './exterior-fixture.mjs';
+import {balconyPlans,inside} from '../src/model/platform.ts';
+import {drawBalconies} from '../src/model/platform-view.ts';
+import {circleHits} from '../src/model/scene-geometry.ts';
+import {createProject,ProjectStore} from '../server/project-store.mjs';
+import {mkdtempSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+function storeFor(t){
+  const dir=mkdtempSync(join(tmpdir(),'exterior-')),file=join(dir,'test.sqlite');
+  createProject(file,exterior());const store=new ProjectStore(file);
+  t.after(()=>{store.close();rmSync(dir,{recursive:true,force:true});});return store;
+}
+for(const kind of ['cantilever','supported','roof-terrace'])test(kind+' deck follows level and its rails stop a walker',t=>{
+  const store=storeFor(t),before=store.read(),{level,door,command}=balconyExample(kind);
+  const {building}=store.apply(0,[level,door,command]);
+  const [deck]=balconyPlans(building);
+  assert.equal(deck.z,3100);
+  const y=deck.outline[0].y;
+  assert.ok(inside(deck.outline,{x:4800,y:y+1000}));
+  const root=new Group(),barriers=drawBalconies(root,building);
+  root.updateMatrixWorld();
+  const top=new Raycaster(new Vector3(4.8,6,y/1000+1),new Vector3(0,-1,0)).intersectObject(root)[0];
+  assert.ok(Math.abs(top.point.y-3.1)<.001);
+  assert.equal(barriers.get('upper').length,3);
+  assert.ok(barriers.get('upper').some(o=>circleHits({x:4600,y:y+1900},220,o)));
+  assert.equal(barriers.has('ground'),kind==='supported');
+  for(const patch of [{doorId:'missing'},{thickness:230},{railEdges:[0]},{outline:[]}])
+    assert.throws(()=>store.apply(1,[{...command,balcony:{...command.balcony,...patch}}]));
+  assert.throws(()=>store.apply(0,[{type:'removeBalcony',id:'deck'}]));
+  assert.deepEqual(store.undo(1).site,before.site);
+});

@@ -31,3 +31,17 @@ export function exterior(){
     garage,opening,{type:'setTerrain',terrain}
   ].reduce((b,c)=>applyCommand(b,c),emptyBuilding());
 }
+
+export function balconyExample(kind){
+  const terrace=kind==='roof-terrace',y=terrace?7400:9700;
+  const level={type:'addLevel',id:'upper',kind:'storey',name:'Upper',elevation:3100,
+    room:{id:'suite',name:'Suite',x:0,y:0,width:9700,depth:y}};
+  const door={type:'addLevelOpening',levelId:'upper',opening:{id:'patio',wallId:'suite:south',kind:'door',width:2000,
+    offset:3850,height:2200,sill:0,operation:templates[12].operation}};
+  const balcony={id:'deck',kind,levelId:'upper',doorId:'patio',offset:0,outline:rectangle(2550,y,4600,2000),
+    thickness:200,estimated:true,finish:{material:'Wood',pattern:'wood',color:'#b98657',width:900,height:300,angle:0},
+    layers:[{material:'Wood',thickness:30},{material:'Concrete',thickness:170}],
+    columns:kind==='supported'?[2700,7000].map((x,i)=>({id:'column'+i,x,y:y+1850,baseElevation:-700,width:200})):[],
+    railEdges:[1,2,3],railHeight:1050,rail:terrace?'metal':'glass',...(terrace?{lowerRoomId:'hall'}:{})};
+  return {level,door,command:{type:'upsertBalcony',balcony}};
+}

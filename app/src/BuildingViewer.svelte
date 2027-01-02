@@ -5,6 +5,7 @@
   import {copy,type Language} from './i18n';
   import {serviceView,serviceKinds,disciplineOf,kindLabel,routeColor,type Discipline,type ServiceKind} from './model/services';
   import {defaultAnnotations,clearRoomFaces,type AnnotationOptions} from './model/annotations';
+  import {balconyPlans} from './model/platform';
   import FloorPlan from './FloorPlan.svelte';
   import SpatialPreview from './SpatialPreview.svelte';
   import {placedObjects} from './model/placed-objects';
@@ -223,7 +224,7 @@
        {@attach wheelNavigation} onkeydown={key}>
     {#if activeBuilding.rooms.length}
       <div class="projection" style:transform={`translate(${panX}px,${panY}px) scale(${zoom})`}>
-      {#if view==='2d'}<FloorPlan {zoom} electrical={discipline==='electrical'||electricalOverlay} building={activeBuilding} accesses={activeAccesses} {selected} roomLabel={label} select={id=>selected=id} locale={language} {stairs} {annotations} objects={activeObjects} {chimneys} {annexLadders} services={activeServices} {schematic}/>
+      {#if view==='2d'}<FloorPlan balconies={balconyPlans(building).filter(s=>s.levelId===levelId||levelId==='ground'&&s.zone==='ground')} {zoom} electrical={discipline==='electrical'||electricalOverlay} building={activeBuilding} accesses={activeAccesses} {selected} roomLabel={label} select={id=>selected=id} locale={language} {stairs} {annotations} objects={activeObjects} {chimneys} {annexLadders} services={activeServices} {schematic}/>
       {:else}<SpatialPreview building={activeBuilding} roomLabel={label} {yaw} {pitch} outlineOnly={isAttic} accesses={activeAccesses} overlayLevels={activeLevel?[]:(building.levels??[]).filter(l=>l.elevation>0)}/>{/if}
       </div>
     {:else}<p>{t.emptyViewer}</p>{/if}

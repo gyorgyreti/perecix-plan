@@ -23,6 +23,8 @@ export function parseSiteCommand(c){
       break;
     case 'setPlinthFinish':
       fields('finish');if(c.finish!==null)validateFinish(c.finish);break;
+    case 'upsertBalcony':fields('balcony');check(c.balcony?.id);break;
+    case 'removeBalcony':fields('id');check(typeof c.id==='string');break;
     case 'migrateSite':fields();break;
     case 'editLevel':
       fields('levelId','command');
@@ -94,6 +96,14 @@ export function execute(site,c){
       check(site.terrain);
       if(c.finish===null)delete site.terrain.plinth;else site.terrain.plinth=c.finish;
       break;
+    case 'upsertBalcony':
+    case 'removeBalcony':{
+      const items=site.balconies??[],i=items.findIndex(b=>b.id===(c.balcony?.id??c.id));
+      if(c.type==='removeBalcony'){check(i>=0);items.splice(i,1);}
+      else if(i<0)items.push(c.balcony);else items[i]=c.balcony;
+      if(items.length)site.balconies=items;else delete site.balconies;
+      break;
+    }
     case 'migrateSite':break;
     case 'editLevel':
       check(level);

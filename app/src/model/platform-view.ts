@@ -1,0 +1,66 @@
+import * as T from 'three';
+import {edges,positive} from './terrain.ts';
+import {Surfaces} from './materials/render.ts';
+import {uv} from './materials/pattern.ts';
+import type {Finish} from './materials/model.ts';
+import {balconyPlans} from './platform.ts';
+import type {Building,Point} from './building.ts';
+import {leafObstacle,type Obstacle} from './scene-geometry.ts';
+
+// Mesh coordinates in mm, under a single scaled parent.
+export function platformRoot(parent:T.Group){
+  const root=new T.Group();root.scale.setScalar(.001);parent.add(root);return root;
+}
+export function slab(root:T.Group,outline:Point[],z:number,thickness:number,finish:Finish,material:T.Material){
+  const points=positive(outline),vertices:number[]=[],coords:number[]=[];
+  for(let i=2;i<points.length;i++)for(const p of [points[0],points[i],points[i-1]]){
+    vertices.push(p.x,z,p.y);coords.push(...uv(finish,p.x,p.y));
+  }
+  const geo=new T.BufferGeometry();
+  geo.setAttribute('position',new T.Float32BufferAttribute(vertices,3));
+  geo.setAttribute('uv',new T.Float32BufferAttribute(coords,2));geo.computeVertexNormals();
+  root.add(new T.Mesh(geo,material));
+  const shape=new T.Shape(points.map(p=>new T.Vector2(p.x,-p.y)));
+  const body=new T.ExtrudeGeometry(shape,{depth:thickness-1,bevelEnabled:false});
+  body.rotateX(-Math.PI/2);body.translate(0,z-thickness,0);
+  root.add(new T.Mesh(body,new T.MeshStandardMaterial({color:finish.color,roughness:.84})));
+}
+export function beam(root:T.Group,a:Point,b:Point,z:number,end:number,width:number,depth:number,material:T.Material){
+  const delta=new T.Vector3(b.x-a.x,end-z,b.y-a.y);
+  const mesh=new T.Mesh(new T.BoxGeometry(delta.length(),depth,width),material);
+  mesh.position.set((a.x+b.x)/2,(z+end)/2,(a.y+b.y)/2);
+  mesh.rotation.order='YXZ';mesh.rotation.y=-Math.atan2(delta.z,delta.x);mesh.rotation.z=Math.atan2(delta.y,Math.hypot(delta.x,delta.z));
+  root.add(mesh);
+}
+export function railing(root:T.Group,a:Point,b:Point,z:number,end:number,height:number,glass:boolean){
+  const metal=new T.MeshStandardMaterial({color:'#3c4548',metalness:.48,roughness:.42});
+  beam(root,a,b,z+height,end+height,50,45,metal);
+  const n=Math.min(80,Math.ceil(Math.hypot(b.x-a.x,b.y-a.y)/(glass?1100:160)));
+  for(let i=0;i<=n;i++){
+    const t=i/n,p={x:a.x+t*(b.x-a.x),y:a.y+t*(b.y-a.y)},base=z+t*(end-z);
+    beam(root,p,p,base,base+height,28,28,metal);
+  }
+  if(glass)beam(root,a,b,z+height/2,end+height/2,16,height-80,new T.MeshStandardMaterial({color:'#91bdcb',transparent:true,opacity:.38}));
+}
+export function drawBalconies(parent:T.Group,b:Building,only?:string){
+  const barriers=new Map<string,Obstacle[]>(),surfaces=new Surfaces();
+  for(const s of balconyPlans(b)){
+    if(only&&only!==s.levelId&&!(only==='ground'&&s.zone==='ground'))continue;
+    const root=platformRoot(parent),z=only?s.offset:s.z;
+    slab(root,s.outline,z,s.thickness,s.finish,surfaces.material(s.finish));
+    const obstacles=barriers.get(s.zone)??[];
+    for(const i of s.railEdges){
+      const [a,d]=edges(s.outline)[i];railing(root,a,d,z,z,s.railHeight,s.rail==='glass');
+      obstacles.push(leafObstacle(a,d,50));
+    }
+    barriers.set(s.zone,obstacles);
+    if(!only)for(const c of s.columns){
+      beam(root,c,c,c.baseElevation,z-s.thickness,c.width,c.width,new T.MeshStandardMaterial({color:'#b8b4a9'}));
+      if(c.baseElevation<1700&&z-s.thickness>0){
+        const ground=barriers.get('ground')??[],w=c.width/2;
+        ground.push({minX:c.x-w,maxX:c.x+w,minY:c.y-w,maxY:c.y+w});barriers.set('ground',ground);
+      }
+    }
+  }
+  return barriers;
+}

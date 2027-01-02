@@ -26,7 +26,7 @@
   });
   function select(next:'orbit'|'walk'|'whole'){
     if(schematic&&next==='walk'||next==='whole'&&(!wholeBuilding||schematic))return;
-    if(next==='orbit'&&(mode==='whole'||mode==='walk'))controller?.setModel(building,accesses,attic,services,schematic,showObjects?objects:[],chimneys,annex);
+    if(next==='orbit'&&(mode==='whole'||mode==='walk'))controller?.setModel(building,accesses,attic,services,schematic,showObjects?objects:[],chimneys,annex,wholeBuilding??undefined,levelId);
     mode=next;message='';interactionHints={};
     if(next==='whole'&&wholeBuilding)controller?.setWholeModel(wholeBuilding,showRoof,showObjects,showTerrain);
     else if(next==='walk'&&wholeBuilding){controller?.setWalkerSettings(cameraPerspective,walkerHeight);controller?.setWalkSite(wholeBuilding,levelId,showObjects);}
@@ -41,7 +41,7 @@
   $effect(()=>{const c=controller;if(c){
     if(mode==='whole'&&wholeBuilding&&!schematic){c.setWholeModel(wholeBuilding,showRoof,showObjects,showTerrain);return;}
     if(mode==='walk'&&wholeBuilding&&!schematic){c.setWalkSite(wholeBuilding,levelId,showObjects);return;}
-    c.setModel(building,accesses,attic,services,schematic,showObjects?objects:[],chimneys,annex);
+    c.setModel(building,accesses,attic,services,schematic,showObjects?objects:[],chimneys,annex,wholeBuilding??undefined,levelId);
     if(schematic&&mode==='walk'||mode==='whole'){mode='orbit';c.setMode('orbit');}
   }});
   let azimuth=$state(142),altitude=$state(50),strength=$state(2.8);
