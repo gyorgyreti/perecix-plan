@@ -94,7 +94,8 @@ export class Surfaces {
         for(const piece of pieces){
           const rect=clipPatch(piece,p);
           if(!rect)continue;
-          const a=facePoint(b,w,t.side,piece.start),z=facePoint(b,w,t.side,piece.end);
+          const lining=t.side.startsWith('room:')?w.lining?.[t.side.slice(5)]??0:0;
+          const a=facePoint(b,w,t.side,piece.start,-lining),z=facePoint(b,w,t.side,piece.end,-lining);
           if(t.side==='outside'){
             if(rect.start===0)rect.start-=startCap;
             if(rect.end===w.length)rect.end+=endCap;

@@ -134,3 +134,14 @@ for(const kind of systems)test('standalone assembly preset and 3D layers · '+ki
   }
   assert.equal(takeoff(plan)[0].net,kind==='ceiling'?11.34:kind==='partition'?20.04:10.02);
 });
+import {assemblyCommands} from './assembly-fixture.mjs';
+import {assemblyReport} from '../src/model/assembly/report.ts';
+test('project report includes both rooms, excludes demolition and restores the original via one undo',t=>{
+  const store=fixture(t),before=store.read(),after=store.apply(0,assemblyCommands());
+  const report=assemblyReport(after.building);
+  assert.equal(report.rooms.length,2);
+  assert.equal(report.assemblies.length,6);
+  assert.deepEqual(report.project,totals(report.assemblies.filter(a=>a.phase==='planned')));
+  assert.equal(roomHeight(after.building,undefined,'ground','room-2'),2550);
+  assert.deepEqual(store.undo(1).site,before.site);
+});

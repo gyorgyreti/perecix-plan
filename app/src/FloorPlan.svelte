@@ -2,6 +2,8 @@
   import {planSymbol} from './model/object-catalog/symbol.mjs';
   import {laundryPlanObjects,type PlacedObject} from './model/placed-objects';
   import {markings} from './model/materials/geometry';
+  import AssemblyPlan from './AssemblyPlan.svelte';
+  import {floorLayouts} from './model/assembly/report';
   import {roomHeight} from './model/assembly/host';
   import {section,type Construction} from './model/materials/composites';
   import {skinBoundary} from './model/materials/geometry';
@@ -121,6 +123,10 @@
   {#each wallStrokePaths(building,walls) as stroke(stroke.id)}
     <path d={stroke.path} fill="none" stroke="var(--text)" stroke-width={stroke.thickness} stroke-linecap="square" stroke-linejoin="round" pointer-events="none"/>
   {/each}
+  {#if building.assemblies?.length}
+    <AssemblyPlan items={floorLayouts(building).filter(l=>l.spec.phase!=='remove'&&l.spec.kind!=='ceiling'&&l.spec.kind!=='partition')}
+      flags={{finish:true,boards:false,frame:false,insulation:false,layer:0}}/>
+  {/if}
   {#each walls as w(w.id)}
     {#each section(construction,'wall',levelId,w.id) as band}
       <polygon points={skinBoundary(building,w,0,w.length,band.from,band.to).map(p=>p.x+','+p.y).join(' ')}

@@ -8,11 +8,12 @@
   import {stairPlans} from './model/staircase';
   import {balconyPlans} from './model/platform';
   import {roomHeight} from './model/assembly/host';
+  import DrywallViewer from './DrywallViewer.svelte';
   import FloorPlan from './FloorPlan.svelte';
   import SpatialPreview from './SpatialPreview.svelte';
   import {placedObjects} from './model/placed-objects';
   import ThreeViewport from './ThreeViewport.svelte';
-  let {language,view,discipline='architecture',mechanicalOverlay=false,electricalOverlay=false}:{language:Language;view:'2d'|'3d'|'real3d';discipline?:Discipline;mechanicalOverlay?:boolean;electricalOverlay?:boolean}=$props();
+  let {drywall=false,language,view,discipline='architecture',mechanicalOverlay=false,electricalOverlay=false}:{drywall?:boolean;language:Language;view:'2d'|'3d'|'real3d';discipline?:Discipline;mechanicalOverlay?:boolean;electricalOverlay?:boolean}=$props();
   let serviceFilter=$state<ServiceKind|'all'>('all');
   $effect(()=>{if(serviceFilter!=='all'&&disciplineOf(serviceFilter)!==discipline)serviceFilter='all';});
   let t=$derived(copy[language]);
@@ -181,7 +182,7 @@
   <span class="project">{revision===null?t.sample:t.project} · {activeBuilding.rooms.length} {t.room.toLowerCase()} · {isAttic?t.footprintArea:t.area}: {fmt(activeBuilding.rooms.reduce((n,r)=>n+roomNetArea(activeBuilding,r,physicalWalls),0))} m² · {fmt(core.width/1000)} × {fmt(core.height/1000)} m{#if activeBuilding.bays?.length} ({language==='hu'?'háztest':'core'}) · {fmt(mainOuter.width/1000)} × {fmt(mainOuter.height/1000)} m ({language==='hu'?'teljes befoglalás':'overall'}){/if}{#if !activeLevel&&building.outbuildings?.length} · {language==='hu'?'Telephely befoglalása':'Site envelope'}: {fmt(outer.width/1000)} × {fmt(outer.height/1000)} m{/if}</span>
   <div class="actions">
     {#if revision!==null}<span class="revision">{t.revision} {revision}</span>{/if}
-    {#if view!=='real3d'}<button onclick={()=>zoom=clamp(zoom/1.2,.25,8)} aria-label={t.zoomOut}>−</button>
+    {#if !drywall&&view!=='real3d'}<button onclick={()=>zoom=clamp(zoom/1.2,.25,8)} aria-label={t.zoomOut}>−</button>
     <button onclick={reset} title={t.resetView}>{Math.round(zoom*100)}%</button>
     <button onclick={()=>zoom=clamp(zoom*1.2,.25,8)} aria-label={t.zoomIn}>+</button>{/if}
   </div>
@@ -207,7 +208,7 @@
 {#if stairs.some(s=>s.estimated)}<p class="hint">{language==='hu'?'Külső pincelejáró: vázlatos elhelyezés, méret és lépcsőgeometria ellenőrizendő.':'External basement stair: schematic position, dimensions and stair geometry to verify.'}</p>{/if}
 {#if !activeLevel&&building.outbuildings?.some(o=>o.dimensionsEstimated)}<p class="hint">{language==='hu'?'Melléképület: helye, méretei és szerkezeti adatai becsültek.':'Outbuilding: position, dimensions and construction are estimated.'}</p>{/if}
 <div class="badges">{#if activeBuilding.bays?.some(b=>b.dimensionsEstimated)}<span>{language==='hu'?'Íves kiugrás: becsült méretek':'Curved bay: estimated dimensions'}</span>{/if}<span>{live?t.liveProject:failed?(revision===null?(language==='hu'?'Újracsatlakozás…':'Reconnecting…'):t.projectOffline)+' · '+(diagnostic[reason]??diagnostic.read)[language==='hu'?0:1]:t.sampleOnly}</span><span>{t.engineeringUnchecked}</span></div>
-{#if view==='2d'}
+{#if !drywall&&view==='2d'}
   <div class="annotation-controls" aria-label={language==='hu'?'Rajzi feliratok':'Plan annotations'}>
     <label><input type="checkbox" bind:checked={annotations.names}/>{language==='hu'?'Helyiségnevek':'Room names'}</label>
     <label><input type="checkbox" bind:checked={annotations.areas}/>{language==='hu'?'Alapterületek':'Areas'}</label>
@@ -220,7 +221,9 @@
   </div>
   {#if selectedRoom}<div class="details"><strong>{label(selectedRoom.id)}</strong><span>{fmt(roomNetArea(activeBuilding,selectedRoom,physicalWalls))} m²</span>{#if selectedDimensions}<span>{fmt(selectedDimensions.width/1000)} × {fmt(selectedDimensions.depth/1000)} m</span>{/if}{#if !isAttic}<span>{language==='hu'?'Belmagasság':'Clear height'} {fmt(selectedHeight/1000)} m</span>{/if}<span>{language==='hu'?'Falszakaszok (belméret):':'Wall segments (clear face):'} {selectedWalls.map(w=>`${w.curve?(language==='hu'?'ív ':'arc '):''}${fmt(w.length/1000)} m`).join(' · ')}</span><button aria-label={language==='hu'?'Kijelölés törlése':'Clear selection'} onclick={()=>selected=''}>×</button></div>{/if}
 {/if}
-{#if view==='real3d'}
+{#if drywall}
+  {#key projectHandle+':'+levelId}<DrywallViewer project={building} floor={activeBuilding} en={language==='en'} flat={view==='2d'}/>{/key}
+{:else if view==='real3d'}
   {#key projectHandle+':'+levelId}<ThreeViewport building={activeBuilding} accesses={activeAccesses} attic={isAttic} {language} services={activeServices} {schematic} wholeBuilding={building} {levelId} objects={activeObjects} {chimneys} annex={activeAnnex}/>{/key}
 {:else}
 <section class="canvas" aria-label={view==='2d'?t.view2d:t.view3d}>

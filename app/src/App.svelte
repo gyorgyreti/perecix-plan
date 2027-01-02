@@ -5,7 +5,7 @@
   import type {Discipline} from './model/services';
   import { copy, type Language } from './i18n';
 
-  type Workspace = Discipline|'settings';
+  type Workspace = Discipline|'drywall'|'settings';
   type Theme = 'light' | 'dark';
   let language = $state<Language>('hu');
   let theme = $state<Theme>('light');
@@ -13,10 +13,10 @@
   let dimension=$state<'2d'|'3d'>('2d');
   let style3d=$state<'sketch'|'real'>('real');
   let mechanicalOverlay=$state(false),electricalOverlay=$state(false);
-  const discipline=$derived<Discipline>(workspace==='settings'?'architecture':workspace);
-  const view=$derived<'2d'|'3d'|'real3d'>(dimension==='2d'?'2d':discipline==='architecture'&&style3d==='sketch'?'3d':'real3d');
+  const discipline=$derived<Discipline>(workspace==='settings'||workspace==='drywall'?'architecture':workspace);
+  const view=$derived<'2d'|'3d'|'real3d'>(dimension==='2d'?'2d':workspace==='architecture'&&style3d==='sketch'?'3d':'real3d');
   const t = $derived(copy[language]);
-  const title=$derived(workspace==='settings'?t.settings:workspace==='architecture'?(language==='hu'?'Tervezés':'Design'):workspace==='mechanical'?(language==='hu'?'Épületgépészet':'Mechanical'):(language==='hu'?'Villamosság':'Electrical'));
+  const title=$derived(workspace==='settings'?t.settings:workspace==='drywall'?(language==='hu'?'Szárazépítés':'Drywall'):workspace==='architecture'?(language==='hu'?'Tervezés':'Design'):workspace==='mechanical'?(language==='hu'?'Épületgépészet':'Mechanical'):(language==='hu'?'Villamosság':'Electrical'));
   $effect(() => {
     document.documentElement.lang = language;
     document.documentElement.dataset.theme = theme;
@@ -30,9 +30,11 @@
 {#snippet iconMechanical()}<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 20V8h4v12m4 0V4h4v16m4 0V8M2 20h20M2 8h6m4-4h4" /></svg>{/snippet}
 {#snippet iconElectrical()}<svg aria-hidden="true" viewBox="0 0 24 24"><path d="m13 2-9 12h7l-1 8 10-13h-7z" /></svg>{/snippet}
 {#snippet iconSettings()}<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16M8 3v6m8 0v6m-6 0v6" /></svg>{/snippet}
+{#snippet iconDrywall()}<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 4H21V20H3ZM9 4V20M15 4V20M9 12H15"/></svg>{/snippet}
 {#snippet nav()}
   <div class="nav-title">{t.workspace}</div>
   <NavItem text={language==='hu'?'Tervezés':'Design'} icon={icon2d} active={workspace==='architecture'} onclick={()=>workspace='architecture'} />
+  <NavItem text={language==='hu'?'Szárazépítés':'Drywall'} icon={iconDrywall} active={workspace==='drywall'} onclick={()=>workspace='drywall'} />
   <NavItem text={language==='hu'?'Épületgépészet':'Mechanical'} icon={iconMechanical} active={workspace==='mechanical'} onclick={()=>workspace='mechanical'} />
   <NavItem text={language==='hu'?'Villamosság':'Electrical'} icon={iconElectrical} active={workspace==='electrical'} onclick={()=>workspace='electrical'} />
 {/snippet}
@@ -52,13 +54,13 @@
   {#if workspace!=='settings'}
     <div class="view-options" aria-label={language==='hu'?'Megjelenítés':'Display'}>
       <div class="choices"><button class={["btn",{on:dimension==='2d'}]} aria-pressed={dimension==='2d'} onclick={()=>dimension='2d'}>2D</button><button class={["btn",{on:dimension==='3d'}]} aria-pressed={dimension==='3d'} onclick={()=>dimension='3d'}>3D</button></div>
-      {#if dimension==='3d'&&discipline==='architecture'}
+      {#if dimension==='3d'&&workspace==='architecture'}
         <div class="choices split"><button class={["btn",{on:style3d==='sketch'}]} aria-pressed={style3d==='sketch'} onclick={()=>style3d='sketch'}>{language==='hu'?'Vázlat':'Sketch'}</button><button class={["btn",{on:style3d==='real'}]} aria-pressed={style3d==='real'} onclick={()=>style3d='real'}>{language==='hu'?'Térnézet':'Spatial'}</button></div>
         {#if style3d==='real'}<div class="choices split"><button class={["btn",{on:mechanicalOverlay}]} aria-pressed={mechanicalOverlay} onclick={()=>mechanicalOverlay=!mechanicalOverlay}>{language==='hu'?'Gépészeti réteg':'Mechanical layer'}</button><button class={["btn",{on:electricalOverlay}]} aria-pressed={electricalOverlay} onclick={()=>electricalOverlay=!electricalOverlay}>{language==='hu'?'Villamos réteg':'Electrical layer'}</button></div>{/if}
       {/if}
     </div>
   {/if}
-  <div hidden={workspace==='settings'}><BuildingViewer {language} {discipline} {view} mechanicalOverlay={workspace==='architecture'&&view==='real3d'&&mechanicalOverlay} electricalOverlay={workspace==='architecture'&&view==='real3d'&&electricalOverlay}/></div>
+  <div hidden={workspace==='settings'}><BuildingViewer drywall={workspace==='drywall'} {language} {discipline} {view} mechanicalOverlay={workspace==='architecture'&&view==='real3d'&&mechanicalOverlay} electricalOverlay={workspace==='architecture'&&view==='real3d'&&electricalOverlay}/></div>
 </AppWindow>
 
 <style>
