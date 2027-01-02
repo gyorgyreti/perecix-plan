@@ -80,6 +80,24 @@ function drawRegion(parent:T.Group,building:Building,t:Terrain,showObjects:boole
     return T.ShapeUtils.triangulateShape(ps.map(p=>new T.Vector2(p.x,p.y)),[]).map(ids=>positive(ids.map(i=>ps[i])));
   }));
   const stairs=externalStairPlans(building,'ground').flatMap(s=>[positive(s.flight),positive(s.landing)]);
+  function exposedRanges(a:Point,b:Point){
+    let ranges:[number,number][]=[[0,1]];
+    for(const mask of stairs){
+      let lo=0,hi=1;
+      for(const [u,v] of edges(mask)){
+        const x=cross(u,v,a),y=cross(u,v,b);
+        if(x<-.001&&y<-.001){hi=-1;break;}
+        if(x<-.001)lo=Math.max(lo,x/(x-y));
+        if(y<-.001)hi=Math.min(hi,x/(x-y));
+      }
+      if(hi>lo)ranges=ranges.flatMap(([l,r])=>{
+        if(hi<=l||lo>=r)return [[l,r] as [number,number]];
+        return [...(l<lo?[[l,lo] as [number,number]]:[]),...(hi<r?[[hi,r] as [number,number]]:[])];
+      });
+    }
+    const along=(p:Point,t:number)=>({...p,u:('u' in a?Number(a.u):0)+Math.hypot(b.x-a.x,b.y-a.y)*t});
+    return ranges.map(([l,r])=>({a:along(mix(a,b,l),l),b:along(mix(a,b,r),r),z:undefined}));
+  }
   holes.push(...stairs,...thresholds);
   const layers=[t,...t.surfaces].map(s=>({color:color(s.finish),vertices:[] as number[]}));
   const skirt:number[]=[],courses:number[]=[],lining:number[]=[],soil:number[]=[],base:number[]=[];
@@ -92,7 +110,7 @@ function drawRegion(parent:T.Group,building:Building,t:Terrain,showObjects:boole
   const cuts=externalStairPlans(building,'ground').flatMap(s=>{
     const [a,b,c,d]=s.flight;
     // Leave the doorway and the internal landing-to-flight seam open.
-    const outside=[[a,b],[b,c],[c,d],...edges(s.landing).slice(1).filter(([u,v])=>
+    const outside=[[a,b],[c,d],...edges(s.landing).slice(1).filter(([u,v])=>
       !(cross(a,d,u)===0&&cross(a,d,v)===0))];
     return outside.map(([a,b])=>({a,b,z:s.elevation}));
   });
@@ -118,7 +136,7 @@ function drawRegion(parent:T.Group,building:Building,t:Terrain,showObjects:boole
           }
         }
       }
-      return outer.slice(1).map((b,i)=>({a:outer[i],b,z:undefined}));
+      return outer.slice(1).flatMap((b,i)=>exposedRanges(outer[i],b));
     });
   });
   for(const face of faces){

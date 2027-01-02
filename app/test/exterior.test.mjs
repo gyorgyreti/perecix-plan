@@ -220,3 +220,15 @@ test('sloping glass rail panels have upright edges and stay between the posts',a
     assert.ok(panel.material.transparent&&!panel.material.depthWrite);
   }
 });
+
+test('excavated stair landing exposes the basement door instead of covering it with plinth',async()=>{
+  const {externalStairPlans}=await import('../src/model/building.ts');
+  const b=exterior(),root=new Group();
+  drawTerrain(root,b,false);root.updateMatrixWorld();
+  const stair=externalStairPlans(b,'ground')[0];
+  const landing=stair.landing;
+  const center=landing.reduce((p,q)=>({x:p.x+q.x/4,y:p.y+q.y/4}),{x:0,y:0});
+  const doorX=Math.min(...landing.map(p=>p.x)),y=center.y/1000;
+  const ray=new Raycaster(new Vector3(center.x/1000,-.8,y),new Vector3(-1,0,0));
+  assert.ok(ray.intersectObject(root).every(h=>h.object.name!=='plinth'||Math.abs(h.point.x*1000-doorX)>1));
+});
