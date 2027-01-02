@@ -270,3 +270,22 @@ test('lift crosses a skipped floor, interlocks doors, returns to a stop and undo
   assert.equal(store.apply(1,[{type:'removeLift',id:'car'}]).building.lifts,undefined);
   assert.deepEqual(store.undo(2).building.lifts,[lift]);
 });
+
+import {drawLift} from '../src/model/lift-view.ts';
+test('lift doors and cabin move together in a cut floor',t=>{
+  const store=storeFor(t),{level}=balconyExample('supported');
+  const lift={id:'cabin',x:5000,y:5000,width:1900,depth:2200,wall:150,pit:600,headroom:2600,cabinWidth:1300,cabinDepth:1600,cabinHeight:2250,doorWidth:900,doorHeight:2100,side:'north',stops:['ground','upper']};
+  const plans=liftPlans(store.apply(0,[level,{type:'upsertLift',lift}]).building);
+  const g=new Group(),view=drawLift(g,plans[0]);
+  const shape=new Shape();shape.moveTo(0,0);shape.lineTo(0,-10);shape.lineTo(10,-10);shape.lineTo(10,0);shape.closePath();
+  const floor=new Mesh(cutStairs(new ShapeGeometry(shape),[],'upper',false,liftCuts(plans,'upper',false)),new MeshBasicMaterial({side:DoubleSide}));
+  floor.rotateX(-Math.PI/2);floor.position.y=3.1;g.add(floor);
+  const ray=new Raycaster(new Vector3(5,1.5,5),new Vector3(0,-1,0));
+  g.updateMatrixWorld();assert.ok(Math.abs(ray.intersectObject(g)[0].point.y)<.001);
+  view.request('upper',true);view.update(1);g.updateMatrixWorld();
+  assert.ok(Math.abs(ray.intersectObject(g)[0].point.y-1.3)<.001);
+  view.update(5);view.update(1);g.updateMatrixWorld();
+  ray.ray.origin.y=4.2;
+  assert.ok(Math.abs(ray.intersectObject(g)[0].point.y-3.1)<.001);
+  assert.equal(view.nearby({x:5000,y:3500},'upper'),'call');
+});

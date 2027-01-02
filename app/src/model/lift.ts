@@ -8,7 +8,7 @@ export type Lift=Point & {id:string;width:number;depth:number;wall:number;pit:nu
 export function liftPlans(b:Building){
   const items=b.lifts??[];
   check(Array.isArray(items)&&items.length<=12&&new Set(items.map(l=>l.id)).size===items.length);
-  const levels=[{id:'ground',floor:b,elevation:0},...(b.levels??[]).filter(l=>!l.buildingId&&l.kind!=='attic')].sort((a,b)=>a.elevation-b.elevation);
+  const levels=[{id:'ground',name:'',floor:b,elevation:0},...(b.levels??[]).filter(l=>!l.buildingId&&l.kind!=='attic')].sort((a,b)=>a.elevation-b.elevation);
   return items.map((s,i)=>{
     fields(s,'id x y width depth wall pit headroom cabinWidth cabinDepth cabinHeight doorWidth doorHeight side stops');
     check(validId(s.id)&&mm(s.x)&&mm(s.y)&&mm(s.width,1100,8000)&&mm(s.depth,1100,8000)&&mm(s.wall,50,500)&&
@@ -37,7 +37,7 @@ export function liftCar(plan:LiftPlan){
   const front=s.depth/2-s.wall,back=front-s.cabinDepth,half=s.cabinWidth/2;
   const state={z:plan.bottom,target:plan.bottom,open:0,requested:false,riding:false};
   const local=(p:Point)=>({x:p.x-s.x,y:(p.y-s.y)*sign});
-  function nearby(p:Point,id:string){
+  function nearby(p:Point,id:string):'inside'|'call'|undefined{
     const q=local(p),stop=stops.find(l=>l.id===id);
     if(!stop)return;
     if(Math.abs(q.x)<half&&q.y>back&&q.y<front-180&&state.z===stop.elevation)return 'inside';

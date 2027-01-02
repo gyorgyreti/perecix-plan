@@ -12,6 +12,8 @@ import {drawBalconies} from './platform-view';
 import {clearance,ladderGable,soffit,toSite,roofVertices,type Roof} from './site';
 import {Surfaces,taperArc,boxUV} from './materials/render';
 import {gatePost,outdoorObstacles} from './outdoor-obstacles.ts';
+import {liftPlans,liftCuts} from './lift.ts';
+import {drawLift} from './lift-view.ts';
 import {drawTerrain} from './terrain-view';
 import {radiatorDoorSide} from './object-catalog/door-side';
 import {sliderPose,divisions} from './catalog.ts';
@@ -26,7 +28,7 @@ import {liningObstacles,wallPieces,circleHits,segmentObstacle,leafObstacle,doorO
 
 import {ceilingZones,ceilingLimit,atticAllows,atticPath,stairPath,stairTreads,walkPointAlong,containsPoint,distance,garageStart,entranceStart,floorContains,walkerEye,walkGait,followCameraOffset,annexAtticPath,type WalkPoint} from './walk-levels';
 type Mode='orbit'|'walk';
-export type WalkHints={opening?:'open-door'|'close-door'|'open-window'|'close-window'|'open-hatch'|'close-hatch';access?:'up'|'down'|'hatch-closed'};
+export type WalkHints={lift?:{action:'call'|'inside'|'wait';target:string};opening?:'open-door'|'close-door'|'open-window'|'close-window'|'open-hatch'|'close-hatch';access?:'up'|'down'|'hatch-closed'};
 type Unit={motion?:(open:boolean,blend:number)=>Obstacle[];id:string;kind:'door'|'window'|'ladder';parts:{pivot:T.Group;closed:number;open:number;tilt?:T.Group;passive?:boolean;length:number;panelDepth?:number;collision?:Obstacle;tiltSign:number}[];state:'closed'|'open'|'tilted';obstacle?:Obstacle;fold?:T.Group;ladder?:T.Group;openable:boolean;tiltOnly?:boolean;passiveOpen?:boolean;passiveOpenable?:boolean;canTilt?:boolean};
 const m=(mm:number)=>mm/1000;
 const material=sceneMaterial;
@@ -173,6 +175,7 @@ export class ThreePlanView{
     this.construction=siteProject?.construction??building.construction;
     this.flights=siteProject?stairPlans(siteProject):[];
     drawStairs(root,this.flights,levelId,this.construction);
+    this.installLifts(root,siteProject??building,levelId??'ground');
     this.slabGaps.clear();
     this.populateFloor(root,building,accesses,attic,services,schematic,oldStates,true,objects,annex?.attic?.doorId,undefined,levelId);
     this.drawChimneys(root,chimneys);
@@ -195,12 +198,12 @@ export class ThreePlanView{
     }
     this.ceiling=new T.Group();root.add(this.ceiling);this.ceiling.visible=this.mode==='walk'&&!attic;
     for(const r of building.rooms){
-      const holes=attic?accesses.filter(a=>rectangleInside(a,r,wallsOf(building))):[],geo=cutStairs(new T.ShapeGeometry(this.shape(r,holes)),this.flights,hostId,false);
+      const holes=attic?accesses.filter(a=>rectangleInside(a,r,wallsOf(building))):[],geo=cutStairs(new T.ShapeGeometry(this.shape(r,holes)),this.flights,hostId,false,liftCuts(this.shafts,hostId,false));
       buildUp(root,geo,section(this.construction,'slab',hostId,r.id),'top',0,undefined,this.slabGaps.get(hostId));
       const mesh=new T.Mesh(geo,surfaces.floor(building,r.id,geo)??floor);
       mesh.rotateX(-Math.PI/2);mesh.position.y=.006;root.add(mesh);
       if(!attic){
-        const shape=cutStairs(new T.ShapeGeometry(this.shape(r,accesses.filter(a=>a.fromRoom===r.id))),this.flights,hostId,true);
+        const shape=cutStairs(new T.ShapeGeometry(this.shape(r,accesses.filter(a=>a.fromRoom===r.id))),this.flights,hostId,true,liftCuts(this.shafts,hostId,true));
         const height=roomHeight(building,this.construction,hostId,r.id);
         buildUp(this.whole?root:this.ceiling,shape,section(this.construction,'ceiling',hostId,r.id),'bottom',m(height));
         const surface=surfaces.floor(building,r.id,shape,true)??new T.MeshStandardMaterial({color:0xe9e5db,roughness:.9});
@@ -272,6 +275,7 @@ export class ThreePlanView{
     const site=new T.Group();this.model=site;this.scene.add(site);
     const model=toSite(building);
     this.construction=building.construction;
+    this.installLifts(site,building);
     this.slabGaps=slabGaps(model);
     this.flights=stairPlans(building);drawStairs(site,this.flights,undefined,this.construction);
     const add=(floor:Building,elevation:number,id:string,attic=false,objects:PlacedObject[]=[],ladderDoor?:string)=>{
@@ -378,6 +382,7 @@ export class ThreePlanView{
     this.suspended=ceilingZones(project,this.flights);
     this.walkRoofs.clear();
     this.drawRoofs(site,project,true);
+    this.installLifts(site,project);
     const siteModel=toSite(project);this.slabGaps=slabGaps(siteModel);
     for(const structure of siteModel.buildings){
       for(const {id,floor,elevation,kind} of structure.levels){
@@ -559,11 +564,46 @@ export class ThreePlanView{
     this.travel={start:this.pose(),follow:!!next.flight,path:route,to:next.to,progress:0,duration:Math.max(1.3,route.slice(1).reduce((n,b,i)=>n+Math.hypot(b.x-route[i].x,b.y-route[i].y,b.z-route[i].z),0)/1800),fromEye:this.eye(),toEye:this.eye(next.to),yaw:next.yaw};
     this.keyset.clear();this.stateMessage('travelling');this.refreshHints();
   }
+  private shafts:ReturnType<typeof liftPlans>=[];
+  private cars:ReturnType<typeof drawLift>[]=[];
+  private rideStart?:Pose;
+  private choice=0;
+  private installLifts(root:T.Group,project:Building,only?:string){
+    this.rideStart=undefined;this.choice=0;
+    this.shafts=liftPlans(project);
+    this.cars=this.shafts.filter(p=>!only||p.floors.some(l=>l.id===only)).map(p=>drawLift(root,p,only));
+  }
+  private nearLift(){
+    const p={x:this.walker.x*1000,y:this.walker.z*1000};
+    for(const car of this.cars){
+      const action=car.nearby(p,this.walkLevel);
+      if(!action)continue;
+      const options=car.plan.stops.filter(l=>l.id!==this.walkLevel);
+      const target=options[this.choice%options.length];
+      return {car,action,target};
+    }
+  }
+  private useLift(select:boolean){
+    const near=this.nearLift();
+    if(!near)return false;
+    const {car,action,target}=near;
+    if(select){this.choice++;return true;}
+    if(action==='call')car.request(this.walkLevel,false);
+    else if(car.request(target.id,true)){
+      this.rideStart=this.pose();this.keyset.clear();this.choice=0;
+    }
+    return true;
+  }
   private refreshHints(){
     const hints:WalkHints={};
     if(this.mode==='walk'&&!this.travel){
       const hit=this.hit();
       if(hit?.unit.openable){const {unit,passive}=hit;const opened=unit.passiveOpenable&&passive?!!unit.passiveOpen:unit.state!=='closed';const kind=unit.kind==='ladder'?'hatch':unit.kind;hints.opening=`${opened?'close':'open'}-${kind}`;}
+      const near=this.nearLift();
+      if(near){
+        hints.lift={action:near.car.state.requested?'wait':near.action,target:near.target.name||near.target.id};
+        delete hints.opening;
+      }
       const next=this.nearbyAccess();if(next)hints.access=next.hatchId&&this.units.get(next.hatchId)?.state!=='open'?'hatch-closed':next.direction;
     }
     const key=JSON.stringify(hints);if(key!==this.hintKey){this.hintKey=key;this.reportHints(hints);}
@@ -580,6 +620,7 @@ export class ThreePlanView{
         barriers.push(leafObstacle(a,b,leaf.panelDepth??45));
       }
     }
+    if(this.walkProject)for(const car of this.cars)barriers.push(...car.barriers(zone));
     return barriers;
   }
   private floorAllows(point:Point){
@@ -908,11 +949,12 @@ export class ThreePlanView{
   };
   private cancel=()=>{this.drag=null;};private blur=()=>{this.keyset.clear();this.drag=null;};
   private keyDown=(e:KeyboardEvent)=>{
-    if(this.mode!=='walk')return;
+    if(this.mode!=='walk'||this.rideStart)return;
     const key=e.key.toLowerCase();
-    if(['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright','e','t','f','shift'].includes(key)){
+    if(['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright','e','t','f','r','shift'].includes(key)){
       e.preventDefault();this.keyset.add(key);if(e.shiftKey)this.keyset.add('shift');
-      if(!e.repeat&&key==='e'&&!this.travel)this.toggle();
+      if(!e.repeat&&key==='r'&&!this.travel)this.useLift(true);
+      if(!e.repeat&&key==='e'&&!this.travel&&!this.useLift(false))this.toggle();
       if(!e.repeat&&key==='f')this.useAccess();
       if(!e.repeat&&key==='t')this.toggle(true);
     }
@@ -932,7 +974,7 @@ export class ThreePlanView{
   }
   private pose():Pose{
     // During travel resume at the last stationary endpoint, never mid-air.
-    return this.travel?.start??{x:this.walker.x*1000,y:this.walker.z*1000,z:this.walkElevation,
+    return this.rideStart??this.travel?.start??{x:this.walker.x*1000,y:this.walker.z*1000,z:this.walkElevation,
       level:this.walkLevel,yaw:normalAngle(this.yaw),pitch:this.pitch};
   }
   snapshot():Scene{
@@ -962,6 +1004,13 @@ export class ThreePlanView{
       const level=allLevels(project).find(l=>l.id===p.level);
       if(p.level!=='ground'&&!level)return false;
       this.walkLevel=p.level;
+      for(const car of this.cars){
+        const {s,sign,stops}=car.plan,stop=stops.find(l=>l.id===p.level);
+        const y=(p.y-s.y)*sign;
+        if(stop&&Math.abs(p.x-s.x)<s.cabinWidth/2&&y<=s.depth/2&&y>=s.depth/2-s.wall-s.cabinDepth){
+          car.state.z=car.state.target=stop.elevation;car.state.open=1;car.update(0);
+        }
+      }
       const elevation=(q:Point)=>this.deckAt(q)?.z??level?.elevation??this.grade?.(q)??0;
       this.walkElevation=elevation(p);
       const q=recoverPoint(p,this.walkHeight===1700?220:140,this.barriers(p.level),v=>this.floorAllows(v));
@@ -986,7 +1035,16 @@ export class ThreePlanView{
     const dt=Math.min(.05,Math.max(0,(now-(this.last||now))/1000));this.last=now;
     const lerp=1-Math.exp(-dt*12),before=this.walker.clone();
     this.animateOpenings(lerp);
-    if(this.mode==='orbit'){this.avatar.visible=false;this.orbit.update();}
+    const riding=this.cars.find(c=>c.state.riding);
+    for(const car of this.cars)car.update(dt);
+    if(riding&&this.rideStart){
+      this.walkElevation=riding.state.z;
+      this.walker.y=m(this.walkElevation)+this.eyeNow;
+      if(!riding.state.riding){
+        this.walkLevel=riding.plan.stops.find(l=>l.elevation===riding.state.z)!.id;
+        this.rideStart=undefined;this.stateMessage('level:'+this.walkLevel);
+      }
+    }else if(this.mode==='orbit'){this.avatar.visible=false;this.orbit.update();}
     else if(this.travel){
       const travel=this.travel;travel.progress=Math.min(1,travel.progress+dt/travel.duration);
       const p=walkPointAlong(travel.path,travel.progress);
@@ -1007,7 +1065,7 @@ export class ThreePlanView{
       }
     }
     if(this.mode==='walk'){
-      if(this.walkProject&&!this.travel){
+      if(this.walkProject&&!this.travel&&!this.rideStart){
         const p={x:this.walker.x*1000,y:this.walker.z*1000};
         const z=this.deckAt(p)?.z??(this.walkLevel==='ground'?this.grade?.(p):allLevels(this.walkProject).find(l=>l.id===this.walkLevel)?.elevation);
         this.walkElevation=z??0;

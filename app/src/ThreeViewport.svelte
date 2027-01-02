@@ -154,8 +154,13 @@
   <div class="three-host" bind:this={host}></div>
   {#if mode==='walk'}
     <span class="walk-reticle" aria-hidden="true"></span>
-    {#if interactionHints.opening||interactionHints.access}
+    {#if interactionHints.lift||interactionHints.opening||interactionHints.access}
       <div class="walk-interactions" aria-label={language==='hu'?'Elérhető műveletek':'Available interactions'}>
+        {#if interactionHints.lift}
+          <div>{#if interactionHints.lift.action==='wait'}{language==='hu'?'Lift mozgásban…':'Elevator moving…'}
+            {:else if interactionHints.lift.action==='inside'}<kbd>R</kbd>{language==='hu'?'Szint':'Floor'} · {interactionHints.lift.target} <kbd>E</kbd>{language==='hu'?'Indítás':'Ride'}
+            {:else}<kbd>E</kbd>{language==='hu'?'Lift hívása':'Call elevator'}{/if}</div>
+        {/if}
         {#if interactionHints.opening}<div><kbd>E</kbd><span>{openingHint(interactionHints.opening)}</span></div>{/if}
         {#if interactionHints.access==='up'||interactionHints.access==='down'}<div><kbd>F</kbd><span>{interactionHints.access==='up'?(language==='hu'?'Felmenetel':'Go up'):(language==='hu'?'Lemenetel':'Go down')}</span></div>
         {:else if interactionHints.access==='hatch-closed'&&!interactionHints.opening}<div class="access-note">{language==='hu'?'Nézz a padlásfeljáróra, nyisd ki E-vel.':'Look at the attic hatch, open with E.'}</div>{/if}
