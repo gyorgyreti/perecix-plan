@@ -1,0 +1,77 @@
+import {area,rules,type Layout} from './layout.ts';
+import type {Rect} from './host.ts';
+
+export type Line={item:string;unit:'m²'|'m'|'kg'|'pcs';net:number;purchase:number;purchaseUnit:'m²'|'m'|'kg'|'pcs';stock?:number;pieces?:number;loss?:number;estimated:boolean};
+const round=(n:number)=>Math.round(n*1000)/1000;
+
+// No rotation. Reuse only full rectangular tails from the same material,
+// layer stock and orientation. Cutouts are waste, never loose extra sheets.
+function pack(blanks:Rect[],width:number,height:number){
+  const free:Rect[]=[];let count=0;
+  for(const b of [...blanks].sort((a,b)=>area(b)-area(a))){
+    const i=free.findIndex(f=>f.w+.001>=b.w&&f.h+.001>=b.h);
+    const f=i<0?{x:0,y:0,w:width,h:height}:free.splice(i,1)[0];
+    if(i<0)count++;
+    for(const piece of [{...f,w:f.w-b.w,h:b.h},{...f,h:f.h-b.h}]){
+      if(piece.h>=400&&piece.w>=100)free.push(piece);
+    }
+  }
+  return count;
+}
+function lengths(cuts:number[],stock:number){
+  const remaining:number[]=[];let whole=0;
+  for(const n of [...cuts].sort((a,b)=>b-a)){
+    whole+=Math.floor(n/stock);const tail=n%stock;if(tail<.001)continue;
+    const i=remaining.findIndex(v=>v+.001>=tail);
+    if(i<0)remaining.push(stock-tail);else remaining[i]-=tail;
+  }
+  return whole+remaining.length;
+}
+export function takeoff(l:Layout){
+  const {spec:s,parts,sheets}=l,lines:Line[]=[],factor=1+s.allowance/100;
+  const sum=(kind:string)=>parts.reduce((n,p)=>p.kind===kind?n+area(p)/1e6:n,0);
+  const surface=sum('board'),unit=s.boardWidth*s.boardLength/1e6,count=pack(sheets,s.boardWidth,s.boardLength);
+  const quantity=(item:string,net:number,u:Line['unit'],estimated=true)=>{
+    if(net>0)lines.push({item,unit:u,net:round(net),purchase:Math.ceil(net*factor),purchaseUnit:u,estimated});
+  };
+  lines.push({item:'board',net:round(surface),unit:'m²',pieces:sheets.length,stock:count,purchase:Math.ceil(count*factor),
+    purchaseUnit:'pcs',loss:round(Math.max(0,count*unit-surface)),estimated:s.estimated});
+  const profiles=new Map<string,number[]>();
+  for(const p of parts)if(p.kind==='frame'){
+    const cuts=profiles.get(p.material)??[];cuts.push(p.axis==='u'?p.w:p.h);profiles.set(p.material,cuts);
+  }
+  let perimeter=0;
+  for(const [item,cuts] of profiles){
+    const net=cuts.reduce((a,b)=>a+b,0)/1000,stock=lengths(cuts,s.stockLength);
+    if(item.startsWith('U'))perimeter+=net;
+    lines.push({item,net:round(net),unit:'m',pieces:cuts.length,stock,loss:round(stock*s.stockLength/1000-net),
+      purchase:Math.ceil(stock*factor),purchaseUnit:'pcs',estimated:s.estimated});
+  }
+  const hangers=parts.filter(p=>p.kind==='hanger').length;
+  quantity('hanger',hangers,'pcs',false);quantity('connector',l.connectors,'pcs',false);
+  quantity('anchor',hangers+Math.ceil(perimeter/.6),'pcs');
+  quantity('insulation',sum('insulation'),'m²',s.estimated);
+  if(s.kind==='bonded')quantity('adhesive',surface*rules.adhesiveKg,'kg');
+  else quantity('screw',Math.ceil(surface*(s.kind==='ceiling'?20:16)),'pcs');
+  quantity('tape',l.joints/1000,'m');
+  quantity('filler',surface*.3,'kg');
+  return lines;
+}
+export type Report={id:string;roomId:string;levelId:string;phase:string;spec:Layout['spec'];lines:Line[];warnings:string[]};
+export function totals(reports:Report[]){
+  const entries=new Map<string,Line>();
+  for(const r of reports)for(const l of r.lines){
+    const s=r.spec;
+    const key=l.item==='board'?[s.materialId,s.boardThickness,s.boardWidth,s.boardLength].join(' · '):
+      l.item==='insulation'?String(s.insulation):['CW','UW','CD','UD'].includes(l.item)?
+      [s.stockLength,l.item.endsWith('W')?s.depth-s.layers*s.boardThickness*(s.kind==='partition'?2:1):27].join(' · '):'';
+    const id=l.item+(key?' · '+key:'');
+    const old=entries.get(id);
+    if(!old)entries.set(id,{...l,item:id});
+    else{
+      for(const field of ['net','stock','pieces','loss','purchase'] as const)if(l[field]!==undefined)old[field]=round((old[field]??0)+l[field]!);
+      old.estimated||=l.estimated;
+    }
+  }
+  return [...entries.values()];
+}

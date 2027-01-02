@@ -1,3 +1,4 @@
+import {layout} from './layout.ts';
 import {clearRoomFaces,type ClearFace} from '../annotations.ts';
 import {wallsOf,type Building,type Point,type Wall} from '../building.ts';
 import {clearHeight,type Construction} from '../materials/composites.ts';
@@ -30,7 +31,7 @@ export function validateSpec(s:Assembly){
   check(s.kind==='ceiling'?s.wallId===undefined:typeof s.wallId==='string'&&s.wallId.length>0&&s.wallId.length<=180);
 }
 export function finishedWalls(b:Building,walls:Wall[]){
-  if(!b.assemblies)return walls;
+  if(!Array.isArray(b.assemblies))return walls;
   for(const s of b.assemblies){
     if(!s.wallId||s.kind==='partition'||s.phase==='remove')continue;
     const w=walls.find(w=>w.id===s.wallId);
@@ -92,8 +93,9 @@ export function hostPlane(b:Building,s:Assembly,walls=wallsOf(b)):Plane{
   return {width,height:b.wallHeight,holes,point,curve:!!curve};
 }
 export function validateAssemblies(b:Building,walls:Wall[]){
-  if(!b.assemblies)return;
+  if(b.assemblies===undefined)return;
   check(Array.isArray(b.assemblies)&&b.assemblies.length<=128);
+  let budget=0;
   const ids=new Set<string>(),hosts=new Set<string>();
   for(const s of b.assemblies){
     validateSpec(s);
@@ -102,6 +104,7 @@ export function validateAssemblies(b:Building,walls:Wall[]){
     const p=hostPlane(b,s,walls);
     check(p.width>=50&&p.height>=50&&p.width<=30000&&p.height<=30000);
     check(s.kind!=='bonded'||s.boardLength>=p.height);
+    budget+=layout(s,p).parts.length;check(budget<=40000);
     if(s.kind==='partition')check(!b.assemblies.some(o=>o!==s&&o.wallId===s.wallId&&o.phase!=='remove'&&s.phase!=='remove'));
   }
 }

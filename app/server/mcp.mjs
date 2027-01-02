@@ -1,3 +1,17 @@
+import {assemblyReport} from '../src/model/assembly/report.ts';
+import {rules} from '../src/model/assembly/layout.ts';
+import {execute,parseSiteCommand,readModel,writeSite} from './site-commands.mjs';
+function queryAssembly(snapshot,args){
+  if(snapshot.projectHandle!==args.expectedProject)throw Error('project-mismatch');
+  if(snapshot.revision!==args.expectedRevision)throw Error('revision-conflict');
+  let building=snapshot.building;
+  if(args.command){
+    if(!['upsertAssembly','removeAssembly'].includes(args.command.type))throw Error('invalid-command');
+    const proposed=execute(structuredClone(snapshot.site),parseSiteCommand(args.command));
+    building=readModel(writeSite(proposed));
+  }
+  return {revision:snapshot.revision,preview:!!args.command,rules,...assemblyReport(building)};
+}
 import {assemblyCommands} from './assembly.mjs';
 import {constructionCommands} from './construction.mjs';
 import {emptyConstruction} from '../src/model/materials/composites.ts';
@@ -145,6 +159,8 @@ command.oneOf.push(
 const revision={type:'integer',minimum:0};
 const handle={type:'string',pattern:'^[a-f0-9]{64}$'};
 const tools=[
+  {name:'get_assembly_takeoff',description:'Read assemblies, planned room and project takeoffs. Net quantities, waste, stock count and purchases include no prices. / Szerkezetek és tervezett mennyiségek.',inputSchema:obj({expectedProject:handle,expectedRevision:revision}),annotations:{readOnlyHint:true}},
+  {name:'validate_assembly',description:'Preview one proposed assembly change and takeoff without saving. / Kiosztás ellenőrzése mentés nélkül.',inputSchema:obj({expectedProject:handle,expectedRevision:revision,command:{oneOf:assemblyCommands(obj,kind)}}),annotations:{readOnlyHint:true}},
   {name:'get_construction_catalog',description:'Read the project construction catalog, version 1. No inferred material properties. / A terv szerkezeti anyagai és rétegrendjei.',inputSchema:obj({}),annotations:{readOnlyHint:true}},
   {name:'get_object_catalog',description:'Object families, dimensions, variants and technical parameter schemas (generic estimates).',inputSchema:obj({}),annotations:{readOnlyHint:true}},
   {name:'get_opening_catalog',description:'Opening templates and conventions / Nyílászáróminták és jelölések',inputSchema:obj({}),annotations:{readOnlyHint:true}},
@@ -177,10 +193,14 @@ function dispatch(m){
   const name=params?.name,args=params?.arguments??{};
   if(!tools.some(t=>t.name===name))return err(id,-32602,'Unknown tool');
   try {
-    const keys=name==='apply_commands'?['expectedProject','expectedRevision','commands']:name==='undo'?['expectedProject','expectedRevision']:[];
+    const keys=name==='validate_assembly'?['expectedProject','expectedRevision','command']:name==='apply_commands'?['expectedProject','expectedRevision','commands']:name==='undo'||name==='get_assembly_takeoff'?['expectedProject','expectedRevision']:[];
     if(!args||typeof args!=='object'||Array.isArray(args)||Object.keys(args).length!==keys.length||keys.some(k=>!Object.hasOwn(args,k)))throw new Error('invalid-arguments');
     const run=store=>{
     if(keys.includes('expectedProject') && args.expectedProject!==store.read().projectHandle) return rpc(id,content({code:'project-mismatch',message:'Read and confirm the selected project before editing.'},true));
+    if(name==='get_assembly_takeoff'||name==='validate_assembly'){
+      if(name==='validate_assembly'&&!args.command)throw Error('invalid-command');
+      return rpc(id,content(queryAssembly(store.read(),args)));
+    }
     const value=name==='get_construction_catalog'?(store.read().site.construction??emptyConstruction()):name==='get_object_catalog'?{garden: gardenItems,categories,objects:objects.map(o=>({...o,technical:technicalSchema(o)}))}:name==='get_opening_catalog'?catalog:name==='get_project'?store.read():name==='get_history'?store.history():name==='undo'?store.undo(args.expectedRevision):store.apply(args.expectedRevision,args.commands);
     return rpc(id,content(value));
     };

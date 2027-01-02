@@ -51,3 +51,72 @@ test('suspended assembly and matching composite share one 150 mm drop',t=>{
   assert.throws(()=>store.apply(1,[command('ceiling',{depth:170})]));
   assert.equal(store.apply(1,[{type:'removeAssembly',id:cmd.assembly.id,levelId:'ground'}]).building.assemblies,undefined);
 });
+
+import {layout,area} from '../src/model/assembly/layout.ts';
+import {takeoff,totals} from '../src/model/assembly/takeoff.ts';
+const plane={width:4000,height:2700,holes:[{x:1200,y:0,w:900,h:2100}],curve:false};
+test('partition joints stagger 400 mm, clear jambs, land on vertical supports and shift through layers',()=>{
+  const s={...assembly('partition'),layers:2,boardLength:2000,depth:125};
+  const l=layout(s,plane),studs=l.parts.filter(p=>p.material==='CW');
+  assert.ok(l.parts.some(p=>p.material==='UW'&&p.y===2100));
+  for(const p of l.sheets){
+    if(p.x>0){
+      assert.ok(Math.abs(p.x-1200)>=100&&Math.abs(p.x-2100)>=100);
+      assert.ok(studs.some(a=>Math.abs(a.x+a.w/2-p.x)<.001));
+    }
+    for(const q of l.sheets)if(q.side===p.side&&q.layer===p.layer&&q.x+q.w===p.x&&p.y&&q.y)assert.ok(Math.abs(q.y-p.y)>=400);
+  }
+  const start=(side,layer)=>l.sheets.find(p=>p.side===side&&p.layer===layer).w;
+  assert.equal(Math.abs(start(0,0)-start(1,0)),600);
+  assert.equal(Math.abs(start(0,0)-start(0,1)),600);
+  const net=4*(4*2.7-.9*2.1);
+  assert.ok(Math.abs(l.sheets.flatMap(s=>s.cuts).reduce((n,r)=>n+area(r),0)/1e6-net)<.001);
+  assert.equal(new Set(l.parts.map(p=>p.id)).size,l.parts.length);
+  assert.deepEqual(layout(s,plane).parts,l.parts);
+  const lines=takeoff(l);assert.ok(lines[0].stock*2.4>=net&&lines[0].loss>0);
+  assert.ok(lines.find(v=>v.item==='CW').net>0);
+});
+test('bonded boards are full height, adhesive uses net face area and does not scale with void depth',()=>{
+  const s=assembly('bonded'),l=layout(s,plane);
+  assert.ok(l.sheets.every(r=>r.h===2700));
+  assert.ok(l.parts.some(p=>p.kind==='dab'));
+  const glue=l=>takeoff(l).find(v=>v.item==='adhesive').net;
+  assert.equal(glue(l),35.64);assert.equal(glue(layout({...s,depth:40},plane)),35.64);
+  assert.throws(()=>layout({...s,boardLength:2600},plane));
+});
+test('cross grid carries ceiling joints and hanger stations are bounded',()=>{
+  const spec=assembly('ceiling'),l=layout(spec,{...plane,height:5600,holes:[]});
+  const cross=l.parts.filter(p=>p.material==='CD'&&p.axis==='u').map(p=>p.y+30);
+  for(const p of l.sheets)if(p.y)assert.ok(cross.includes(p.y));
+  assert.ok(cross.every((v,i)=>v-(cross[i-1]??0)<=400.001));
+  assert.ok(l.connectors>0&&l.parts.some(p=>p.kind==='hanger'));
+  const lines=takeoff(l),r={spec,lines};
+  assert.equal(totals([r,r])[0].purchase,2*lines[0].purchase);
+});
+import {spawnSync} from 'node:child_process';
+test('real MCP validates without saving, isolates projects, reports planned quantities only and undoes one revision',t=>{
+  const dir=mkdtempSync(join(tmpdir(),'assembly-rpc-')),file=join(dir,'a.sqlite');
+  createProject(file,sampleBuilding());
+  const store=new ProjectStore(file);
+  t.after(()=>{store.close();rmSync(dir,{recursive:true,force:true});});
+  const args={expectedProject:store.read().projectHandle,expectedRevision:0};
+  const proposed=command('direct',{wallId:'room-1:north'});
+  const call=(name,args)=>({method:'tools/call',params:{name,arguments:args}});
+  const requests=[{method:'initialize'},{method:'notifications/initialized'},
+    call('validate_assembly',{...args,command:proposed}),call('get_assembly_takeoff',args),
+    call('apply_commands',{...args,commands:[proposed,command('ceiling',{phase:'existing'})]}),
+    call('get_assembly_takeoff',args),call('get_assembly_takeoff',{...args,expectedRevision:1}),
+    call('get_assembly_takeoff',{...args,expectedRevision:1,expectedProject:fixture(t).read().projectHandle}),
+    call('undo',{...args,expectedRevision:1})];
+  const proc=spawnSync(process.execPath,['--experimental-strip-types','server/mcp.mjs',file],{
+    input:requests.map((r,id)=>JSON.stringify({jsonrpc:'2.0',...id!==1?{id}:{},...r})).join('\n')+'\n',encoding:'utf8'});
+  assert.equal(proc.status,0,proc.stderr);
+  const responses=proc.stdout.trim().split('\n').map(l=>JSON.parse(l));
+  const result=id=>JSON.parse(responses.find(r=>r.id===id).result.content[0].text);
+  assert.equal(result(2).preview,true);assert.equal(result(3).project.length,0);
+  assert.equal(result(4).revision,1);assert.equal(result(5).message,'revision-conflict');
+  assert.equal(result(6).assemblies.length,2);
+  assert.deepEqual(result(2).project,result(6).project);assert.equal(result(6).rooms.length,1);
+  assert.equal(result(7).code,'project-mismatch');assert.equal(result(8).revision,2);
+  assert.equal(store.read().building.assemblies,undefined);
+});
