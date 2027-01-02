@@ -1,14 +1,22 @@
 <script lang="ts">
   import {toSite} from './model/site';
-  import {onMount} from 'svelte';
+  import {onMount,untrack} from 'svelte';
+  import {readSession,validPresentation,sessionKey,saveSession,type Presentation} from './model/presentation';
   import type {PlacedObject} from './model/placed-objects';
   import type {ThreePlanView,WalkHints} from './model/three-view';
   import {allLevels,type Building,type AtticAccess,type ChimneyView,type Outbuilding} from './model/building';
   import type {Language} from './i18n';
   import {walkStartPoints} from './model/walk-levels';
   import type {ServiceView} from './model/services';
-  let {building,accesses,attic,language,services={routes:[],devices:[]},schematic=false,wholeBuilding=null,levelId='ground',objects=[],chimneys=[],annex=undefined}:{building:Building;accesses:AtticAccess[];attic:boolean;language:Language;services?:ServiceView;schematic?:boolean;wholeBuilding?:Building|null;levelId?:string;objects?:PlacedObject[];chimneys?:ChimneyView[];annex?:Outbuilding}=$props();
+  let {projectHandle,building,accesses,attic,language,services={routes:[],devices:[]},schematic=false,wholeBuilding=null,levelId='ground',objects=[],chimneys=[],annex=undefined}:{projectHandle:string|null;building:Building;accesses:AtticAccess[];attic:boolean;language:Language;services?:ServiceView;schematic?:boolean;wholeBuilding?:Building|null;levelId?:string;objects?:PlacedObject[];chimneys?:ChimneyView[];annex?:Outbuilding}=$props();
   let host:HTMLDivElement;
+  let fullscreen=$state(false),position=$state('');
+  let pending:Presentation|null=null,ready=false;
+  function focus(){controller?.renderer.domElement.focus({preventScroll:true});}
+  function expand(value:boolean){fullscreen=value;focus();}
+  function escape(e:KeyboardEvent){
+    if(fullscreen&&e.key==='Escape'){e.preventDefault();expand(false);}
+  }
   let controller=$state.raw<ThreePlanView|null>(null);
   let interactionHints=$state<WalkHints>({});
   let mode=$state<'orbit'|'walk'|'whole'>('orbit'),showTerrain=$state(true),showRoof=$state(true),showObjects=$state(true),cameraPerspective=$state<'first'|'third'>('first'),walkerHeight=$state<1000|1700>(1700),startSpot=$state('entry'),message=$state(''),failed=$state(false);
@@ -26,24 +34,61 @@
   });
   function select(next:'orbit'|'walk'|'whole'){
     if(schematic&&next==='walk'||next==='whole'&&(!wholeBuilding||schematic))return;
-    if(next==='orbit'&&(mode==='whole'||mode==='walk'))controller?.setModel(building,accesses,attic,services,schematic,showObjects?objects:[],chimneys,annex,wholeBuilding??undefined,levelId);
-    mode=next;message='';interactionHints={};
-    if(next==='whole'&&wholeBuilding)controller?.setWholeModel(wholeBuilding,showRoof,showObjects,showTerrain);
-    else if(next==='walk'&&wholeBuilding){controller?.setWalkerSettings(cameraPerspective,walkerHeight);controller?.setWalkSite(wholeBuilding,levelId,showObjects);}
-    else if(next!=='whole')controller?.setMode(next);
-    controller?.renderer.domElement.focus();
+    if(next!=='walk')fullscreen=false;
+    if(next==='orbit'&&mode!=='orbit')controller?.setMode('orbit');
+    mode=next;message='';interactionHints={};focus();
   }
   onMount(()=>{
     let cancelled=false;
-    void import('./model/three-view').then(({ThreePlanView})=>{if(!cancelled)controller=new ThreePlanView(host,s=>message=s,h=>interactionHints=h);}).catch(()=>{if(!cancelled)failed=true;});
-    return()=>{cancelled=true;controller?.dispose();controller=null;};
+    // The component is keyed by handle and level. Retain the old key for teardown.
+    const key=sessionKey(projectHandle,levelId);
+    pending=schematic?null:readSession<Presentation>(key,validPresentation);
+    if(pending){
+      mode=pending.mode;cameraPerspective=pending.perspective;walkerHeight=pending.height;
+      fullscreen=mode==='walk'&&pending.fullscreen;quality=pending.quality;showTerrain=pending.terrain;
+      showRoof=pending.roof;showObjects=pending.objects;azimuth=pending.azimuth;altitude=pending.altitude;
+      strength=pending.strength;startSpot=spots.some(s=>s.id===pending?.start)?pending.start:'entry';
+    }
+    function flush(){
+      if(!controller||!ready||schematic)return;
+      const scene=controller.snapshot(),p=scene.pose;
+      position=p?[p.level,'x '+Math.round(p.x),'y '+Math.round(p.y),'z '+Math.round(p.z)+' mm'].join(' · '):'';
+      if(!key)return;
+      const value={mode,perspective:cameraPerspective,height:walkerHeight,fullscreen,quality,objects:showObjects,
+        terrain:showTerrain,roof:showRoof,azimuth,altitude,strength,start:startSpot,scene};
+      if(validPresentation(value))saveSession(key,value);
+    }
+    const timer=setInterval(flush,400);
+    window.addEventListener('pagehide',flush);window.addEventListener('beforeunload',flush);
+    const hot=import.meta.hot;
+    hot?.on('vite:beforeFullReload',flush);
+    void import('./model/three-view').then(({ThreePlanView})=>{
+      if(!cancelled)controller=new ThreePlanView(host,s=>message=s,h=>interactionHints=h);
+    }).catch(()=>{if(!cancelled){failed=true;fullscreen=false;}});
+    return()=>{
+      flush();cancelled=true;clearInterval(timer);
+      window.removeEventListener('pagehide',flush);window.removeEventListener('beforeunload',flush);
+      hot?.off('vite:beforeFullReload',flush);controller?.dispose();controller=null;
+    };
   });
-  $effect(()=>{const c=controller;if(c){
-    if(mode==='whole'&&wholeBuilding&&!schematic){c.setWholeModel(wholeBuilding,showRoof,showObjects,showTerrain);return;}
-    if(mode==='walk'&&wholeBuilding&&!schematic){c.setWalkSite(wholeBuilding,levelId,showObjects);return;}
-    c.setModel(building,accesses,attic,services,schematic,showObjects?objects:[],chimneys,annex,wholeBuilding??undefined,levelId);
-    if(schematic&&mode==='walk'||mode==='whole'){mode='orbit';c.setMode('orbit');}
-  }});
+  $effect(()=>{
+    const c=controller;if(!c)return;
+    if(!ready)untrack(()=>{
+      c.setWalkerSettings(cameraPerspective,walkerHeight);
+      c.setQuality(quality);
+    });
+    if(mode==='whole'&&wholeBuilding&&!schematic)c.setWholeModel(wholeBuilding,showRoof,showObjects,showTerrain);
+    else if(mode==='walk'&&wholeBuilding&&!schematic)c.setWalkSite(wholeBuilding,levelId,showObjects);
+    else{
+      if(mode!=='orbit'){mode='orbit';fullscreen=false;c.setMode('orbit');}
+      c.setModel(building,accesses,attic,services,schematic,showObjects?objects:[],chimneys,annex,wholeBuilding??undefined,levelId);
+    }
+    if(!ready&&pending&&!schematic){
+      c.restore(pending.scene);
+      if(mode==='walk')focus();
+    }
+    ready=true;pending=null;
+  });
   let azimuth=$state(142),altitude=$state(50),strength=$state(2.8);
   $effect(()=>{controller?.setSun(azimuth,altitude,strength);});
   let quality=$state<'fast'|'visual'>('visual');
@@ -57,13 +102,16 @@
   function startAt(){controller?.setWalkStart(startSpot);controller?.renderer.domElement.focus();}
   let levelName=$derived(message.startsWith('level:')?(message==='level:ground'?(language==='hu'?'Földszint':'Ground floor'):(wholeBuilding?allLevels(wholeBuilding):[]).find(l=>l.id===message.slice(6))?.name??''):'');
   const openingHint=(key:NonNullable<WalkHints['opening']>)=>language==='hu'?({'open-door':'Ajtó nyitása','close-door':'Ajtó zárása','open-window':'Ablak nyitása','close-window':'Ablak zárása','open-hatch':'Padlásfeljáró nyitása','close-hatch':'Padlásfeljáró zárása'}[key]):({'open-door':'Open door','close-door':'Close door','open-window':'Open window','close-window':'Close window','open-hatch':'Open attic hatch','close-hatch':'Close attic hatch'}[key]);
-  let status=$derived(levelName|| (message==='blocked'?(language==='hu'?'A lépcső útvonala foglalt.':'Stair path obstructed.'):message==='low-roof'?(language==='hu'?'Nincs elég fejmagasság. Próbáld 100 cm-rel.':'Insufficient headroom. Try 100 cm.'):message==='travelling'?(language==='hu'?'Szintváltás…':'Moving between levels…'):message==='open-hatch'?(language==='hu'?'Előbb nyisd ki a feljárót E-vel.':'Open the hatch with E first.'):message==='no-access'?(language==='hu'?'Nincs elérhető lépcső vagy feljáró a közelben.':'No nearby stair or ladder.'):message==='opened'?words.opened:message==='closed'?words.closed:message==='tilted'?words.tilted:message==='no-target'?words.noTarget:''));
+  let status=$derived(message==='relocated'?(language==='hu'?'A korábbi hely foglalt vagy megszűnt. A kamera új helyre került.':'Previous position unavailable. Camera relocated.'):levelName|| (message==='blocked'?(language==='hu'?'A lépcső útvonala foglalt.':'Stair path obstructed.'):message==='low-roof'?(language==='hu'?'Nincs elég fejmagasság. Próbáld 100 cm-rel.':'Insufficient headroom. Try 100 cm.'):message==='travelling'?(language==='hu'?'Szintváltás…':'Moving between levels…'):message==='open-hatch'?(language==='hu'?'Előbb nyisd ki a feljárót E-vel.':'Open the hatch with E first.'):message==='no-access'?(language==='hu'?'Nincs elérhető lépcső vagy feljáró a közelben.':'No nearby stair or ladder.'):message==='opened'?words.opened:message==='closed'?words.closed:message==='tilted'?words.tilted:message==='no-target'?words.noTarget:''));
 </script>
+<svelte:window onkeydown={escape}/>
+<div class={{fullscreen}}>
 <div class="three-tools">
   <button class={{active:mode==='orbit'}} aria-pressed={mode==='orbit'} onclick={()=>select('orbit')}>{words.orbit}</button>
   <button class={{active:mode==='walk'}} aria-pressed={mode==='walk'} disabled={schematic} onclick={()=>select('walk')}>{words.walk}</button>
   {#if wholeBuilding&&!schematic}<button class={{active:mode==='whole'}} aria-pressed={mode==='whole'} onclick={()=>select('whole')}>{words.whole}</button>{/if}
   {#if mode==='walk'}
+    <button class="expand" aria-pressed={fullscreen} onclick={()=>expand(!fullscreen)}>{fullscreen?(language==='hu'?'Kilépés · Esc':'Exit · Esc'):(language==='hu'?'Teljes képernyő':'Fullscreen')}</button>
     <label class="roof-toggle">{language==='hu'?'Kamera':'Camera'} <select aria-label={language==='hu'?'Kamera':'Camera'} value={cameraPerspective} onchange={e=>{cameraPerspective=e.currentTarget.value==='third'?'third':'first';walkerSettings();}} disabled={message==='travelling'}><option value="first">FPS · {language==='hu'?'Belső':'First person'}</option><option value="third">TPS · {language==='hu'?'Külső':'Third person'}</option></select></label>
     <label class="roof-toggle">{language==='hu'?'Karakter magassága':'Character height'} <select aria-label={language==='hu'?'Karakter magassága':'Character height'} value={walkerHeight} onchange={e=>{walkerHeight=Number(e.currentTarget.value)===1000?1000:1700;walkerSettings();e.currentTarget.value=String(walkerHeight);}} disabled={message==='travelling'}><option value={1700}>170 cm</option><option value={1000}>100 cm</option></select></label>
   {/if}
@@ -86,6 +134,7 @@
   <label class="roof-toggle"><input type="checkbox" bind:checked={showObjects}/>{language==='hu'?'Objektumok':'Objects'}</label>
   <button onclick={()=>{controller?.resetCamera();controller?.renderer.domElement.focus();}}>{words.reset}</button>
   <span aria-live="polite">{status}</span>
+  {#if mode==='walk'&&position}<span class="coordinates">{position}</span>{/if}
 </div>
 {#if failed}<p class="hint">{words.unavailable}</p>{/if}
 <div class="three-stage" hidden={failed}>
@@ -102,7 +151,17 @@
   {/if}
 </div>
 <p class="hint">{mode==='whole'?words.wholeHint:mode==='walk'?words.walkHint:attic?words.attic:words.intro} · {words.note}</p>
+</div>
 <style>
+  .fullscreen{position:fixed;inset:0;z-index:10000;background:var(--surface);display:flex;flex-direction:column;isolation:isolate}
+  .fullscreen .three-tools{padding:8px;margin:0;max-height:34dvh;overflow:auto}
+  .fullscreen .three-stage{flex:1;min-height:0}
+  .fullscreen .three-host{height:100%;border-radius:0;border:0;box-sizing:border-box}
+  .fullscreen .hint{margin:0;padding:6px 10px;max-height:14dvh;overflow:auto}
+  :global(body:has(.fullscreen)){overflow:hidden}
+  .expand{font-weight:600}
+  .coordinates{font-variant-numeric:tabular-nums}
+
   .sun summary{cursor:pointer;color:var(--text)}
   .sun label{display:inline-flex;align-items:center;gap:4px;padding:5px;font-size:12px}
   .sun input{width:94px}

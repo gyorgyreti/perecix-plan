@@ -60,7 +60,7 @@
       {/if}
     </div>
   {/if}
-  <div hidden={workspace==='settings'}><BuildingViewer drywall={workspace==='drywall'} {language} {discipline} {view} mechanicalOverlay={workspace==='architecture'&&view==='real3d'&&mechanicalOverlay} electricalOverlay={workspace==='architecture'&&view==='real3d'&&electricalOverlay}/></div>
+  <div hidden={workspace==='settings'}><BuildingViewer bind:dimension bind:style3d drywall={workspace==='drywall'} {language} {discipline} {view} mechanicalOverlay={workspace==='architecture'&&view==='real3d'&&mechanicalOverlay} electricalOverlay={workspace==='architecture'&&view==='real3d'&&electricalOverlay}/></div>
 </AppWindow>
 
 <style>

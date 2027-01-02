@@ -1,3 +1,4 @@
+import {recoverPoint,type Scene,type Pose} from './presentation.ts';
 import {drawAssembly,initialVisibility} from './assembly/draw';
 import {floorLayouts} from './assembly/report';
 import {roomHeight} from './assembly/host';
@@ -45,7 +46,7 @@ export class ThreePlanView{
   private avatar=new T.Group();private avatarArms:T.Group[]=[];private avatarLegs:T.Group[]=[];private gaitPhase=0;private gaitBlend=0;private cameraRay=new T.Raycaster();private eyeNow=walkerEye(1700);private walkObjectsVisible=true;
   private walkProject:Building|null=null;private walkLevel='ground';private walkElevation=0;
   private walkBarriers=new Map<string,Obstacle[]>();private unitLevels=new Map<string,string>();
-  private travel:{follow:boolean;path:WalkPoint[];to:string;progress:number;duration:number;fromEye:number;toEye:number;yaw:number}|null=null;
+  private travel:{start:Pose;follow:boolean;path:WalkPoint[];to:string;progress:number;duration:number;fromEye:number;toEye:number;yaw:number}|null=null;
   private ceiling:T.Group|null=null;
   private readonly ray=new T.Raycaster();
   private units=new Map<string,Unit>();private obstacles:Obstacle[]=[];
@@ -343,7 +344,8 @@ export class ThreePlanView{
   }
   setWalkSite(project:Building,initialLevel='ground',showObjects=true){
     if(this.disposed)return;
-    const first=!this.walkProject;
+    const first=!this.walkProject,previous=first?null:this.pose();
+    this.travel=null;
     const oldStates=new Map([...this.units].map(([id,u])=>[id,{state:u.state,passiveOpen:u.passiveOpen}]));
     if(this.model){this.scene.remove(this.model);this.disposeObject(this.model);}
     this.walkProject=project;this.walkObjectsVisible=showObjects;this.whole=false;this.isAttic=false;this.ground.visible=false;this.mode='walk';this.orbit.enabled=false;
@@ -396,13 +398,9 @@ export class ThreePlanView{
         const b=l.floor.rooms[0];if(!b){this.resetCamera();return;}this.placeWalk({x:b.x+b.width/2,y:b.y+b.depth/2,z:l.elevation},l.elevation===0?'ground':l.id,0);
       }else this.resetCamera();
     }
-    if(!first&&!this.travel){
-      const current=allLevels(project).find(l=>l.id===this.walkLevel);
-      if(this.walkLevel!=='ground'&&!current)this.resetCamera();
-      else if(!current&&!this.fitsRoof('ground',{x:this.walker.x*1000,y:this.walker.z*1000},this.walkElevation)){
-        this.resetCamera();this.stateMessage('low-roof');
-      }
-      else if(current)this.placeWalk({x:this.walker.x*1000,y:this.walker.z*1000,z:current.elevation},current.id,this.yaw);
+    if(previous){
+      this.animateOpenings(1);
+      this.resumeWalk(previous);
     }
     this.schematicLighting=false;this.refreshLighting();
   }
@@ -516,7 +514,7 @@ export class ThreePlanView{
       this.stateMessage('low-roof');return;
     }
     const from={x:this.walker.x*1000,y:this.walker.z*1000,z:this.walkElevation},route=[from,...next.path];
-    this.travel={follow:!!next.flight,path:route,to:next.to,progress:0,duration:Math.max(1.3,route.slice(1).reduce((n,b,i)=>n+Math.hypot(b.x-route[i].x,b.y-route[i].y,b.z-route[i].z),0)/1800),fromEye:this.eye(),toEye:this.eye(next.to),yaw:next.yaw};
+    this.travel={start:this.pose(),follow:!!next.flight,path:route,to:next.to,progress:0,duration:Math.max(1.3,route.slice(1).reduce((n,b,i)=>n+Math.hypot(b.x-route[i].x,b.y-route[i].y,b.z-route[i].z),0)/1800),fromEye:this.eye(),toEye:this.eye(next.to),yaw:next.yaw};
     this.keyset.clear();this.stateMessage('travelling');this.refreshHints();
   }
   private refreshHints(){
@@ -864,10 +862,7 @@ export class ThreePlanView{
     }
   };
   private keyUp=(e:KeyboardEvent)=>{this.keyset.delete(e.key.toLowerCase());};
-  private tick=(now:number)=>{
-    if(this.disposed)return;
-    const dt=Math.min(.05,Math.max(0,(now-(this.last||now))/1000));this.last=now;
-    const lerp=1-Math.exp(-dt*12),before=this.walker.clone();
+  private animateOpenings(lerp:number){
     for(const u of this.units.values()){
       u.motion?.(u.state==='open',lerp);
       for(const leaf of u.parts){
@@ -878,6 +873,63 @@ export class ThreePlanView{
       }
       if(u.fold){u.fold.rotation.x+=((u.state==='open'?1.1:0)-u.fold.rotation.x)*lerp;if(u.ladder)u.ladder.visible=u.state==='open'||u.fold.rotation.x>.08;}
     }
+  }
+  private pose():Pose{
+    // During travel resume at the last stationary endpoint, never mid-air.
+    return this.travel?.start??{x:this.walker.x*1000,y:this.walker.z*1000,z:this.walkElevation,
+      level:this.walkLevel,yaw:normalAngle(this.yaw),pitch:this.pitch};
+  }
+  snapshot():Scene{
+    const openings:Scene['openings']=[];
+    for(const u of this.units.values())if(u.state!=='closed'||u.passiveOpen)
+      openings.push({id:u.id,kind:u.kind,state:u.state,passive:!!u.passiveOpen});
+    return this.mode==='walk'?{openings,pose:this.pose()}:
+      {openings,camera:this.camera.position.toArray(),target:this.orbit.target.toArray()};
+  }
+  restore(scene:Scene){
+    for(const item of scene.openings){
+      const u=this.units.get(item.id);
+      if(!u||u.kind!==item.kind)continue;
+      if(u.kind==='ladder'){u.state=item.state==='open'?'open':'closed';continue;}
+      this.setOpeningState(u.id,item.state,item.passive&&!!u.passiveOpenable);
+    }
+    // Collision tests need the final leaf transforms before the first frame.
+    this.animateOpenings(1);
+    if(this.mode==='walk'&&scene.pose)this.resumeWalk(scene.pose);
+    else if(this.mode==='orbit'&&scene.camera&&scene.target){
+      this.camera.position.fromArray(scene.camera);this.orbit.target.fromArray(scene.target);this.orbit.update();
+    }
+  }
+  private resumeWalk(pose:Pose){
+    const project=this.walkProject;if(!project)return;
+    const attempt=(p:Pose)=>{
+      const level=allLevels(project).find(l=>l.id===p.level);
+      if(p.level!=='ground'&&!level)return false;
+      this.walkLevel=p.level;
+      const elevation=(q:Point)=>this.deckAt(q)?.z??level?.elevation??this.grade?.(q)??0;
+      this.walkElevation=elevation(p);
+      const q=recoverPoint(p,this.walkHeight===1700?220:140,this.barriers(p.level),v=>this.floorAllows(v));
+      if(!q)return false;
+      this.walkElevation=elevation(q);this.eyeNow=this.eye();
+      this.walker.set(m(q.x),m(this.walkElevation)+this.eyeNow,m(q.y));
+      this.yaw=p.yaw;this.pitch=p.pitch;this.applyLook();
+      if(q!==p||Math.abs(this.walkElevation-p.z)>1)this.stateMessage('relocated');
+      else this.stateMessage('level:'+p.level);
+      return true;
+    };
+    if(attempt(pose))return;
+    this.resetCamera();
+    if(!attempt(this.pose())){
+      const b=outerBoundsOf(this.building!);
+      attempt({level:'ground',x:b.x+b.width/2,y:b.y+b.height+2000,z:0,pitch:0,yaw:0});
+    }
+    this.stateMessage('relocated');
+  }
+  private tick=(now:number)=>{
+    if(this.disposed)return;
+    const dt=Math.min(.05,Math.max(0,(now-(this.last||now))/1000));this.last=now;
+    const lerp=1-Math.exp(-dt*12),before=this.walker.clone();
+    this.animateOpenings(lerp);
     if(this.mode==='orbit'){this.avatar.visible=false;this.orbit.update();}
     else if(this.travel){
       const travel=this.travel;travel.progress=Math.min(1,travel.progress+dt/travel.duration);

@@ -8,12 +8,13 @@
   import {stairPlans} from './model/staircase';
   import {balconyPlans} from './model/platform';
   import {roomHeight} from './model/assembly/host';
+  import {navigation,sessionKey,saveSession} from './model/presentation';
   import DrywallViewer from './DrywallViewer.svelte';
   import FloorPlan from './FloorPlan.svelte';
   import SpatialPreview from './SpatialPreview.svelte';
   import {placedObjects} from './model/placed-objects';
   import ThreeViewport from './ThreeViewport.svelte';
-  let {drywall=false,language,view,discipline='architecture',mechanicalOverlay=false,electricalOverlay=false}:{drywall?:boolean;language:Language;view:'2d'|'3d'|'real3d';discipline?:Discipline;mechanicalOverlay?:boolean;electricalOverlay?:boolean}=$props();
+  let {dimension=$bindable(),style3d=$bindable(),drywall=false,language,view,discipline='architecture',mechanicalOverlay=false,electricalOverlay=false}:{dimension:'2d'|'3d';style3d:'real'|'sketch';drywall?:boolean;language:Language;view:'2d'|'3d'|'real3d';discipline?:Discipline;mechanicalOverlay?:boolean;electricalOverlay?:boolean}=$props();
   let serviceFilter=$state<ServiceKind|'all'>('all');
   $effect(()=>{if(serviceFilter!=='all'&&disciplineOf(serviceFilter)!==discipline)serviceFilter='all';});
   let t=$derived(copy[language]);
@@ -40,6 +41,9 @@
   let isAttic=$derived(activeLevel?.kind==='attic');
   let revision=$state<number|null>(null);
   let projectHandle=$state<string|null>(null);
+  $effect(()=>{
+    if(projectHandle&&!drywall&&!schematic)saveSession(sessionKey(projectHandle),{level:levelId,view});
+  });
   let live=$state(false);
   let failed=$state(false),reason=$state('connection');
   const diagnostic:Record<string,[string,string]>={
@@ -89,7 +93,14 @@
     if(!result||result.schema!==1||typeof result.projectHandle!=='string'||!Number.isSafeInteger(result.revision)||result.revision<0)throw new Error('invalid-event');
     if(revision!==result.revision||projectHandle!==result.projectHandle){
       const next=decode(JSON.stringify(result.building));
-      if(projectHandle!==result.projectHandle){levelId='ground';selected='';reset();}
+      if(projectHandle!==result.projectHandle){
+        const nav=navigation(result.projectHandle);
+        levelId=nav?.level??'ground';selected='';reset();
+        if(!drywall&&discipline==='architecture'){
+          dimension=!nav||nav.view==='2d'?'2d':'3d';
+          style3d=nav?.view==='3d'?'sketch':'real';
+        }
+      }
       building=next;
       revision=result.revision;projectHandle=result.projectHandle;
       if(levelId!=='ground'&&!allLevels(building).some(l=>l.id===levelId))levelId='ground';
@@ -224,7 +235,7 @@
 {#if drywall}
   {#key projectHandle+':'+levelId}<DrywallViewer {levelId} project={building} floor={activeBuilding} en={language==='en'} flat={view==='2d'}/>{/key}
 {:else if view==='real3d'}
-  {#key projectHandle+':'+levelId}<ThreeViewport building={activeBuilding} accesses={activeAccesses} attic={isAttic} {language} services={activeServices} {schematic} wholeBuilding={building} {levelId} objects={activeObjects} {chimneys} annex={activeAnnex}/>{/key}
+  {#key projectHandle+':'+levelId}<ThreeViewport {projectHandle} building={activeBuilding} accesses={activeAccesses} attic={isAttic} {language} services={activeServices} {schematic} wholeBuilding={building} {levelId} objects={activeObjects} {chimneys} annex={activeAnnex}/>{/key}
 {:else}
 <section class="canvas" aria-label={view==='2d'?t.view2d:t.view3d}>
   <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions (The custom camera application is keyboard and pointer operable.) -->
