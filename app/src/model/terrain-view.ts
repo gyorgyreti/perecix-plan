@@ -1,3 +1,4 @@
+import {gardenModel} from './garden.ts';
 import {Surfaces} from './materials/render.ts';
 import {facePoint} from './materials/geometry.ts';
 import {uv} from './materials/pattern.ts';
@@ -34,37 +35,23 @@ export function partition(poly:Point[],mask:Point[]){
   return {outside,inside};
 }
 
-function furniture(parent:T.Group,o:Terrain['objects'][number],z:number){
+function furniture(parent:T.Group,o:Terrain['objects'][number],z:number,faces:ReturnType<typeof terrainFaces>,detailed:boolean){
   if(o.kind==='car'||o.kind==='van'){
     const model=vehicleModel(o);model.position.set(o.x,z,o.y);parent.add(model);return;
   }
-  const g=new T.Group();parent.add(g);
-  g.position.set(o.x,z,o.y);g.rotation.y=-o.angle*Math.PI/180;
-  g.scale.set(o.width,o.height,o.depth);
-  function part(color:number,x:number,y:number,d:number,w:number,h:number,l:number,round=false){
-    const mesh=new T.Mesh(round?new T.SphereGeometry(.5,16,12):new T.BoxGeometry(),new T.MeshStandardMaterial({color}));
-    mesh.position.set(x,y,d);mesh.scale.set(w,h,l);g.add(mesh);
+  if(o.kind==='bench'){
+    const g=new T.Group();parent.add(g);
+    g.position.set(o.x,z,o.y);g.rotation.y=-o.angle*Math.PI/180;
+    const part=(x:number,y:number,d:number,w:number,h:number,l:number)=>{
+      const mesh=new T.Mesh(new T.BoxGeometry(w*o.width,h*o.height,l*o.depth),new T.MeshStandardMaterial({color:'#875b3b'}));
+      mesh.position.set(x*o.width,y*o.height,d*o.depth);g.add(mesh);
+    };
+    for(const x of [-.38,.38])part(x,.23,0,.08,.46,.74);
+    part(0,.5,0,1,.08,1);part(0,.77,-.44,1,.46,.12);return;
   }
-  const wood=0x875b3b;
-  switch(o.kind){
-    case 'tree':
-      part(wood,0,.24,0,.12,.48,.12);
-      part(0x4f8147,0,.64,0,1,.72,1,true);break;
-    case 'hedge':part(0x567947,0,.5,0,1,1,1);break;
-    case 'bench':
-      for(const x of [-.38,.38])part(wood,x,.23,0,.08,.46,.74);
-      part(wood,0,.5,0,1,.08,1);part(wood,0,.77,-.44,1,.46,.12);break;
-    default:{
-      const gate=o.kind==='gate',bays=gate?1:Math.ceil(o.width/2200);
-      const post=Math.min(.12,120/o.width),rail=gate?0x374947:wood;
-      for(let i=0;i<=bays;i++)part(rail,(i/bays-.5)*(1-post),.5,0,post,1,1);
-      for(const y of [.23,.78])part(rail,0,y,0,1,.066,.5);
-      if(gate){
-        const bars=Math.ceil(o.width/175);
-        for(let i=1;i<bars;i++)part(rail,i/bars-.5,.49,0,.28/bars,.88,.4);
-      }
-    }
-  }
+  const a=o.angle*Math.PI/180;
+  const g=gardenModel(o,x=>(terrainHeight(faces,{x:o.x+x*Math.cos(a),y:o.y+x*Math.sin(a)})??z)-z,detailed);
+  g.position.set(o.x,z,o.y);parent.add(g);
 }
 
 export function drawTerrain(parent:T.Group,building:Building,showObjects:boolean,color:FinishAdapter=terrainColor){
@@ -170,7 +157,7 @@ function drawRegion(parent:T.Group,building:Building,t:Terrain,showObjects:boole
   mesh(lining,'#968c80',0,T.DoubleSide,'retaining');
   mesh(soil,'#846c54',0,T.DoubleSide,'soil');
   mesh(base,'#715b47',0,T.FrontSide,'base');
-  if(showObjects)for(const o of t.objects)furniture(root,o,terrainHeight(faces,o)!);
+  if(showObjects)for(const o of t.objects)furniture(root,o,terrainHeight(faces,o)!,faces,t.objects.length<=32);
   const slabs=t.surfaces.filter(s=>s.elevation!==undefined).map(s=>({z:s.elevation!,polygon:positive(s.outline)}));
   return (p:Point)=>{
     if(holes.some(h=>edges(h).every(([a,b])=>cross(a,b,p)>=0)))return 0;

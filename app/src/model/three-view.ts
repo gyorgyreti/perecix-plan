@@ -80,6 +80,11 @@ export class ThreePlanView{
   setQuality(quality:'fast'|'visual'){
     this.quality=quality;this.refreshLighting();
   }
+  private sun={azimuth:142,altitude:50,strength:2.8};
+  setSun(azimuth:number,altitude:number,strength:number){
+    this.sun={azimuth,altitude,strength};
+    if(this.whole)this.refreshLighting();
+  }
   private refreshLighting(){
     const visual=this.quality==='visual'&&!this.schematicLighting;
     this.renderer.shadowMap.enabled=visual;
@@ -96,6 +101,17 @@ export class ThreePlanView{
     const cx=m(b.x+b.width/2),cz=m(b.y+b.height/2),extent=Math.max(9,m(Math.max(b.width,b.height))*.9);
     this.daylight.target.position.set(cx,0,cz);
     this.daylight.position.set(cx-extent*.9,extent*1.35,cz+extent*.7);
+    if(this.whole){
+      const {azimuth,altitude,strength}=this.sun;
+      const a=azimuth*Math.PI/180,b=altitude*Math.PI/180,arm=extent*1.9;
+      const dusk=Math.max(0,1-altitude/38);
+      this.daylight.position.set(cx+arm*Math.cos(a)*Math.cos(b),arm*Math.sin(b),cz+arm*Math.sin(a)*Math.cos(b));
+      this.daylight.intensity=strength*(visual?1:.8);
+      this.daylight.color.lerp(new T.Color(0xff9a5d),dusk);
+      this.skylight.intensity*=1-.56*dusk;
+      this.skylight.color.lerp(new T.Color(0xa6b6ed),dusk);
+      this.renderer.setClearColor(new T.Color(0xcbdde9).lerp(new T.Color(0x465575),dusk));
+    }
     Object.assign(this.daylight.shadow.camera,{left:-extent,right:extent,top:extent,bottom:-extent,near:.1,far:extent*4});
     this.daylight.shadow.camera.updateProjectionMatrix();
     const flags=(root:T.Object3D)=>root.traverse(o=>{

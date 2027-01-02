@@ -3,12 +3,14 @@ import {validVehicle,type Vehicle} from './vehicle-spec.ts';
 import type {Point} from './building';
 
 export const finishes=['grass','soil','gravel','pavers','concrete','asphalt'] as const;
-export const outdoorKinds=['tree','hedge','fence','bench','gate'] as const;
+export const outdoorKinds=['tree','conifer','shrub','hedge','fence','bench','gate'] as const;
 export type Finish=typeof finishes[number];
 export type Spot=Point & {z:number;estimated:boolean};
-type Outdoor=Point & {id:string;estimated:boolean} & (Vehicle | {
+export const fenceStyles=['wood','vertical','horizontal','wire','masonry'] as const;
+export type Garden={color?:string;style?:typeof fenceStyles[number];
   kind:typeof outdoorKinds[number];width:number;depth:number;height:number;angle:number
-});
+};
+type Outdoor=Point & {id:string;estimated:boolean} & ((Vehicle & {kind:'car'}) | (Vehicle & {kind:'van'}) | Garden);
 export type Terrain=Region & {publicSpace?:Region;plinth?:Surface};
 export type Region={
   boundary:Spot[]; points:Spot[]; finish:Finish;
@@ -106,7 +108,9 @@ function validateRegion(t:Region,ids:Set<string>){
   }
   for(const o of t.objects){
     const vehicle=o.kind==='car'||o.kind==='van';
-    exact(o,'id kind x y width depth height angle estimated'+(vehicle?' color':''));
+    exact(o,'id kind x y width depth height angle estimated'+(vehicle||'color' in o?' color':'')+('style' in o?' style':''));
+    if('style' in o)check((o.kind==='gate'||o.kind==='fence')&&fenceStyles.includes(o.style!));
+    if('color' in o)check(o.kind!=='bench'&&typeof o.color==='string'&&/^#[a-f0-9]{6}$/i.test(o.color));
     xy(o);
     check(vehicle?validVehicle(o):outdoorKinds.some(k=>k===o.kind));
     check(mm(o.angle,360)&&[o.width,o.depth,o.height].every(v=>mm(v,30000)&&v>0));

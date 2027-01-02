@@ -5,9 +5,18 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { household, dispose } from './src/model/object-catalog/preview.mjs';
 import { resolve, search, variants } from './src/model/object-catalog/catalog.mjs';
 import { schema, match, validDocument, validateData } from './src/model/object-catalog/technical.mjs';
+import {gardenItems} from './src/model/garden-catalog.mjs';
+import {gardenModel,gardenPlan} from './src/model/garden.ts';
+const garden={categories:{garden:'Kert|Garden'},items:gardenItems,preview(item,params){
+  const o={kind:item.id,...params},symbol=gardenPlan(o);
+  const path=document.createElementNS('http://www.w3.org/2000/svg','path');
+  path.setAttribute('d',symbol.path);path.setAttribute('fill',symbol.fill);
+  path.setAttribute('transform','rotate('+o.angle+')');
+  return {group:gardenModel(o),plan:[path]};
+}};
 import {vehicles} from './src/model/vehicle-catalog.mjs';
 const vehiclePage=new URLSearchParams(location.search).get('catalog')==='vehicles';
-const providers = vehiclePage?[vehicles]:[household];
+const providers = vehiclePage?[vehicles,garden]:[household];
 const items = providers.flatMap((p) => p.items);
 const $ = (s) => document.querySelector(s);
 const draftDocuments=new Map();
@@ -225,7 +234,7 @@ function reset() {
 function translate() {
   document.documentElement.lang = en ? 'en' : 'hu';
   for (const [id, label] of Object.entries({
-    'vehicles-link':vehiclePage?'Háztartási objektumok|Household objects':'Járművek|Vehicles',
+    'vehicles-link':vehiclePage?'Háztartási objektumok|Household objects':'Járművek és kert|Vehicles and garden',
     'doc-form-title':'Dokumentum társítása|Attach document',
     'doc-title-label':'Cím|Title',
     'doc-version-label':'Dokumentum verziója|Document version',

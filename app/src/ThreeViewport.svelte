@@ -44,6 +44,8 @@
     c.setModel(building,accesses,attic,services,schematic,showObjects?objects:[],chimneys,annex);
     if(schematic&&mode==='walk'||mode==='whole'){mode='orbit';c.setMode('orbit');}
   }});
+  let azimuth=$state(142),altitude=$state(50),strength=$state(2.8);
+  $effect(()=>{controller?.setSun(azimuth,altitude,strength);});
   let quality=$state<'fast'|'visual'>('visual');
   $effect(()=>{controller?.setQuality(quality);});
   let spots=$derived(wholeBuilding?walkStartPoints(wholeBuilding):[]);
@@ -66,6 +68,15 @@
     <label class="roof-toggle">{language==='hu'?'Karakter magassága':'Character height'} <select aria-label={language==='hu'?'Karakter magassága':'Character height'} value={walkerHeight} onchange={e=>{walkerHeight=Number(e.currentTarget.value)===1000?1000:1700;walkerSettings();e.currentTarget.value=String(walkerHeight);}} disabled={message==='travelling'}><option value={1700}>170 cm</option><option value={1000}>100 cm</option></select></label>
   {/if}
   {#if mode==='walk'&&spots.length>1}<label class="roof-toggle">{language==='hu'?'Séta kezdőpontja':'Walk starting point'} <select value={startSpot} onchange={e=>{startSpot=e.currentTarget.value;startAt();}}>{#each spots as spot}<option value={spot.id}>{spotName(spot.name)}</option>{/each}</select></label>{/if}
+  {#if mode==='whole'}
+    <details class="sun"><summary>{language==='hu'?'Napfény · szemléltető':'Sunlight · illustrative'}</summary>
+      <button onclick={()=>{azimuth=142;altitude=50;strength=2.8}}>{language==='hu'?'Nappal':'Day'}</button>
+      <button onclick={()=>{azimuth=195;altitude=12;strength=1.6}}>{language==='hu'?'Este':'Evening'}</button>
+      <label>{language==='hu'?'Irány':'Direction'} {azimuth}° <input type="range" min="0" max="360" bind:value={azimuth}/></label>
+      <label>{language==='hu'?'Napmagasság':'Altitude'} {altitude}° <input type="range" min="5" max="90" bind:value={altitude}/></label>
+      <label>{language==='hu'?'Fényerő':'Intensity'} {strength} <input type="range" min="0" max="5" step="0.1" bind:value={strength}/></label>
+    </details>
+  {/if}
   {#if mode==='whole'&&wholeBuilding?.terrain}
     <label class="roof-toggle"><input type="checkbox" bind:checked={showTerrain}/>{language==='hu'?'Terep és lábazat':'Terrain and plinth'}</label>
   {/if}
@@ -92,6 +103,9 @@
 </div>
 <p class="hint">{mode==='whole'?words.wholeHint:mode==='walk'?words.walkHint:attic?words.attic:words.intro} · {words.note}</p>
 <style>
+  .sun summary{cursor:pointer;color:var(--text)}
+  .sun label{display:inline-flex;align-items:center;gap:4px;padding:5px;font-size:12px}
+  .sun input{width:94px}
   .three-stage{position:relative}
   .walk-reticle{position:absolute;left:50%;top:50%;width:13px;height:13px;transform:translate(-50%,-50%);border:1.5px solid white;border-radius:50%;box-shadow:0 0 0 1px #141414;pointer-events:none}
   .walk-interactions{position:absolute;left:50%;top:calc(50% + 24px);transform:translateX(-50%);display:grid;gap:6px;pointer-events:none;color:white;text-align:left;white-space:nowrap;z-index:2}

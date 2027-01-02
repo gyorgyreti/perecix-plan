@@ -41,3 +41,25 @@ test('plinth conforms to the exterior face and finish is independent of geometry
     assert.ok(Math.abs(terrainHeight(faces,{x:pos.getX(i),y:pos.getZ(i)})-pos.getY(i))<.01);
   assert.deepEqual(execute(site,{...cmd,finish:null}).terrain,b.terrain);
 });
+test('garden catalog shares deterministic symbols and meshes, including slope-following fence and gate families',async()=>{
+  const {gardenItems}=await import('../src/model/garden-catalog.mjs');
+  const {gardenModel,gardenPlan}=await import('../src/model/garden.ts');
+  const {resolve}=await import('../src/model/object-catalog/catalog.mjs');
+  const {validateTerrain,fenceStyles}=await import('../src/model/terrain.ts');
+  const t=exterior().terrain;
+  for(const item of gardenItems)for(const style of item.fields.style?fenceStyles:[undefined]){
+    const o={kind:item.id,id:'garden',x:5000,y:5000,estimated:true,...resolve(item.fields,style?{style}:{})};
+    validateTerrain({...t,objects:[o]});
+    assert.ok(!gardenPlan(o).path.includes('NaN'));
+    const mesh=gardenModel(o,x=>x*.08).children.at(-1),pos=mesh.geometry.attributes.position;
+    assert.ok(pos.array.every(Number.isFinite));
+    if(style){
+      const adjusted=Array.from({length:pos.count},(_,i)=>pos.getY(i)-pos.getX(i)*.08);
+      assert.ok(Math.abs(Math.min(...adjusted))<.01);
+      assert.ok(Math.abs(Math.max(...adjusted)-o.height)<.01);
+    }
+    for(const patch of [{style:'other'},{color:'red'},{angle:361}]){
+      assert.throws(()=>validateTerrain({...t,objects:[{...o,...patch}]}));
+    }
+  }
+});
