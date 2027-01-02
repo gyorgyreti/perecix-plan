@@ -79,3 +79,49 @@ test('stdio updates an existing shared passage using the solid wood template, pr
   assert.deepEqual(saved.building.openings[0],{...passage,kind:'door',operation:sample.operation});
   assert.deepEqual(undone.building.openings,[passage]);
 });
+test('large stdio frames, compact writes and revision-checked object pages',t=>{
+  const dir=mkdtempSync(join(tmpdir(),'plan-large-')),path=join(dir,'test.sqlite');
+  t.after(()=>rmSync(dir,{recursive:true,force:true}));
+  createProject(path,sampleBuilding());
+  const store=new ProjectStore(path,{readOnly:true});
+  const expectedProject=store.read().projectHandle;
+  store.close();
+  const document={id:'ref',title:'Reference',version:'1',manufacturer:'Example',model:'S1',variant:'L',
+    kind:'datasheet',url:'https://example.com/'+'a'.repeat(800),family:'sofa',scope:{layout:'L'}};
+  const items=Array.from({length:2000},(_,i)=>({type:'addObject',id:'s'+i,object:{
+    type:'sofa',rotation:0,position:{levelId:'ground',x:i,y:100,z:0},
+    parameters:{layout:'L',side:'right'},documents:[document]}}));
+  const group=items=>({type:'addObjectGroup',items});
+  const commands=[0,500,1000,1500].map(i=>group(items.slice(i,i+500)));
+  const rpc=(id,method,params={})=>({jsonrpc:'2.0',id,method,params});
+  const call=(id,name,args)=>rpc(id,'tools/call',{name,arguments:args});
+  const write=(id,expectedRevision,commands)=>call(id,'apply_commands',{expectedProject,expectedRevision,commands,summary:true});
+  const page={expectedProject,expectedRevision:1,offset:1998,limit:10};
+  const requests=[rpc(1,'initialize',{protocolVersion:'2025-11-25'}),rpc(undefined,'notifications/initialized'),
+    write(2,0,[group(items.slice(0,501))]),write(3,0,commands),call(4,'get_project',{}),
+    write(5,1,[{type:'removeObject',id:'s1'},items[0]]),
+    write(6,1,[{...items[0],id:'overflow'}]),call(7,'get_project',{page}),
+    call(8,'get_project',{page:{...page,expectedRevision:0}}),call(9,'get_project',{summary:true}),
+    call(10,'undo',{expectedProject,expectedRevision:1,summary:true})];
+  const result=spawnSync(process.execPath,['--experimental-strip-types',new URL('../server/mcp.mjs',import.meta.url).pathname,path],{
+    input:'x'.repeat(4*1024*1024+1)+'\n'+requests.map(x=>JSON.stringify(x)).join('\n')+'\n',
+    encoding:'utf8',timeout:30000,maxBuffer:12*1024*1024});
+  assert.equal(result.status,0,result.stderr);
+  const responses=result.stdout.trim().split('\n').map(line=>JSON.parse(line));
+  assert.equal(responses[0].error.code,-32600);
+  const get=id=>responses.find(x=>x.id===id).result;
+  const data=id=>JSON.parse(get(id).content[0].text);
+  assert.equal(get(2).isError,true);
+  assert.equal(data(3).objectCount,2000);
+  assert.equal(data(3).building,undefined);
+  assert.ok(Buffer.byteLength(get(4).content[0].text)>4_000_000);
+  assert.equal(data(4).site.objects.length,2000);
+  assert.equal(data(4).building.objects.length,2000);
+  assert.equal(get(5).isError,true);
+  assert.equal(get(6).isError,true);
+  assert.deepEqual(data(7).objects.map(o=>o.id),['s1998','s1999']);
+  assert.equal(data(8).code,'revision-conflict');
+  assert.deepEqual(data(9),data(3));
+  assert.equal(data(10).objectCount,0);
+  assert.equal(data(10).revision,2);
+});

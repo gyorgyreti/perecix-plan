@@ -162,3 +162,17 @@ test('a moving door leaf blocks the rotated panel but leaves the rest of the swi
   assert.ok(!circleHits({x:40,y:570},220,panel));
   assert.ok(circleHits({x:660,y:600},140,panel));
 });
+test('object batches refresh level context and reject invalid intermediate edits',t=>{
+  const store=project(t,legacyFixture());
+  const add={type:'addObject',id:'desk',object:{type:'desk',rotation:0,position:{levelId:'ground',x:0,y:0,z:0}}};
+  const move={...add,type:'replaceObject',object:{...add.object,position:{...add.object.position,levelId:'top'}}};
+  const remove={type:'removeObject',id:'desk'};
+  const level={type:'addLevel',id:'top',name:'Top',kind:'storey',elevation:9000,room:room('top-room')};
+  assert.throws(()=>store.apply(0,[add,move,remove]),/Command 2/);
+  assert.throws(()=>store.apply(0,[add,level,move,{...move,object:{...move.object,rotation:360}},remove]),/Command 4/);
+  assert.equal(store.read().revision,0);
+  const saved=store.apply(0,[add,level,move]);
+  assert.equal(saved.building.objects.at(-1).position.levelId,'top');
+  assert.equal(store.apply(1,[remove,{type:'removeObject',id:'table'}]).site.objects,undefined);
+  assert.equal(store.undo(2).building.objects.length,2);
+});

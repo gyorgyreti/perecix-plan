@@ -5,7 +5,7 @@ import {sheetPlan} from '../src/model/assembly/takeoff.ts';
 import {levels} from '../src/model/platform.ts';
 import {assemblyReport,floorLayouts} from '../src/model/assembly/report.ts';
 import {rules} from '../src/model/assembly/layout.ts';
-import {executeBatch,parseSiteCommand,readModel,writeSite} from './site-commands.mjs';
+import {execute,executeBatch,parseSiteCommand,readModel,writeSite} from './site-commands.mjs';
 function queryAssembly(snapshot,args){
   if(snapshot.projectHandle!==args.expectedProject)throw Error('project-mismatch');
   if(snapshot.revision!==args.expectedRevision)throw Error('revision-conflict');
@@ -44,7 +44,7 @@ import {objectOperations} from '../src/model/object-catalog/commands.mjs';
 import {bounds,textFields,documentKinds} from '../src/model/opening-documents.ts';
 import {catalog,operations} from './opening-catalog.mjs';
 // Local stdio server. One explicitly selected project; no filesystem or account tools.
-import { createInterface } from 'node:readline';
+import {once} from 'node:events';
 import { ProjectStore } from './project-store.mjs';
 import {Registry} from './project-registry.mjs';
 const path=process.argv[2]??process.env.PERECIX_PLAN_PROJECT;
@@ -182,6 +182,8 @@ command.oneOf.push(
 const revision={type:'integer',minimum:0};
 const handle={type:'string',pattern:'^[a-f0-9]{64}$'};
 const selection={generation:revision,expectedActive:{type:['string','null']}};
+const summary={type:'boolean',description:'Return only project identity, revision, undo availability and counts.'};
+const page=obj({expectedProject:handle,expectedRevision:revision,offset:revision,limit:{type:'integer',minimum:1,maximum:100}});
 const tools=[
   ...(registry?[
     {name:'project_image',description:'Render a local 960×640 orthographic cutaway PNG without changing selection. Walls cut at 1200 mm. Simplified solids. Azimuth in degrees, elevation 5–90, ignored for 2D. / Helyi, egyszerűsített alaprajz vagy térbeli metszet projektváltás nélkül.',inputSchema:obj({generation:revision,id:str,expectedProject:handle,expectedRevision:revision,levelId:str,view:{enum:['2d','3d']},azimuth:{type:'number'},elevation:{type:'number'}}),annotations:{readOnlyHint:true}},
@@ -196,10 +198,10 @@ const tools=[
   {name:'get_construction_catalog',description:'Read the project construction catalog, version 1. No inferred material properties. / A terv szerkezeti anyagai és rétegrendjei.',inputSchema:obj({}),annotations:{readOnlyHint:true}},
   {name:'get_object_catalog',description:'Object families, dimensions, variants and technical parameter schemas (generic estimates).',inputSchema:obj({}),annotations:{readOnlyHint:true}},
   {name:'get_opening_catalog',description:'Opening templates and conventions / Nyílászáróminták és jelölések',inputSchema:obj({}),annotations:{readOnlyHint:true}},
-  {name:'get_project',description:'Read the selected local project and revision. site is the schema 2 document, building the compatibility view. modelSchema is the persisted version. Level IDs are site-wide, roof IDs local to a building. Use walls for ground and levelWalls for other floors. Geometry coordinates and room bounds are wall centre-line integer millimetres; displayed room dimensions are clear internal sizes. Engineering compliance is not verified.',inputSchema:obj({}),annotations:{readOnlyHint:true}},
+  {name:'get_project',description:'Use summary=true for counts or page for revision-checked objects in insertion order. Read the selected local project and revision. site is the schema 2 document, building the compatibility view. modelSchema is the persisted version. Level IDs are site-wide, roof IDs local to a building. Use walls for ground and levelWalls for other floors. Geometry coordinates and room bounds are wall centre-line integer millimetres; displayed room dimensions are clear internal sizes. Engineering compliance is not verified.',inputSchema:obj({summary,page},[]),annotations:{readOnlyHint:true}},
   {name:'get_history',description:'Read the most recent 50 revision records.',inputSchema:obj({}),annotations:{readOnlyHint:true}},
-  {name:'apply_commands',description:'Atomically apply 1–50 validated building commands to the exact expected revision. Coordinates in mm: x right, y down, z up from level. Object origin is the unrotated minimum x/y/z corner. Front +y, degrees clockwise in plan around that corner. Footprint follows local width and depth. Ports are catalog metadata, not inferred pipe positions. addObjectGroup accepts up to 500 addObject items per group, 2000 objects per project. For a wood-slider specify mountSide and slideSide without opensInto. For a hinged interior door set opensInto to the destination room ID and use side-hung inward, hingeSide seen from that room. setWallSpec overrides physical thickness and category, party means adjoining dwelling, null clears. upsertLift uses shaft centre x/y, outside dimensions, clear cabin dimensions and main building level IDs for stops. upsertStaircase uses origin at bottom midpoint, heading clockwise from +x. Endpoints by levelId or absolute elevation, or from terrain. Segments run (going per tread), arc (walkline radius, total signed degrees), landing (length, turn degrees). For ramps set mode=ramp. Slope is rise divided by combined run and arc length excluding landings. Optional openingGuard at upper level, omit edge indices (0 lower cross edge then tread rail edges in order). Rise is endpoint difference divided by total count. No structural or code certification. upsertBalcony uses convex outline, first edge along the host exterior wall covering doorId. Other edges extend outwards, railEdges zero-based except 0. Top = level elevation + offset in mm. Layers sum to thickness. Supported columns run from absolute baseElevation to slab underside. Only roof-terrace requires lowerRoomId at underside. setPlinthFinish sets terrain.plinth on an existing site or null for estimated stone. Garden catalog entries are terrain.objects (kind from item id, centre in mm, clockwise angle, estimated). setTerrain replaces the parcel and optional publicSpace. Terrace and step surfaces require absolute elevation in mm per tread. Read the project handle, revision and site.buildings first. Writes migrate to model schema 2. editLevel wraps a floor command for any level. addBuildingLevel wraps addLevel. Optional upsertRoof finish is visual, separate from the underside-referenced assembly. Roof coordinates and absolute eaveElevation in mm, rise above eave or pitchDegrees from horizontal, ridgeAxis along x or y. flat accepts zero rise or a single slope rising across the axis toward positive coordinates. hip requires a centered ridgeLength in mm shorter than the roof including overhang. gable spans its full length. Roofs remain independent of level edits. setWallFace replaces ordered patches on outside or room:<id>, start/end from wall.a along centreline, bottom/top above floor in mm, omitted limits span face. upsertAssembly replaces one level-scoped assembly. Interior lining adds depth on the room side. To detail an already included finish without changing geometry use included {source: wallLayers or composite, count: contiguous room-side finish layers, typeId: required only for composite}. Known thickness must sum to depth. Use all layers for a partition or suspended ceiling. Partition uses an existing shared wall of matching thickness. Ceiling depth includes the cavity below the structural plane. Dimensions in mm, allowance in percent. removeAssembly removes by levelId and id. upsertBuildingMaterial optional lambda W/(m K), density kg/m³, specificHeat J/(kg K), mu dimensionless. upsertComposite orders skins from first room out or top down. Unknown thickness must be null. assignComposite replaces selection or clears with null. Wall owner=level ID, id=wall ID, reference centre. Slab/ceiling owner=level ID, id=room ID, reference top/bottom. For a suspended ceiling use reference suspended. Its full thickness including void lowers only this room clear height, leaving structural levels unchanged. Roof owner=building ID, reference underside. Balcony/stairs owner=site, reference top. Selection thickness in mm must fit existing geometry. Optional override replaces the entire skin list for this instance. setCeilingFinish is visual only. setWallLayers replaces layers from first room outward, known and estimated thicknesses must total wall thickness if complete. setFloorFinish replaces room finish. setChimneyFinish takes chimney id and finish or null and preserves structural material. Optional finish scale multiplies unit size, grout is joint width in mm before scaling, relief is visual bump strength 0-10, roughness 0-1. Use ground or level id, repeat width/height in mm, angle degrees, empty lists or null finish to clear. addBay inserts a circular outward bay into an exterior wall; dimensions are estimated unless measured. addLevel adds an independent level footprint (negative elevation for basement, positive for attic/storey/garage); elevationEstimated marks provisional elevation. addOutbuilding creates an independent detached ground footprint without modifying the main house bounds; its room is specified by wall centreline coordinates and its exterior thickness can be specified independently and height is provisionally inherited. setOutbuildingAttic defines the detached gable attic with north external ladder and door; upsertChimney stores a continuous vertical shaft from its base level to absolute top elevation, exterior dimensions in mm, optional known flue properties; addLevelOpening adds a door or window to a non-attic footprint; addOutbuildingOpening, updateOutbuildingOpening and removeOutbuildingOpening work on a specifically identified detached building; addExternalStair links a schematic exterior stair to a basement door. setRoomOutline replaces a room with a simple orthogonal boundary of absolute mm vertices; existing changed openings must be explicitly reassigned. splitRoom divides the chosen room at an offset along its x or y axis and preserves valid physical openings. upsertServiceSystem creates or replaces one complete logical system, with routes and devices; points use levelId and x/y/z millimetres, z relative to the named level, ground is ground. Estimated is explicit. No physical network connectivity/sizing/compliance is inferred. addObject/replaceObject/removeObject store one validated catalog instance; position uses level-relative mm and rotation degrees, linked service device may supply position instead. If any command is invalid nothing is saved. Structural and regulatory compliance is not verified.',inputSchema:obj({expectedProject:handle,expectedRevision:revision,commands:{type:'array',minItems:1,maxItems:50,items:command}}),annotations:{readOnlyHint:false,destructiveHint:true,idempotentHint:false,openWorldHint:false}},
-  {name:'undo',description:'Undo one committed change, creating a new revision. Read the project first.',inputSchema:obj({expectedProject:handle,expectedRevision:revision}),annotations:{readOnlyHint:false,destructiveHint:true,idempotentHint:false,openWorldHint:false}}
+  {name:'apply_commands',description:'Atomically apply 1–50 validated building commands to the exact expected revision. Coordinates in mm: x right, y down, z up from level. Object origin is the unrotated minimum x/y/z corner. Front +y, degrees clockwise in plan around that corner. Footprint follows local width and depth. Ports are catalog metadata, not inferred pipe positions. addObjectGroup accepts up to 500 addObject items per group, 2000 objects per project. For a wood-slider specify mountSide and slideSide without opensInto. For a hinged interior door set opensInto to the destination room ID and use side-hung inward, hingeSide seen from that room. setWallSpec overrides physical thickness and category, party means adjoining dwelling, null clears. upsertLift uses shaft centre x/y, outside dimensions, clear cabin dimensions and main building level IDs for stops. upsertStaircase uses origin at bottom midpoint, heading clockwise from +x. Endpoints by levelId or absolute elevation, or from terrain. Segments run (going per tread), arc (walkline radius, total signed degrees), landing (length, turn degrees). For ramps set mode=ramp. Slope is rise divided by combined run and arc length excluding landings. Optional openingGuard at upper level, omit edge indices (0 lower cross edge then tread rail edges in order). Rise is endpoint difference divided by total count. No structural or code certification. upsertBalcony uses convex outline, first edge along the host exterior wall covering doorId. Other edges extend outwards, railEdges zero-based except 0. Top = level elevation + offset in mm. Layers sum to thickness. Supported columns run from absolute baseElevation to slab underside. Only roof-terrace requires lowerRoomId at underside. setPlinthFinish sets terrain.plinth on an existing site or null for estimated stone. Garden catalog entries are terrain.objects (kind from item id, centre in mm, clockwise angle, estimated). setTerrain replaces the parcel and optional publicSpace. Terrace and step surfaces require absolute elevation in mm per tread. Read the project handle, revision and site.buildings first. Writes migrate to model schema 2. editLevel wraps a floor command for any level. addBuildingLevel wraps addLevel. Optional upsertRoof finish is visual, separate from the underside-referenced assembly. Roof coordinates and absolute eaveElevation in mm, rise above eave or pitchDegrees from horizontal, ridgeAxis along x or y. flat accepts zero rise or a single slope rising across the axis toward positive coordinates. hip requires a centered ridgeLength in mm shorter than the roof including overhang. gable spans its full length. Roofs remain independent of level edits. setWallFace replaces ordered patches on outside or room:<id>, start/end from wall.a along centreline, bottom/top above floor in mm, omitted limits span face. upsertAssembly replaces one level-scoped assembly. Interior lining adds depth on the room side. To detail an already included finish without changing geometry use included {source: wallLayers or composite, count: contiguous room-side finish layers, typeId: required only for composite}. Known thickness must sum to depth. Use all layers for a partition or suspended ceiling. Partition uses an existing shared wall of matching thickness. Ceiling depth includes the cavity below the structural plane. Dimensions in mm, allowance in percent. removeAssembly removes by levelId and id. upsertBuildingMaterial optional lambda W/(m K), density kg/m³, specificHeat J/(kg K), mu dimensionless. upsertComposite orders skins from first room out or top down. Unknown thickness must be null. assignComposite replaces selection or clears with null. Wall owner=level ID, id=wall ID, reference centre. Slab/ceiling owner=level ID, id=room ID, reference top/bottom. For a suspended ceiling use reference suspended. Its full thickness including void lowers only this room clear height, leaving structural levels unchanged. Roof owner=building ID, reference underside. Balcony/stairs owner=site, reference top. Selection thickness in mm must fit existing geometry. Optional override replaces the entire skin list for this instance. setCeilingFinish is visual only. setWallLayers replaces layers from first room outward, known and estimated thicknesses must total wall thickness if complete. setFloorFinish replaces room finish. setChimneyFinish takes chimney id and finish or null and preserves structural material. Optional finish scale multiplies unit size, grout is joint width in mm before scaling, relief is visual bump strength 0-10, roughness 0-1. Use ground or level id, repeat width/height in mm, angle degrees, empty lists or null finish to clear. addBay inserts a circular outward bay into an exterior wall; dimensions are estimated unless measured. addLevel adds an independent level footprint (negative elevation for basement, positive for attic/storey/garage); elevationEstimated marks provisional elevation. addOutbuilding creates an independent detached ground footprint without modifying the main house bounds; its room is specified by wall centreline coordinates and its exterior thickness can be specified independently and height is provisionally inherited. setOutbuildingAttic defines the detached gable attic with north external ladder and door; upsertChimney stores a continuous vertical shaft from its base level to absolute top elevation, exterior dimensions in mm, optional known flue properties; addLevelOpening adds a door or window to a non-attic footprint; addOutbuildingOpening, updateOutbuildingOpening and removeOutbuildingOpening work on a specifically identified detached building; addExternalStair links a schematic exterior stair to a basement door. setRoomOutline replaces a room with a simple orthogonal boundary of absolute mm vertices; existing changed openings must be explicitly reassigned. splitRoom divides the chosen room at an offset along its x or y axis and preserves valid physical openings. upsertServiceSystem creates or replaces one complete logical system, with routes and devices; points use levelId and x/y/z millimetres, z relative to the named level, ground is ground. Estimated is explicit. No physical network connectivity/sizing/compliance is inferred. addObject/replaceObject/removeObject store one validated catalog instance; position uses level-relative mm and rotation degrees, linked service device may supply position instead. If any command is invalid nothing is saved. Structural and regulatory compliance is not verified.',inputSchema:obj({expectedProject:handle,expectedRevision:revision,commands:{type:'array',minItems:1,maxItems:50,items:command},summary},['expectedProject','expectedRevision','commands']),annotations:{readOnlyHint:false,destructiveHint:true,idempotentHint:false,openWorldHint:false}},
+  {name:'undo',description:'Undo one committed change, creating a new revision. Read the project first.',inputSchema:obj({expectedProject:handle,expectedRevision:revision,summary},['expectedProject','expectedRevision']),annotations:{readOnlyHint:false,destructiveHint:true,idempotentHint:false,openWorldHint:false}}
 ];
 const rpc=(id,result)=>({jsonrpc:'2.0',id,result});
 const err=(id,code,message)=>({jsonrpc:'2.0',id,error:{code,message}});
@@ -239,9 +241,20 @@ function dispatch(m){
       return rpc(id,content(registry.change(request,args)));
     }
     const keys=name==='validate_project'?['expectedProject','expectedRevision',...['commands','clearance'].filter(k=>Object.hasOwn(args,k))]:name==='get_assembly_layout'?['expectedProject','expectedRevision','levelId','id','section','offset']:name==='validate_assembly'?['expectedProject','expectedRevision','command']:name==='apply_commands'?['expectedProject','expectedRevision','commands']:name==='undo'||name==='get_assembly_takeoff'?['expectedProject','expectedRevision']:[];
+    if(['get_project','apply_commands','undo'].includes(name)&&Object.hasOwn(args,'summary')){
+      if(typeof args.summary!=='boolean')throw Error('invalid-arguments');
+      keys.push('summary');
+    }
+    if(name==='get_project'&&Object.hasOwn(args,'page')){
+      const p=args.page;
+      if(args.summary||!p||Object.keys(p).length!==4||typeof p.expectedProject!=='string'||
+        !Number.isSafeInteger(p.expectedRevision)||p.expectedRevision<0||
+        !Number.isSafeInteger(p.offset)||p.offset<0||!Number.isInteger(p.limit)||p.limit<1||p.limit>100)throw Error('invalid-arguments');
+      keys.push('page');
+    }
     if(!args||typeof args!=='object'||Array.isArray(args)||Object.keys(args).length!==keys.length||keys.some(k=>!Object.hasOwn(args,k)))throw new Error('invalid-arguments');
     const run=store=>{
-    if(keys.includes('expectedProject') && args.expectedProject!==store.read().projectHandle) return rpc(id,content({code:'project-mismatch',message:'Read and confirm the selected project before editing.'},true));
+    if(keys.includes('expectedProject') && args.expectedProject!==store.projectHandle) return rpc(id,content({code:'project-mismatch',message:'Read and confirm the selected project before editing.'},true));
     if(name==='validate_project'){
       const snapshot=store.read(),{commands=[],clearance=800}=args;
       if(args.expectedRevision!==snapshot.revision)return rpc(id,content({code:'revision-conflict'},true));
@@ -256,16 +269,54 @@ function dispatch(m){
       return rpc(id,content(queryAssembly(store.read(),args)));
     }
     const value=name==='get_construction_catalog'?(store.read().site.construction??emptyConstruction()):name==='get_object_catalog'?{garden: gardenItems,categories,objects:objects.map(o=>({...o,technical:technicalSchema(o)}))}:name==='get_opening_catalog'?catalog:name==='get_project'?store.read():name==='get_history'?store.history():name==='undo'?store.undo(args.expectedRevision):store.apply(args.expectedRevision,args.commands);
+    if(args.summary||args.page){
+      const {projectHandle,revision,canUndo,site}=value;
+      const objects=site.objects??[];
+      const result={projectHandle,revision,canUndo,objectCount:objects.length,
+        levelCount:site.buildings.reduce((n,b)=>n+b.levels.length,0)};
+      if(args.page){
+        const p=args.page;
+        if(projectHandle!==p.expectedProject)return rpc(id,content({code:'project-mismatch'},true));
+        if(revision!==p.expectedRevision)return rpc(id,content({code:'revision-conflict'},true));
+        result.offset=p.offset;
+        result.objects=objects.slice(p.offset,p.offset+p.limit);
+      }
+      return rpc(id,content(result));
+    }
     return rpc(id,content(value));
     };
     return registry?registry.active(run):run(pinned);
   }catch(error){return rpc(id,content({code:error.code??'invalid-request',message:error.message},true));}
 }
-const input=createInterface({input:process.stdin,crlfDelay:Infinity});
-for await(const line of input){
+// Bound incomplete lines before decoding. Discard oversized frames through LF
+// so a following request on the same connection can still be processed.
+async function* requests(input){
+  const max=4*1024*1024;
+  let parts=[],size=0;
+  for await(const chunk of input){
+    let start=0;
+    while(start<chunk.length){
+      const end=chunk.indexOf(10,start);
+      const part=chunk.subarray(start,end<0?chunk.length:end);
+      size+=part.length;
+      if(size<=max)parts.push(part);
+      else parts=[];
+      if(end<0)break;
+      yield size>max?null:Buffer.concat(parts,size).toString();
+      parts=[];size=0;start=end+1;
+    }
+  }
+  if(size)yield size>max?null:Buffer.concat(parts,size).toString();
+}
+for await(const line of requests(process.stdin)){
   let response;
-  if(Buffer.byteLength(line)>1_000_000)response=err(null,-32600,'Request too large');
+  if(line===null)response=err(null,-32600,'Request too large');
   else {try {response=dispatch(JSON.parse(line));}catch{response=err(null,-32700,'Parse error');}}
-  if(response) process.stdout.write(JSON.stringify(response)+'\n');
+  if(!response)continue;
+  let output=JSON.stringify(response);
+  if(Buffer.byteLength(output)>32*1024*1024){
+    output=JSON.stringify(err(response.id,-32001,'Response too large. Check get_project with summary=true before retrying any write.'));
+  }
+  if(!process.stdout.write(output+'\n'))await once(process.stdout,'drain');
 }
 pinned?.close();registry?.close();

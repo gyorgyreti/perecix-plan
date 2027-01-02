@@ -12,7 +12,7 @@ const server=fileURLToPath(new URL('../mcp-mac.sh',import.meta.url));
 const call=(id,name,args={})=>({jsonrpc:'2.0',id,method:'tools/call',params:{name,arguments:args}});
 function exchange(requests){
   const messages=[{jsonrpc:'2.0',id:1,method:'initialize',params:{protocolVersion:'2025-11-25',capabilities:{},clientInfo:{name:'perecix-plan-local-chat',version:'1'}}},{jsonrpc:'2.0',method:'notifications/initialized'},...requests];
-  const output=spawnSync(server,path==='@active'?[]:[path],{input:messages.map(x=>JSON.stringify(x)).join('\n')+'\n',encoding:'utf8',timeout:8000,maxBuffer:4_000_000});
+  const output=spawnSync(server,path==='@active'?[]:[path],{input:messages.map(x=>JSON.stringify(x)).join('\n')+'\n',encoding:'utf8',timeout:30000,maxBuffer:36*1024*1024});
   if(output.status!==0)throw new Error('MCP transport failed; read project before any retry.');
   const responses=output.stdout.trim().split('\n').map(line=>JSON.parse(line));
   if(responses.find(r=>r.id===1)?.result?.protocolVersion!=='2025-11-25')throw new Error('MCP negotiation failed');
@@ -25,7 +25,7 @@ function exchange(requests){
   };
 }
 async function viewer(){
-  const response=await fetch(endpoint,{headers:{'X-Perecix-Viewer':'1'},cache:'no-store',signal:AbortSignal.timeout(2500)});
+  const response=await fetch(endpoint,{headers:{'X-Perecix-Viewer':'1'},cache:'no-store',signal:AbortSignal.timeout(10000)});
   if(!response.ok)throw new Error('No active saved Plan project in the viewer.');
   const v=await response.json();
   if(!/^[a-f0-9]{64}$/.test(v.projectHandle??'')||!Number.isSafeInteger(v.revision))throw new Error('Viewer is not connected to a supported project.');

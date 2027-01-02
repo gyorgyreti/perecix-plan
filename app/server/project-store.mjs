@@ -67,6 +67,7 @@ export class ProjectStore {
       canUndo:row.undo_revision!==null,
       engineering:{status:'not-verified',jurisdiction:null,ruleSet:null}};
   }
+  get projectHandle(){return this.#handle;}
   read(){return this.#snapshot(this.#row());}
   history(){
     return this.#db.prepare('SELECT revision,operation,created_at FROM revisions ORDER BY revision DESC LIMIT 50').all();
