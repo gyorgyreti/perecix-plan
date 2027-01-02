@@ -19,7 +19,7 @@ import {model as objectModel} from './object-catalog/preview.mjs';
 import {routeColor,type ServiceView} from './services';
 import {wallPieces,circleHits,segmentObstacle,leafObstacle,doorObstacle,objectObstacles,walkStep,clearLanding,walkControls,walkSpeed,canReachOpening,type Obstacle} from './scene-geometry';
 
-import {ceilingZones,ceilingLimit,atticAllows,atticPath,stairPath,stairTreads,walkPointAlong,containsPoint,distance,garageStart,floorContains,walkerEye,walkGait,followCameraOffset,annexAtticPath,type WalkPoint} from './walk-levels';
+import {ceilingZones,ceilingLimit,atticAllows,atticPath,stairPath,stairTreads,walkPointAlong,containsPoint,distance,garageStart,entranceStart,floorContains,walkerEye,walkGait,followCameraOffset,annexAtticPath,type WalkPoint} from './walk-levels';
 type Mode='orbit'|'walk';
 export type WalkHints={opening?:'open-door'|'close-door'|'open-window'|'close-window'|'open-hatch'|'close-hatch';access?:'up'|'down'|'hatch-closed'};
 type Unit={motion?:(open:boolean,blend:number)=>Obstacle[];id:string;kind:'door'|'window'|'ladder';parts:{pivot:T.Group;closed:number;open:number;tilt?:T.Group;passive?:boolean;length:number;panelDepth?:number;collision?:Obstacle;tiltSign:number}[];state:'closed'|'open'|'tilted';obstacle?:Obstacle;fold?:T.Group;ladder?:T.Group;openable:boolean;tiltOnly?:boolean;passiveOpen?:boolean;passiveOpenable?:boolean;canTilt?:boolean};
@@ -785,9 +785,10 @@ export class ThreePlanView{
       if(this.walkProject){this.walkLevel='ground';this.walkElevation=0;this.travel=null;this.stateMessage('level:ground');}
       const door=this.building.openings.find(o=>o.kind==='door'&&wallsOf(this.building!).some(w=>w.id===o.wallId&&w.roomIds.length===1));
       const wall=door&&wallsOf(this.building).find(w=>w.id===door.wallId);
-      if(door&&wall){const c=pointAlong(wall,door.offset+door.width/2),n=inwardNormal(this.building,wall);
-        this.eyeNow=this.eye();this.walker.set(m(c.x-n.x*(wall.thickness/2+1400)),this.eyeNow,m(c.y-n.y*(wall.thickness/2+1400)));
-        this.yaw=Math.atan2(-n.x,-n.y);this.pitch=-.02;
+      if(door&&wall){const start=entranceStart(this.building,wall,door,this.walkProject?this.grade:undefined);
+        this.walkElevation=start.point.z;this.eyeNow=this.eye();
+        this.walker.set(m(start.point.x),m(this.walkElevation)+this.eyeNow,m(start.point.y));
+        this.yaw=start.yaw;this.pitch=-.02;
       }else{this.eyeNow=this.eye();this.walker.set(x,this.eyeNow,z+size/2+2);this.yaw=0;this.pitch=0;}
       this.applyLook();
     }else{

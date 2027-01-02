@@ -60,6 +60,31 @@ export function terrainFaces(t:Region){
       ?edges(f).filter(([a,b])=>cross(a,b,p)>0).map(([a,b])=>[a,b,p])
       :[f]);
   }
+  // Improve the insertion triangulation with local Delaunay flips. Without
+  // this, a distant boundary vertex can connect to many survey points and
+  // form needle-shaped ridges along otherwise gently graded driveways.
+  const key=(a:Spot,b:Spot)=>[a.x+','+a.y,b.x+','+b.y].sort().join('|');
+  const opposite=(f:Face,a:Spot,b:Spot)=>f.find(p=>p!==a&&p!==b)!;
+  const oriented=(a:Spot,b:Spot,c:Spot):Face=>cross(a,b,c)>0?[a,b,c]:[b,a,c];
+  for(let pass=0;pass<faces.length*faces.length;pass++){
+    const seen=new Map<string,{i:number;a:Spot;b:Spot}>();let flipped=false;
+    for(let i=0;i<faces.length&&!flipped;i++)for(const [a,b] of edges(faces[i])){
+      const k=key(a,b),other=seen.get(k);
+      if(!other){seen.set(k,{i,a,b});continue;}
+      const c=opposite(faces[other.i],a,b),d=opposite(faces[i],a,b);
+      if(cross(c,d,a)*cross(c,d,b)>=0)continue; // only convex quadrilaterals
+      // In-circle determinant, oriented relative to the first face.
+      const [u,v,w]=faces[other.i].map(p=>({x:p.x-d.x,y:p.y-d.y}));
+      const det=(u.x*u.x+u.y*u.y)*(v.x*w.y-v.y*w.x)
+        -(v.x*v.x+v.y*v.y)*(u.x*w.y-u.y*w.x)
+        +(w.x*w.x+w.y*w.y)*(u.x*v.y-u.y*v.x);
+      const scale=Math.max(1,...[u,v,w].flatMap(p=>[Math.abs(p.x),Math.abs(p.y)]));
+      if(det<=1e-12*scale**4)continue; // retain deterministic cocircular ties
+      faces[other.i]=oriented(c,d,a);faces[i]=oriented(c,d,b);
+      flipped=true;break;
+    }
+    if(!flipped)break;
+  }
   return faces;
 }
 export function elevation([a,b,c]:Face,p:Point){
