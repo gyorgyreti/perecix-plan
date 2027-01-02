@@ -1,5 +1,7 @@
 <script lang="ts">
   import {onMount} from 'svelte';
+  import LiftLab from './LiftLab.svelte';
+  let lift=$state(false);
   import LabHeader from './LabHeader.svelte';
   import {presets,preset,previewStair} from './model/stair-lab';
   import {stairPreview} from './model/stair-preview';
@@ -32,11 +34,13 @@
     <h1>{t('Lépcsőlabor','Stair Lab')}</h1>
     <nav aria-label={t('Lépcsőminták','Stair presets')}>
       {#each presets as kind,i}
-        <button aria-pressed={d.kind===kind} onclick={()=>{d=preset(kind);view?.reset();}}>{labels[i][en?1:0]}</button>
+        <button aria-pressed={!lift&&d.kind===kind} onclick={()=>{lift=false;d=preset(kind);view?.reset();}}>{labels[i][en?1:0]}</button>
       {/each}
+    <button aria-pressed={lift} onclick={()=>lift=true}>{t('Lift','Elevator')}</button>
     </nav>
   </div>
-  <div class="workspace">
+  {#if lift}<LiftLab {en}/>{/if}
+  <div class="workspace" style:display={lift?'none':undefined}>
     <section>
       <div class="toolbar">
         <button aria-pressed={!flat} disabled={failed} onclick={()=>flat=false}>3D</button>
@@ -62,8 +66,9 @@
       <small>{failed?t('A 3D nem elérhető.','3D unavailable.'):flat?t('Szaggatott vonal · járóvonal','Dashed line · walking path'):t('Forgatás húzással · Nagyítás görgővel','Drag to orbit · Scroll to zoom')}</small>
       {#if result}
         <div class="stats">
+          {#if d.ramp}<strong>{t('Rámpa','Ramp')} · {(result.plan.slope*100).toFixed(2)}%</strong>{:else}
           <strong>{result.plan.count} {t('fok','steps')}</strong>
-          <span>{t('Fellépés','Rise')} <b>{Number(result.plan.rise.toFixed(1))} mm</b></span>
+          <span>{t('Fellépés','Rise')} <b>{Number(result.plan.rise.toFixed(1))} mm</b></span>{/if}
           <span>{t('Szintkülönbség','Total rise')} <b>{d.height} mm</b></span>
         </div>
         {#if !result.clear}<p role="alert">{t('A felső fordulat alatt nincs hely 170 cm magas alaknak.','Insufficient clearance under the next turn for a 170 cm walker.')}</p>{/if}
@@ -73,6 +78,18 @@
       <div class="toolbar"><strong>{t('Méretek · mm','Dimensions · mm')}</strong>
         <button onclick={()=>d=preset(d.kind)}>{t('Alaphelyzet','Reset')}</button></div>
       <label><input type="checkbox" bind:checked={d.ramp}/>{t('Rámpa','Ramp')}</label>
+      {#if !d.ramp&&d.kind!=='entry'}
+        <label class="row"><input type="checkbox" bind:checked={d.platform}/>{t('Emelőplatform','Platform lift')}</label>
+        {#if d.platform}
+          <label class="row"><input type="checkbox" bind:checked={d.folded}/>{t('Felhajtva','Folded')}</label>
+          <div class="fields">
+            <label>{t('Platform szélessége','Platform width')}<input type="number" bind:value={d.platformWidth}/></label>
+            <label>{t('Platform hossza','Platform length')}<input type="number" bind:value={d.platformLength}/></label>
+            <label>{t('Terhelés · kg','Capacity · kg')}<input type="number" bind:value={d.capacityKg}/></label>
+          </div>
+          <p>{t('Becsült szabad szélesség','Estimated clear width')} · {d.width-(d.folded?100:d.platformWidth+50)} mm</p>
+        {/if}
+      {/if}
       {#if d.ramp&&result}<p>{t('Lejtés','Slope')} · {(result.plan.slope*100).toFixed(2)}%</p>{/if}
       <div class="fields">
         <label>{t('Szélesség','Width')}<input type="number" min="450" max="6000" bind:value={d.width}/></label>

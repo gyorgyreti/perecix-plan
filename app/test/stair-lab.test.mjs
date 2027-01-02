@@ -38,3 +38,13 @@ for(const kind of ['straight','arc','L','U'])test('continuous ramp '+kind,t=>{
     assert.ok(ray.intersectObject(g).some(h=>Math.abs(h.point.y*1000-z)<.1));
   }
 });
+
+import {liftSample,previewLift} from '../src/model/lift-lab.ts';
+test('lift and platform lab examples share the MCP model',()=>{
+  const result=previewLift(liftSample,3100);
+  assert.deepEqual(parseSiteCommand(JSON.parse(result.json)).lift,liftSample);
+  assert.throws(()=>previewLift(liftSample,1500));
+  const preview=previewStair({...preset('arc'),platform:true,folded:false});
+  assert.equal(preview.plan.spec.platform.folded,false);
+  assert.equal(preview.plan.to.id,'upper');
+});

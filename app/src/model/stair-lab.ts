@@ -12,7 +12,7 @@ const finishes:Record<string,Finish>={
 };
 export function preset(kind:Preset){
   const outside=kind==='entry',spiral=kind==='spiral';
-  return {kind,ramp:false,width:outside?1800:1050,height:outside?840:3000,count:outside?6:spiral?20:18,going:outside?320:280,
+  return {kind,ramp:false,platform:false,folded:true,platformWidth:800,platformLength:1100,capacityKg:250,width:outside?1800:1050,height:outside?840:3000,count:outside?6:spiral?20:18,going:outside?320:280,
     radius:1150,angle:spiral?405:90,left:false,landing:outside?1100:1200,
     structure:(outside?'solid':spiral?'floating':kind==='straight'?'central':'side') as Staircase['structure'],
     rail:(outside||spiral?'metal':'glass') as Staircase['rail'],finish:outside?'concrete':'oak',closed:outside};
@@ -33,7 +33,13 @@ export function previewStair(d:ReturnType<typeof preset>){
     from:outside?{elevation:-d.height}:{levelId:'ground'},to:outside?{levelId:'ground'}:{elevation:d.height},
     segments,...(d.ramp?{mode:'ramp' as const}:{}),structure:d.structure,closed:d.structure==='solid'||d.closed,thickness:55,railHeight:980,rail:d.rail,
     finish:{...finishes[d.finish]},estimated:true};
-  const plan=stairGeometry(emptyBuilding(),staircase);
+  const model=emptyBuilding();
+  if(d.platform&&!outside&&!d.ramp){
+    model.levels=[{id:'upper',kind:'storey',name:'Upper',elevation:d.height,floor:emptyBuilding()}];
+    staircase.to={levelId:'upper'};
+    staircase.platform={side:d.left?'left':'right',width:d.platformWidth,length:d.platformLength,capacityKg:d.capacityKg,park:'bottom',folded:d.folded};
+  }
+  const plan=stairGeometry(model,staircase);
   const points=plan.treads.flatMap(t=>t.outline),xs=points.map(p=>p.x),ys=points.map(p=>p.y);
   const minX=Math.min(...xs),minY=Math.min(...ys);
   const viewBox=[minX-140,minY-140,Math.max(...xs)-minX+280,Math.max(...ys)-minY+280].join(' ');

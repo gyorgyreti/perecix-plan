@@ -92,7 +92,7 @@ test('bad links, identifiers, unknown versions and roof inputs fail closed',t=>{
     assert.throws(()=>store.apply(0,[{type:'migrateSite'},command]));
     assert.equal(raw(),legacy);
   }
-  for(const patch of [{pitchDegrees:90},{overhang:-1},{kind:'flat'},{estimated:null},{extra:true}])assert.throws(()=>checkRoof({...roof,...patch}));
+  for(const patch of [{pitchDegrees:90},{overhang:-1},{kind:'unknown'},{estimated:null},{extra:true}])assert.throws(()=>checkRoof({...roof,...patch}));
   const site=toSite(legacyFixture());
   assert.throws(()=>readModel(JSON.stringify({...site,schema:3})));
   assert.throws(()=>readModel(JSON.stringify({...site,extra:true})));
