@@ -1,4 +1,4 @@
-import type {Opening, Wall} from './building.ts';
+import {inwardNormal,type Building,type Opening,type Wall} from './building.ts';
 
 export const materials=['wood','aluminium','pvc'] as const;
 type Frame = {material?:typeof materials[number];frameWidth:number; frameDepth:number; color:string};
@@ -26,7 +26,7 @@ export function validCatalogShape(op:Record<string,unknown>){
   if(op.type==='garage')keys.push('slats');
   else if(op.type==='sliding'||op.type==='wood-slider'){
     if(op.type==='wood-slider'){
-      if(op.material!=='wood'||!['positive','negative'].includes(String(op.mountSide))||typeof op.mountSide!=='string')return false;
+      if(op.material!=='wood'||(op.mountSide!=='positive'&&op.mountSide!=='negative'))return false;
       keys.push('mountSide');
     }
     if(op.slideSide!=='left'&&op.slideSide!=='right')return false;
@@ -74,13 +74,15 @@ export function divisions(span:number,count:number,bar:number){
   return Array.from({length:count-1},(_,i)=>bar/2+(i+1)*pitch);
 }
 
-export function sliderPose(w:Wall,o:Opening,progress:number){
+export function sliderPose(w:Wall,o:Opening,progress:number,floor?:Building){
   const op=o.operation;
   if(op?.type!=='wood-slider')throw Error('invalid-slider');
   const direction=op.slideSide==='right'?1:-1,side=op.mountSide==='positive'?1:-1;
   const x=direction*progress*o.width;
-  const y=side*((w.thickness+op.frameDepth)/2+10+Math.max(0,...Object.values(w.lining??{})));
   const c=(w.b.x-w.a.x)/w.length,s=(w.b.y-w.a.y)/w.length;
+  const normal=floor&&w.lining?inwardNormal(floor,w):undefined;
+  const room=w.roomIds[normal&&side*(normal.y*c-normal.x*s)<0?1:0];
+  const y=side*((w.thickness+op.frameDepth)/2+10+(w.lining?.[room]??0));
   const end=(u:number)=>({x:w.a.x+(o.offset+u)*c-y*s,y:w.a.y+(o.offset+u)*s+y*c});
   return {x,y,direction,side,a:end(x),b:end(x+o.width)};
 }

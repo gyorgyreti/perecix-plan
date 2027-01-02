@@ -27,8 +27,15 @@
     if(!controller||!result.preview)return;
     const o=result.preview.opening,center=(o.width+1000)/2000,y=(o.sill+o.height/2)/1000,d=Math.max(2.4,o.width/400,o.height/500);
     controller.setModel(result.preview.building,[],false);
-    controller.orbit.target.set(center,y,0);
-    controller.camera.position.set(center+d*.45,y+d*.24,-d);
+    if(o.operation?.type==='wood-slider'){
+      const side=o.operation.mountSide==='positive'?1:-1;
+      const x=(o.offset+(o.operation.slideSide==='right'?o.width:0))/1000;
+      controller.orbit.target.set(x,y,0);
+      controller.camera.position.set(x,y+.13,side*2.7);
+    }else{
+      controller.orbit.target.set(center,y,0);
+      controller.camera.position.set(center+d*.45,y+d*.24,-d);
+    }
     controller.orbit.update();
   }
   onMount(()=>{controller=new ThreePlanView(host,s=>message=s);renderOpening();return()=>controller?.dispose();});
@@ -55,7 +62,7 @@
     <label>{t('Falvastagság|Wall thickness')} (mm)<input type="number" min="50" max="1000" bind:value={thickness}/></label>
     {#if op}
       {#each Object.entries(op).filter(([k])=>k!=='type'&&k!=='view') as [key,value]}
-        <label>{({mountSide:t('Szerelési oldal|Mount side'),slats:t('Lamellák|Slats'),slideSide:t('Tolásirány|Slide direction'),glazed:t('Üvegezett|Glazed'),frameWidth:t('Tokszélesség|Frame width'),frameDepth:t('Tokmélység|Frame depth'),color:t('Szín|Colour'),material:t('Anyag|Material'),sashWidth:t('Szárnyprofil|Sash profile'),columns:t('Oszlopok|Columns'),rows:t('Sorok|Rows'),handleHeight:t('Kilincsmagasság|Handle height'),hingeSide:t('Pánt oldala|Hinge side'),direction:t('Nyitásirány|Swing'),passiveSide:t('Passzív oldal|Passive side'),passiveWidth:t('Passzív szárny szélessége|Passive width'),passiveOpenable:t('Passzív szárny nyitható|Passive leaf opens'),passiveHandle:t('Passzív kilincs|Passive handle'),handles:t('Kilincsek|Handles')} as Record<string,string>)[key]??key}
+        <label>{({mountSide:t('Szerelési oldal|Mount side'),slats:t('Lamellák|Slats'),slideSide:t('Tolásirány|Slide direction'),glazed:t('Üvegezett|Glazed'),frameWidth:op.type==='wood-slider'?t('Sínmagasság|Track height'):t('Tokszélesség|Frame width'),frameDepth:op.type==='wood-slider'?t('Lapvastagság|Panel depth'):t('Tokmélység|Frame depth'),color:t('Szín|Colour'),material:t('Anyag|Material'),sashWidth:t('Szárnyprofil|Sash profile'),columns:t('Oszlopok|Columns'),rows:t('Sorok|Rows'),handleHeight:t('Kilincsmagasság|Handle height'),hingeSide:t('Pánt oldala|Hinge side'),direction:t('Nyitásirány|Swing'),passiveSide:t('Passzív oldal|Passive side'),passiveWidth:t('Passzív szárny szélessége|Passive width'),passiveOpenable:t('Passzív szárny nyitható|Passive leaf opens'),passiveHandle:t('Passzív kilincs|Passive handle'),handles:t('Kilincsek|Handles')} as Record<string,string>)[key]??key}
           {#if typeof value==='boolean'}<input type="checkbox" checked={value} onchange={e=>operation(key,e.currentTarget.checked)}/>
           {:else if typeof value==='number'}<input type="number" value={value} min="0" onchange={e=>operation(key,e.currentTarget.valueAsNumber)}/>
           {:else if key==='color'}<input type="color" value={value} oninput={e=>operation(key,e.currentTarget.value)}/>
@@ -66,7 +73,9 @@
       {#if 'frameWidth' in op&&!('material' in op)}<label>{t('Anyag|Material')}<select onchange={e=>operation('material',e.currentTarget.value)}><option value="">{t('Válassz|Choose')}</option>{#each ['wood','aluminium','pvc'] as opt}<option value={opt}>{optionLabel(opt)}</option>{/each}</select></label>{/if}
       {#if op.type==='fixed'}<label>{t('Max. üvegszélesség, automatikus osztás|Max pane width, automatic divisions')}<input type="number" min="0" bind:value={maxPane}/></label>{/if}
     {/if}
+    {#if op?.type!=='wood-slider'}
     <label>{t('Tok elhelyezése|Frame placement')}<select value={input.framePosition??'center'} onchange={e=>input.framePosition=e.currentTarget.value as 'center'|'exterior-face'}><option value="center">{t('Közép|Centre')}</option><option value="exterior-face">{t('Külső falsík|Exterior face')}</option></select></label>
+    {/if}
     <details><summary>{t('Műszaki dokumentum|Technical document')}</summary>
       <label>{t('Cím|Title')}<input bind:value={docTitle}/></label><label>HTTPS URL<input type="url" bind:value={docUrl}/></label>
       <label>{t('Termék|Product')}<input bind:value={product}/></label><label>{t('Verzió|Version')}<input bind:value={version}/></label><label>{t('Változat|Variant')}<input bind:value={variant}/></label>

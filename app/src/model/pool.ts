@@ -16,16 +16,26 @@ export function swimPoint(s:Pool,p:Point){
 }
 export function poolTransfer(s:Pool,p:Point,swimming:boolean,grade:(q:Point)=>number|undefined,barriers:Obstacle[]){
   const q=swimPoint(s,p);
+  const own=poolBarrier(s);
+  const obstacles=barriers.filter(b=>b.minX!==own.minX||b.minY!==own.minY||b.maxX!==own.maxX||b.maxY!==own.maxY);
+  function unobstructed(a:Point,b:Point){
+    const steps=Math.ceil(Math.hypot(a.x-b.x,a.y-b.y)/50);
+    for(let i=1;i<=steps;i++){
+      const point={x:a.x+(b.x-a.x)*i/steps,y:a.y+(b.y-a.y)*i/steps};
+      if(obstacles.some(o=>circleHits(point,140,o)))return false;
+    }
+    return true;
+  }
   const edges=[{x:s.x-s.width/2-400,y:q.y},{x:s.x+s.width/2+400,y:q.y},
     {y:s.y-s.length/2-400,x:q.x},{y:s.y+s.length/2+400,x:q.x}];
   const distance=(v:Point)=>Math.hypot(p.x-v.x,p.y-v.y);
   if(!swimming){
-    if(distance(q)>1050||Math.abs((grade(p)??Infinity)-s.rim)>250)return;
+    if(!unobstructed(p,q)||distance(q)>1050||Math.abs((grade(p)??Infinity)-s.rim)>250)return;
     return {...q,z:waterLevel(s)};
   }
   for(const dry of edges.sort((a,b)=>distance(a)-distance(b))){
     const z=grade(dry);
-    if(distance(dry)>1100||z===undefined||Math.abs(z-s.rim)>250||barriers.some(b=>circleHits(dry,240,b)))continue;
+    if(distance(dry)>1100||!unobstructed(p,dry)||z===undefined||Math.abs(z-s.rim)>250||barriers.some(b=>circleHits(dry,240,b)))continue;
     return {...dry,z};
   }
 }

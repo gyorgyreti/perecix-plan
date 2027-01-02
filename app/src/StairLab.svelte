@@ -77,7 +77,10 @@
     <aside>
       <div class="toolbar"><strong>{t('Méretek · mm','Dimensions · mm')}</strong>
         <button onclick={()=>d=preset(d.kind)}>{t('Alaphelyzet','Reset')}</button></div>
-      <label><input type="checkbox" bind:checked={d.ramp}/>{t('Rámpa','Ramp')}</label>
+      <label><input type="checkbox" checked={d.ramp} onchange={e=>{
+        d.ramp=e.currentTarget.checked;
+        if(d.ramp&&d.height===preset(d.kind).height)d.height=d.kind==='entry'?100:260;
+      }}/>{t('Rámpa','Ramp')}</label>
       {#if !d.ramp&&d.kind!=='entry'}
         <label class="row"><input type="checkbox" bind:checked={d.platform}/>{t('Emelőplatform','Platform lift')}</label>
         {#if d.platform}
@@ -90,7 +93,10 @@
           <p>{t('Becsült szabad szélesség','Estimated clear width')} · {d.width-(d.folded?100:d.platformWidth+50)} mm</p>
         {/if}
       {/if}
-      {#if d.ramp&&result}<p>{t('Lejtés','Slope')} · {(result.plan.slope*100).toFixed(2)}%</p>{/if}
+      {#if d.ramp&&result}
+        <label>{t('Lejtés · %','Slope · %')}<input type="number" step=".1" min=".1" value={Number((result.plan.slope*100).toFixed(2))}
+          onchange={e=>{if(result&&e.currentTarget.valueAsNumber>0)d.height=Math.round(d.height*e.currentTarget.valueAsNumber/(100*result.plan.slope));}}/></label>
+      {/if}
       <div class="fields">
         <label>{t('Szélesség','Width')}<input type="number" min="450" max="6000" bind:value={d.width}/></label>
         <label>{t('Magasság','Height')}<input type="number" min="20" max="50000" bind:value={d.height}/></label>

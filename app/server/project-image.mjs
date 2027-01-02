@@ -63,7 +63,7 @@ export function projectImage(building,{levelId,view,azimuth,elevation}){
       solid(leafObstacle(piece.a,piece.b,w.thickness).polygon,piece.low,Math.min(1200,piece.high),flat?'#344642':'#acb8b2');
     }
     for(const o of floor.openings.filter(o=>o.wallId===w.id&&o.kind!=='passage')){
-      const panel=o.operation?.type==='wood-slider'?sliderPose(w,o,0):{a:pointAlong(w,o.offset),b:pointAlong(w,o.offset+o.width)};
+      const panel=o.operation?.type==='wood-slider'?sliderPose(w,o,0,floor):{a:pointAlong(w,o.offset),b:pointAlong(w,o.offset+o.width)};
       solid(leafObstacle(panel.a,panel.b,40).polygon,o.sill,Math.min(1200,o.sill+o.height),o.kind==='window'?'#65acc4':'#965e3b');
     }
   }

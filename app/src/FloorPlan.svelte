@@ -166,7 +166,7 @@
         {const ends=$derived(openingFrame(building,w,o))}
         <g transform={`translate(${ends.a.x} ${ends.a.y}) rotate(${Math.atan2(ends.b.y-ends.a.y,ends.b.x-ends.a.x)*180/Math.PI})`} fill={profile.color} pointer-events="none">
           {#if profile.type==='wood-slider'}
-            {const pose=$derived(sliderPose(w,o,1))}
+            {const pose=$derived(sliderPose(w,o,1,building))}
             <g transform={`translate(0 ${pose.y})`}>
               <rect width={o.width} height={profile.frameDepth} y={-profile.frameDepth/2}/>
               <rect x={pose.x} width={o.width} height={profile.frameDepth} y={-profile.frameDepth/2} fill="none" stroke={profile.color} stroke-width="12" stroke-dasharray="50 25"/>

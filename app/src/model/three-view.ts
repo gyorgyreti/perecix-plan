@@ -499,7 +499,7 @@ export class ThreePlanView{
     }else if(spot.startsWith('slider:')){
       const o=p.openings.find(o=>o.id===spot.slice(7)),w=wallsOf(p).find(w=>w.id===o?.wallId);
       if(!o||!w)return;
-      const {a,b}=sliderPose(w,o,0),yaw=Math.atan2(a.y-b.y,b.x-a.x);
+      const {a,b}=sliderPose(w,o,0,p),yaw=Math.atan2(a.y-b.y,b.x-a.x);
       this.placeWalk({x:(a.x+b.x)/2+1000*Math.sin(yaw),y:(a.y+b.y)/2+1000*Math.cos(yaw),z:0},'ground',yaw);
     }else if(spot.startsWith('flight:')){
       const s=this.flights.find(s=>s.spec.id===spot.slice(7));if(!s)return;
@@ -623,7 +623,17 @@ export class ThreePlanView{
     const {car,action,target}=near;
     if(select){this.choice++;return true;}
     if(action==='call')car.request(this.walkLevel,false);
-    else if(car.request(target.id,true)){
+    else {
+      const {s,world}=car.plan;
+      const landing=world(0,s.depth/2+300);
+      const here={x:this.walker.x*1000,y:this.walker.z*1000};
+      if(![here,landing].every(q=>this.fitsRoof(target.id,q,target.elevation))){
+        this.stateMessage('low-roof');return true;
+      }
+      if(!onFloor(target.floor,landing)||this.walkBarriers.get(target.id)?.some(o=>circleHits(landing,220,o))){
+        this.stateMessage('blocked');return true;
+      }
+      if(!car.request(target.id,true))return true;
       this.rideStart=this.pose();this.keyset.clear();this.choice=0;
     }
     return true;
@@ -774,7 +784,7 @@ export class ThreePlanView{
     const depth=m(profile?.frameDepth??80);
     const width=m(Math.hypot(frame.b.x-frame.a.x,frame.b.y-frame.a.y)),height=m(o.height),trim=m(profile?.frameWidth??45);
     if(profile?.type==='wood-slider'){
-      const pose=sliderPose(w,o,0);
+      const pose=sliderPose(w,o,0,building);
       this.box(fixture,2*width,trim,depth,width*(1+pose.direction)/2,height+trim/2,m(pose.y),metal,o.id);
       const leaf=this.box(fixture,width,height,depth,width/2,height/2,m(pose.y),frameMat,o.id);
       const target=new T.MeshBasicMaterial({transparent:true,opacity:0,depthWrite:false,colorWrite:false});
@@ -782,7 +792,7 @@ export class ThreePlanView{
       let progress=0;
       return {id:o.id,kind:'door',state:'closed',openable:true,parts:[],motion:(open,blend)=>{
         progress+=(Number(open)-progress)*blend;
-        const p=sliderPose(w,o,progress);
+        const p=sliderPose(w,o,progress,building);
         leaf.position.x=width/2+m(p.x);
         return [leafObstacle(p.a,p.b,profile.frameDepth)];
       }};

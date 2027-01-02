@@ -21,6 +21,9 @@ test('pool cuts terrain, confines swimming, checks exit clearance',()=>{
   const dry={x:-400,y:2000},barriers=[poolBarrier(pool)];
   const wet=poolTransfer(pool,dry,false,grade,barriers);
   assert.equal(wet.z,-300);
+  const fence={minX:-160,maxX:-120,minY:1000,maxY:3000};
+  assert.equal(poolTransfer(pool,dry,false,grade,[...barriers,fence]),undefined);
+  assert.equal(poolTransfer(pool,wet,true,grade,[...barriers,fence]),undefined);
   assert.equal(poolTransfer(pool,wet,true,grade,barriers).x,dry.x);
   assert.equal(poolTransfer(pool,wet,true,grade,[...barriers,{minX:-800,maxX:0,minY:1000,maxY:3000}]),undefined);
   assert.equal(poolTransfer(pool,pool,true,grade,barriers),undefined);

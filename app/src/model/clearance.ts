@@ -49,10 +49,12 @@ export function inspectFloor(floor:Building,objects:PlacedObject[],clearance=800
     const pieces=wallPieces(floor,w);
     const solids=pieces.map(p=>({...p,shape:leafObstacle(p.a,p.b,w.thickness)}));
     for(const piece of solids)if(piece.low<1700&&piece.high>100)obstacles.push({id:w.id,shape:piece.shape});
-    for(const shape of liningObstacles(floor,pieces,1700))obstacles.push({id:w.id,shape});
+    const lining=liningObstacles(floor,pieces,1700);
+    for(const shape of lining)obstacles.push({id:w.id,shape});
     for(const a of items){
       const piece=solids.find(p=>hit(a,p.shape,p.low,p.high));
-      if(piece)mark('wall',[a.item.id,w.id],piece.shape);
+      const contact=piece?.shape??lining.find(shape=>hit(a,shape,100,1700));
+      if(contact)mark('wall',[a.item.id,w.id],contact);
     }
     for(const door of floor.openings.filter(o=>o.wallId===w.id&&o.kind!=='window')){
       const op=door.operation,trim=op&&'frameWidth' in op&&op.type!=='wood-slider'?op.frameWidth:0;
@@ -65,7 +67,7 @@ export function inspectFloor(floor:Building,objects:PlacedObject[],clearance=800
       if(width<clearance)mark('width',[door.id],approach,width);
       const travel:Obstacle[]=[];
       if(op?.type==='wood-slider'){
-        const closed=sliderPose(w,door,0),open=sliderPose(w,door,1);
+        const closed=sliderPose(w,door,0,floor),open=sliderPose(w,door,1,floor);
         travel.push(open.direction>0?leafObstacle(closed.a,open.b,op.frameDepth):leafObstacle(open.a,closed.b,op.frameDepth));
       }
       for(const {hinge,latch,tip} of openingLeaves(floor,w,door)){
