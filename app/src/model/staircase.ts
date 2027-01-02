@@ -10,6 +10,7 @@ type Segment={kind:'run';count:number;going:number}|{kind:'arc';count:number;rad
 export type Staircase={
   id:string;from:End|{terrain:true};to:End;origin:Point;heading:number;width:number;
   segments:Segment[];structure:'solid'|'floating'|'side'|'central';closed:boolean;thickness:number;
+  mode?:'ramp';
   openingGuard?:{rail:'glass'|'metal';height:number;omit:number[]};
   finish:Finish;rail:'none'|'glass'|'metal';railHeight:number;estimated:boolean;
 };
@@ -20,7 +21,8 @@ function offset(p:Point,a:number,forward:number,right=0){
   return {x:p.x+Math.cos(a)*forward-Math.sin(a)*right,y:p.y+Math.sin(a)*forward+Math.cos(a)*right};
 }
 export function stairGeometry(b:Building,s:Staircase){
-  fields(s,'id from to origin heading width segments structure closed thickness finish rail railHeight estimated','openingGuard');
+  fields(s,'id from to origin heading width segments structure closed thickness finish rail railHeight estimated','openingGuard mode');
+  check(s.mode===undefined||s.mode==='ramp');
   if(s.openingGuard!==undefined){
     const g=s.openingGuard;
     fields(g,'rail height omit');
@@ -64,7 +66,10 @@ export function stairGeometry(b:Building,s:Staircase){
     }
   }
   const rise=(to.z-from.z)/count;
-  check(count>0&&count<=120&&rise>=20&&rise<=350);
+  check(count>0&&count<=120&&(s.mode==='ramp'||rise>=20&&rise<=350));
+  const run=s.segments.reduce((sum,v)=>sum+(v.kind==='landing'?0:v.kind==='run'?v.going*v.count:v.radius*Math.abs(radians(v.angle))),0);
+  const slope=(to.z-from.z)/run;
+  let travelled=0;
   let angle=radians(s.heading),p=s.origin,n=0;
   const half=s.width/2,treads:Tread[]=[],path:WalkPoint[]=[{...p,z:from.z}];
   const before=offset(p,angle,-350);
@@ -74,7 +79,7 @@ export function stairGeometry(b:Building,s:Staircase){
       const left=-half-(back&&side<0?s.width:0),right=half+(back&&side>0?s.width:0);
       const a=offset(p,angle,0,left),d=offset(p,angle,0,right);
       const b=offset(a,angle,seg.length),c=offset(d,angle,seg.length);
-      const mid=offset(p,angle,seg.length/2),z=from.z+n*rise;
+      const mid=offset(p,angle,seg.length/2),z=from.z+(s.mode?travelled*slope:n*rise);
       const end=back?offset(p,angle,0,side*s.width):turn?offset(p,angle,seg.length-half,side*half):offset(p,angle,seg.length);
       const rails:[Point,Point][]=[];
       if(back||turn>=0)rails.push([a,b]);
@@ -92,15 +97,17 @@ export function stairGeometry(b:Building,s:Staircase){
       const end=seg.kind==='run'?offset(p,angle,seg.going):offset(offset(p,angle,0,radius),angle+delta,0,-radius);
       const a=offset(p,angle,0,-half),d=offset(p,angle,0,half);
       const b=offset(end,angle+delta,0,-half),c=offset(end,angle+delta,0,half);
-      const z=from.z+(++n)*rise;
+      travelled+=seg.kind==='run'?seg.going:Math.abs(delta*radius);
+      const z=from.z+(s.mode?travelled*slope:(++n)*rise);
       treads.push({outline:[a,b,c,d],z,landing:false,start:p,end,rails:[[a,b],[d,c]]});
-      path.push({x:(p.x+end.x)/2,y:(p.y+end.y)/2,z});
+      if(s.mode)path.push({...end,z});
+      else path.push({x:(p.x+end.x)/2,y:(p.y+end.y)/2,z});
       angle+=delta;p=end;
     }
   }
   check(treads.every(t=>t.outline.every(v=>Math.max(Math.abs(v.x),Math.abs(v.y))<=100000)));
   const after=offset(p,angle,350);
-  path.push({...p,z:to.z});
+  if(!s.mode)path.push({...p,z:to.z});
   // The underside of a solid exterior flight extends to grade on its low side.
   const terrain=from.zone===to.zone&&b.terrain?terrainFaces(b.terrain):undefined;
   const foundation=terrain?Math.min(from.z,...treads.flatMap(t=>t.outline.map(q=>terrainHeight(terrain,q)??from.z))):from.z;
@@ -116,7 +123,7 @@ export function stairGeometry(b:Building,s:Staircase){
       if(treads.filter(t=>inside(t.outline,mid)).length===1)guards.push([a,b]);
     });
   }
-  return {spec:s,from,to,before,after,treads,path,rise,count,foundation,guards};
+  return {spec:s,from,to,before,after,treads,path,rise,count,foundation,guards,slope};
 }
 export function stairPlans(b:Building){
   if(b.staircases===undefined)return [];
@@ -140,6 +147,19 @@ export function stairsBlock(plans:StairPlan[],zone:string,point:Point,z:number,h
 }
 export function stairGrade(plans:StairPlan[],p:Point){
   for(const s of plans)if(s.from.zone===s.to.zone){
-    const t=s.treads.find(t=>inside(t.outline,p));if(t)return t.z;
+    const i=s.treads.findIndex(t=>inside(t.outline,p));
+    if(i<0)continue;
+    const t=s.treads[i];
+    if(!s.spec.mode||t.landing)return t.z;
+    const base=i?s.treads[i-1].z:s.from.z;
+    return base+(t.z-base)*rampFraction(t,p);
   }
+}
+
+export function rampFraction(t:Tread,p:Point){
+  const [a,b,c,d]=t.outline;
+  const cross=(u:Point,v:Point)=>(v.x-u.x)*(p.y-u.y)-(v.y-u.y)*(p.x-u.x);
+  const area=(u:Point,v:Point,w:Point)=>(v.x-u.x)*(w.y-u.y)-(v.y-u.y)*(w.x-u.x);
+  const fraction=cross(a,c)<=0?1-cross(b,c)/area(b,c,a):cross(d,a)/area(d,a,c);
+  return Math.max(0,Math.min(1,fraction));
 }

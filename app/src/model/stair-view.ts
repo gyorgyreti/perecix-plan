@@ -6,7 +6,7 @@ import {positive} from './terrain.ts';
 import {partition} from './terrain-view.ts';
 import {leafObstacle,type Obstacle} from './scene-geometry.ts';
 import type {Point} from './building.ts';
-import type {StairPlan} from './staircase.ts';
+import {rampFraction,type StairPlan} from './staircase.ts';
 
 export function drawStairs(parent:T.Group,plans:StairPlan[],only?:string,catalog?:Construction){
   const root=platformRoot(parent),surfaces=new Surfaces();
@@ -25,11 +25,23 @@ export function drawStairs(parent:T.Group,plans:StairPlan[],only?:string,catalog
       }
       barriers.set(to.zone,items);
     }
-    for(const t of treads){
-      const [a,b,c,d]=t.outline,z=t.z-base,start=t.landing?z:z-rise;
+    for(const [index,t] of treads.entries()){
+      const [a,b,c,d]=t.outline,z=t.z-base,start=t.landing?z:s.mode?(index?treads[index-1].z:from.z)-base:z-rise;
       const solid=s.structure==='solid';
-      slab(root,t.outline,z,solid?Math.max(s.thickness,t.z-plan.foundation):s.thickness,s.finish,mat,layers);
-      if(!solid&&s.closed&&!t.landing)beam(root,a,d,z-rise/2,z-rise/2,24,rise,mat);
+      const first=root.children.length;
+      slab(root,t.outline,z,solid&&!s.mode?Math.max(s.thickness,t.z-plan.foundation):s.thickness,s.finish,mat,layers);
+      if(s.mode&&!t.landing){
+        for(const mesh of root.children.slice(first)){
+          if(!(mesh instanceof T.Mesh))continue;
+          const geo=mesh.geometry,p=geo.attributes.position;
+          for(let i=0;i<p.count;i++){
+            const fraction=rampFraction(t,{x:p.getX(i),y:p.getZ(i)});
+            p.setY(i,p.getY(i)+(start-z)*(1-fraction));
+          }
+          geo.computeVertexNormals();
+        }
+      }
+      if(!s.mode&&!solid&&s.closed&&!t.landing)beam(root,a,d,z-rise/2,z-rise/2,24,rise,mat);
       if(s.structure==='central')beam(root,t.start,t.end,start-s.thickness,z-s.thickness,140,175,metal);
       if(s.structure==='side'){
         beam(root,a,b,start-s.thickness,z-s.thickness,65,155,metal);

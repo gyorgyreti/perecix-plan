@@ -72,10 +72,12 @@
     <aside>
       <div class="toolbar"><strong>{t('Méretek · mm','Dimensions · mm')}</strong>
         <button onclick={()=>d=preset(d.kind)}>{t('Alaphelyzet','Reset')}</button></div>
+      <label><input type="checkbox" bind:checked={d.ramp}/>{t('Rámpa','Ramp')}</label>
+      {#if d.ramp&&result}<p>{t('Lejtés','Slope')} · {(result.plan.slope*100).toFixed(2)}%</p>{/if}
       <div class="fields">
         <label>{t('Szélesség','Width')}<input type="number" min="450" max="6000" bind:value={d.width}/></label>
         <label>{t('Magasság','Height')}<input type="number" min="20" max="50000" bind:value={d.height}/></label>
-        <label>{t('Fokszám','Steps')}<input type="number" min="1" max="100" bind:value={d.count}/></label>
+        <label>{d.ramp?t('Szakaszok','Sections'):t('Fokszám','Steps')}<input type="number" min="1" max="100" bind:value={d.count}/></label>
         {#if d.kind!=='spiral'}<label>{t('Belépés','Going')}<input type="number" min="100" max="2000" bind:value={d.going}/></label>{/if}
         {#if curved}
           <label>{t('Sugár','Radius')}<input type="number" min="1" max="30000" bind:value={d.radius}/></label>

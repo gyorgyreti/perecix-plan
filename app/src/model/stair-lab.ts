@@ -12,7 +12,7 @@ const finishes:Record<string,Finish>={
 };
 export function preset(kind:Preset){
   const outside=kind==='entry',spiral=kind==='spiral';
-  return {kind,width:outside?1800:1050,height:outside?840:3000,count:outside?6:spiral?20:18,going:outside?320:280,
+  return {kind,ramp:false,width:outside?1800:1050,height:outside?840:3000,count:outside?6:spiral?20:18,going:outside?320:280,
     radius:1150,angle:spiral?405:90,left:false,landing:outside?1100:1200,
     structure:(outside?'solid':spiral?'floating':kind==='straight'?'central':'side') as Staircase['structure'],
     rail:(outside||spiral?'metal':'glass') as Staircase['rail'],finish:outside?'concrete':'oak',closed:outside};
@@ -31,7 +31,7 @@ export function previewStair(d:ReturnType<typeof preset>){
   const outside=d.kind==='entry';
   const staircase:Staircase={id:'lab-'+d.kind,origin:{x:0,y:0},heading:0,width:d.width,
     from:outside?{elevation:-d.height}:{levelId:'ground'},to:outside?{levelId:'ground'}:{elevation:d.height},
-    segments,structure:d.structure,closed:d.structure==='solid'||d.closed,thickness:55,railHeight:980,rail:d.rail,
+    segments,...(d.ramp?{mode:'ramp' as const}:{}),structure:d.structure,closed:d.structure==='solid'||d.closed,thickness:55,railHeight:980,rail:d.rail,
     finish:{...finishes[d.finish]},estimated:true};
   const plan=stairGeometry(emptyBuilding(),staircase);
   const points=plan.treads.flatMap(t=>t.outline),xs=points.map(p=>p.x),ys=points.map(p=>p.y);
