@@ -34,7 +34,8 @@ test('registry preserves existing revisions and rejects stale or cross-project M
     const run=spawnSync(process.execPath,['--experimental-strip-types','server/mcp.mjs',...(file?[file]:[])],{env,encoding:'utf8',
       input:messages.map(m=>JSON.stringify({jsonrpc:'2.0',...m})).join('\n')+'\n'});
     assert.equal(run.status,0,run.stderr);
-    return JSON.parse(JSON.parse(run.stdout.trim().split('\n').at(-1)).result.content[0].text);
+    const part=JSON.parse(run.stdout.trim().split('\n').at(-1)).result.content[0];
+    return part.type==='image'?part:JSON.parse(part.text);
   };
   const catalog=rpc('list_projects');
   assert.equal(catalog.active,second.active);assert.equal(catalog.projects[0].revision,1);
@@ -43,6 +44,14 @@ test('registry preserves existing revisions and rejects stale or cross-project M
   assert.ok(rpc('create_project',{...guard,name:' first '}).code);
   assert.ok(rpc('select_project',{...guard,id,expectedProject:first.projectHandle,expectedRevision:0}).code);
   assert.equal(registry.list().generation,second.generation);
+  const image={generation:catalog.generation,id,expectedProject:first.projectHandle,expectedRevision:1,view:'3d',levelId:'ground',azimuth:28,elevation:40};
+  const png=rpc('project_image',image);
+  assert.equal(png.mimeType,'image/png');
+  assert.equal(Buffer.from(png.data,'base64').readUInt32BE(16),960);
+  assert.notEqual(rpc('project_image',{...image,view:'2d'}).data,png.data);
+  assert.ok(rpc('project_image',{...image,expectedRevision:0}).code);
+  assert.ok(rpc('project_image',{...image,id:second.active}).code);
+  assert.equal(registry.list().active,second.active);
   const b=rpc('get_project');
   assert.equal(b.revision,0);
   assert.equal(rpc('get_project',{},a).projectHandle,first.projectHandle);

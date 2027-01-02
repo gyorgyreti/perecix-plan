@@ -753,7 +753,7 @@ export class ThreePlanView{
       geom.setIndex([...indices,...(roof.kind==='hip'?[0,1,2,3,5,4]:[])]);
       geom.computeVertexNormals();buildUp(root,geom,bands,'underside',0,outer);
     }
-    if(!hasGableWalls||roof.kind==='hip')indices.push(0,1,2,3,5,4);
+    if(roof.kind!=='flat'&&(!hasGableWalls||roof.kind==='hip'))indices.push(0,1,2,3,5,4);
     geom.setIndex(indices);geom.computeVertexNormals();
     const inner=bands.length>0||walkInterior&&!roof.finish;
     if(!bands.length&&inner)outer.dispose();
