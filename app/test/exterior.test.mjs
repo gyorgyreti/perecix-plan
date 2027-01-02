@@ -202,3 +202,21 @@ test('terrain triangulation preserves survey vertices and removes needles across
     assert.ok(Math.max(...heights)-Math.min(...heights)<2,'lane should remain flat across its width');
   }
 });
+
+test('sloping glass rail panels have upright edges and stay between the posts',async()=>{
+  const {railing}=await import('../src/model/platform-view.ts');
+  const root=new Group();
+  railing(root,{x:0,y:0},{x:600,y:800},100,300,1000,true);
+  railing(root,{x:600,y:800},{x:1200,y:1600},300,500,1000,true);
+  const panels=root.children.filter(o=>o.name==='rail-glass-panel');
+  assert.equal(panels.length,2);
+  assert.equal(root.children.length,7,'one shared post, two rails and two panes');
+  for(const [i,panel] of panels.entries()){
+    const pos=panel.geometry.attributes.position;
+    assert.equal(pos.count,4);
+    assert.equal(pos.getX(0),pos.getX(3));assert.equal(pos.getZ(0),pos.getZ(3));
+    assert.equal(pos.getX(1),pos.getX(2));assert.equal(pos.getZ(1),pos.getZ(2));
+    assert.ok(pos.getX(0)>i*600&&pos.getX(1)<(i+1)*600);
+    assert.ok(panel.material.transparent&&!panel.material.depthWrite);
+  }
+});
