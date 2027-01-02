@@ -2,7 +2,7 @@
   import {liftPlans} from './model/lift';
   import {inspectFloor} from './model/clearance';
   let checking=$state(false);
-  const issueLabels={object:['Tárgyak','Objects'],wall:['Fal','Wall'],travel:['Ajtómozgás','Door travel'],approach:['Megközelítés','Approach'],width:['Szabad szélesség','Clear width']};
+  const issueLabels={route:['Egyenes út a helyiség közepéig','Direct route to room centre'],object:['Tárgyak','Objects'],wall:['Fal','Wall'],travel:['Ajtómozgás','Door travel'],approach:['Megközelítés','Approach'],width:['Szabad szélesség','Clear width']};
   import {onMount} from 'svelte';
   import {annexLadderPlans,allLevels,chimneyView,decode,roomNetArea,netRoomDimensions,wallsOf,outerBoundsOf,coreBoundsOf,siteGround,externalStairPlans,sampleBuilding,type Building} from './model/building';
   import {createEventParser} from './model/event-stream';
@@ -231,7 +231,7 @@
   <label><input type="checkbox" bind:checked={checking}/>{language==='hu'?'Geometriai jelzések · szintnézet · 800 mm becslés':'Geometry checks · level view · 800 mm estimate'}</label>
   {#if checking}
     <details><summary>{findings.length} {language==='hu'?'ellenőrizendő hely':'locations to review'}</summary>
-      {#each findings as f,i}<div>{i+1}. {issueLabels[f.kind][language==='hu'?0:1]} · {f.ids.join(' / ')} {f.kind==='width'?f.mm+' mm':''}</div>{/each}
+      {#each findings as f,i}<div>{i+1}. {issueLabels[f.kind][language==='hu'?0:1]} · {f.ids.join(' / ')} {f.kind==='width'||f.kind==='route'?f.mm+' mm':''}</div>{/each}
     </details>
   {/if}
 {/if}

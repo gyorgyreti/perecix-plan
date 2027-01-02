@@ -1,9 +1,9 @@
-import {wallsOf,openingLeaves,netRoomDimensions,pointAlong,type Building,type Point} from './building.ts';
+import {roomLabelPoint,wallsOf,openingLeaves,netRoomDimensions,pointAlong,type Building,type Point} from './building.ts';
 import {sliderPose} from './catalog.ts';
-import {wallPieces,leafObstacle,objectObstacles,penetrationDepth,type Obstacle} from './scene-geometry.ts';
+import {liningObstacles,wallPieces,leafObstacle,objectObstacles,penetrationDepth,type Obstacle} from './scene-geometry.ts';
 import type {PlacedObject} from './placed-objects.ts';
 
-export type Finding=Point & {kind:'object'|'wall'|'travel'|'approach'|'width';ids:string[];mm:number};
+export type Finding=Point & {kind:'object'|'wall'|'travel'|'approach'|'width'|'route';ids:string[];mm:number};
 const corners=(b:Obstacle)=>b.polygon??[
   {x:b.minX,y:b.minY},{x:b.maxX,y:b.minY},{x:b.maxX,y:b.maxY},{x:b.minX,y:b.maxY}
 ];
@@ -40,8 +40,16 @@ export function inspectFloor(floor:Building,objects:PlacedObject[],clearance=800
     const part=a.parts.find(p=>hit(b,p.shape,p.low,p.high));
     if(part)mark('object',[a.item.id,b.item.id],part.shape);
   }
+  const routes:{id:string;a:Point;b:Point}[]=[];
+  const obstacles:{id:string;shape:Obstacle}[]=[];
+  for(const item of items)for(const p of item.parts){
+    if(p.low<1700&&p.high>100)obstacles.push({id:item.item.id,shape:p.shape});
+  }
   for(const w of walls){
-    const solids=wallPieces(floor,w).map(p=>({...p,shape:leafObstacle(p.a,p.b,w.thickness)}));
+    const pieces=wallPieces(floor,w);
+    const solids=pieces.map(p=>({...p,shape:leafObstacle(p.a,p.b,w.thickness)}));
+    for(const piece of solids)if(piece.low<1700&&piece.high>100)obstacles.push({id:w.id,shape:piece.shape});
+    for(const shape of liningObstacles(floor,pieces,1700))obstacles.push({id:w.id,shape});
     for(const a of items){
       const piece=solids.find(p=>hit(a,p.shape,p.low,p.high));
       if(piece)mark('wall',[a.item.id,w.id],piece.shape);
@@ -50,6 +58,9 @@ export function inspectFloor(floor:Building,objects:PlacedObject[],clearance=800
       const op=door.operation,trim=op&&'frameWidth' in op&&op.type!=='wood-slider'?op.frameWidth:0;
       const width=(door.width-2*trim)/(op?.type==='sliding'?2:1);
       const start=door.offset+trim+(op?.type==='sliding'&&op.slideSide==='left'?width:0);
+      for(const room of floor.rooms.filter(r=>w.roomIds.includes(r.id))){
+        routes.push({id:door.id,a:pointAlong(w,start+width/2),b:roomLabelPoint(room)});
+      }
       const approach=leafObstacle(pointAlong(w,start),pointAlong(w,start+width),w.thickness+2*clearance);
       if(width<clearance)mark('width',[door.id],approach,width);
       const travel:Obstacle[]=[];
@@ -69,6 +80,25 @@ export function inspectFloor(floor:Building,objects:PlacedObject[],clearance=800
         else if(hit(a,approach,0,door.height))mark('approach',[a.item.id,door.id],approach);
       }
     }
+  }
+  // Measure straight approaches only. A detour may still be possible.
+  for(const {a,b,id} of routes){
+    const r=clearance/2;
+    let worst=0,blocker='',point=a;
+    const steps=Math.max(1,Math.ceil(Math.hypot(a.x-b.x,a.y-b.y)/50));
+    for(const {id:other,shape} of obstacles){
+      if(shape.minX>Math.max(a.x,b.x)+r||shape.maxX<Math.min(a.x,b.x)-r||
+         shape.minY>Math.max(a.y,b.y)+r||shape.maxY<Math.min(a.y,b.y)-r)continue;
+      const full={...shape,clearanceScale:1};
+      for(let j=0;j<=steps;j++){
+        const p={x:a.x+(b.x-a.x)*j/steps,y:a.y+(b.y-a.y)*j/steps};
+        const overlap=penetrationDepth(p,r,full);
+        if(overlap>worst){worst=overlap;blocker=other;point=p;}
+        if(worst>=r)break;
+      }
+      if(worst>=r)break;
+    }
+    if(worst>.001)findings.push({...point,ids:[id,blocker],kind:'route',mm:Math.max(0,Math.round(clearance-2*worst))});
   }
   return {findings,rooms:floor.rooms.map(r=>({id:r.id,clear:netRoomDimensions(r,floor.wallThickness,walls)}))};
 }

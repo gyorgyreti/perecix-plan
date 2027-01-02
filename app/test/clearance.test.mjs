@@ -13,9 +13,13 @@ test('parked door, wall, approach and measured width warnings',()=>{
   assert.equal(flags.find(f=>f.kind==='width').mm,800);
 });
 test('stacking, touching and intentional nesting are not object clashes',()=>{
-  const count=(b,type)=>inspectFloor(floor,[solid('a',1200,1200,0,type),b]).findings.length;
+  const count=(b,type)=>inspectFloor(floor,[solid('a',1200,1200,0,type),b]).findings.filter(f=>f.kind==='object').length;
   assert.equal(count(solid('b',1200,1200)),1);
   assert.equal(count(solid('b',1200,1200,400)),0);
   assert.equal(count(solid('b',1400,1200)),0);
   assert.equal(count(solid('b',1200,1200,0,'chair'),'table'),0);
+});
+test('direct room route reports a narrow sample beyond the approach zone',()=>{
+  const flags=inspectFloor(floor,[solid('b',1380,1250)],800).findings;
+  assert.ok(flags.some(f=>f.kind==='route'&&f.ids.includes('b')&&f.mm<800));
 });
