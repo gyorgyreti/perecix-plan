@@ -9,6 +9,7 @@ export type Layout={spec:Assembly;plane:Plane;parts:Part[];sheets:Sheet[];warnin
 export const rules={id:'drywall-v1',wallStagger:400,ceilingPitch:400,carrierPitch:1000,hangerPitch:900,adhesiveKg:4,
   sources:{
     walls:'https://www.rigips.hu/dokumentumok/kiadvany/kivitelezoi-kezikonyv-2023-1.pdf#page=138',
+    offcuts:'https://www.rigips.hu/dokumentumok/kiadvany/kivitelezoi-kezikonyv-2023-1.pdf#page=212',
     ceiling:'https://www.rigips.hu/almennyezet-epitese',
     bonded:'https://www.rigips.hu/gyakran-ismetelt-kerdesek/Mik-a-szarazvakolat-kesz%C3%ADtesenek-fobb-szabalyai',
     adhesive:'https://www.rigips.hu/termekek/glettek-es-vakolatok/rifix'
@@ -48,6 +49,7 @@ export function layout(spec:Assembly,plane:Plane):Layout{
   check(w>0&&h>0&&w<=30000&&h<=30000&&holes.length<=64&&(!bond||h<=l));
   const parts:Part[]=[],sheets:Sheet[]=[],warnings:string[]=[];
   if(plane.curve)warnings.push('curve');
+  if(bond&&(depth-t<10||depth-t>50))warnings.push('adhesive-depth');
   const base=both?t*layers:0,back=depth-layers*t;
   const all={x:0,y:0,w,h};
   const add=(part:Omit<Part,'id'>,id:string)=>{

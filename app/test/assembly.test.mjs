@@ -292,3 +292,11 @@ test('a hatch that separates a blank yields two independent cuts and no partial-
   assert.ok(plan.parts.filter(p=>p.material==='CD').every(p=>(p.axis==='u'?p.h:p.w)===60));
   assert.equal(takeoff(plan)[0].net,10.24);
 });
+test('saved tails are never used for tiny or vertically stacked offcuts',()=>{
+  const l=layout({...assembly('direct'),boardLength:2000},{...plane,height:4800,holes:[]});
+  const sheets=[900,900,900,900,900,300].map((h,i)=>({id:String(i),side:0,layer:0,x:0,y:i*900,w:400,h,cuts:[]}));
+  const used=sheetPlan({...l,sheets}).flat().filter(a=>a.reused).map(a=>Number(a.id));
+  assert.ok(used.length>0&&!used.includes(5));
+  assert.ok(!used.some(i=>used.includes(i+1)));
+  assert.ok(layout({...assembly('bonded'),depth:90},plane).warnings.includes('adhesive-depth'));
+});

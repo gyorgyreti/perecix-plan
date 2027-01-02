@@ -146,6 +146,7 @@
       </details>
       {#if result.warnings.includes('overlength')}<p>{t('A profil hosszabb a megadott szálnál. A darabszám becslés, a toldhatóság külön ellenőrizendő.','Some members exceed stock length. Counts are estimates. Check splice feasibility separately.')}</p>{/if}
       {#if result.warnings.includes('jamb')}<p>{t('A nyílás kiváltását és erősítését külön ellenőrizni kell.','Check opening headers and reinforcement separately.')}</p>{/if}
+      {#if result.warnings.includes('adhesive-depth')}<p>{t('A ragasztóréteg kívül esik a mintarendszer 10–50 mm-es tartományán. Ellenőrizd a rendszert és a fogyást.','The adhesive layer is outside the sample system’s 10–50 mm range. Verify the system and consumption.')}</p>{/if}
       {#if bonded}<a href="https://www.rigips.hu/termekek/glettek-es-vakolatok/rifix">Rigips Rifix · 4 kg/m²</a>{/if}
     </section>
   {/if}

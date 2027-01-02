@@ -9,12 +9,17 @@ const round=(n:number)=>Math.round(n*1000)/1000;
 export function sheetPlan(l:Layout){
   const {boardWidth:w,boardLength:h}=l.spec;
   const free:(Rect&{stock:number})[]=[];
-  const boards:{id:string;x:number;y:number;w:number;h:number;cuts:Rect[]}[][]=[];
+  const reused:Layout['sheets']=[];
+  const boards:{id:string;reused:boolean;x:number;y:number;w:number;h:number;cuts:Rect[]}[][]=[];
   for(const b of [...l.sheets].sort((a,b)=>area(b)-area(a))){
-    const i=free.findIndex(f=>f.w+.001>=b.w&&f.h+.001>=b.h);
+    // Tiny cuts and stacked offcuts must not consume saved tails.
+    const eligible=b.h>=rules.wallStagger&&b.w>=100&&!reused.some(a=>
+      a.layer===b.layer&&a.side===b.side&&a.x<b.x+b.w&&b.x<a.x+a.w&&
+      (Math.abs(a.y+a.h-b.y)<.001||Math.abs(b.y+b.h-a.y)<.001));
+    const i=eligible?free.findIndex(f=>f.w+.001>=b.w&&f.h+.001>=b.h):-1;
     const f=i<0?{x:0,y:0,w,h,stock:boards.length}:free.splice(i,1)[0];
-    if(i<0)boards.push([]);
-    boards[f.stock].push({id:b.id,x:f.x,y:f.y,w:b.w,h:b.h,
+    if(i<0)boards.push([]);else reused.push(b);
+    boards[f.stock].push({id:b.id,reused:i>=0,x:f.x,y:f.y,w:b.w,h:b.h,
       cuts:b.cuts.map(r=>({...r,x:f.x+r.x-b.x,y:f.y+r.y-b.y}))});
     for(const piece of [{...f,x:f.x+b.w,w:f.w-b.w,h:b.h},{...f,y:f.y+b.h,h:f.h-b.h}]){
       if(piece.h>=rules.wallStagger&&piece.w>=100)free.push(piece);

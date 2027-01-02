@@ -62,8 +62,9 @@
   {/if}
 </div>
 <p>{flat?t('Falmetszet 1 méteren · mennyezeti vetület','Wall cut at 1 metre · ceiling projection'):t('Forgatás húzással · nagyítás görgővel','Drag to orbit · scroll to zoom')}</p>
-{#if items.some(l=>l.warnings.some(w=>w!=='overlength'))}<p>{t('Íves burkolat hajlíthatósága, nyílások és kivágások erősítése külön ellenőrizendő.','Verify bend radii and opening reinforcement separately.')}</p>{/if}
+{#if items.some(l=>l.warnings.some(w=>['jamb','cutout','curve'].includes(w)))}<p>{t('Íves burkolat hajlíthatósága, nyílások és kivágások erősítése külön ellenőrizendő.','Verify bend radii and opening reinforcement separately.')}</p>{/if}
 <div class="filters">
+  {#if report.assemblies.some(a=>a.warnings.includes('adhesive-depth'))}<p>{t('A ragasztóréteg kívül esik a mintarendszer 10–50 mm-es tartományán. Ellenőrizd a rendszert és a fogyást.','The adhesive layer is outside the sample system’s 10–50 mm range. Verify the system and consumption.')}</p>{/if}
   {#if report.assemblies.some(a=>a.warnings.includes('overlength'))}<p>{t('Egyes profilok hosszabbak a szálhossznál. A toldást külön ellenőrizd.','Some members exceed stock length. Verify splices separately.')}</p>{/if}
   <strong>{t('Új szerkezetek anyagjegyzéke','New assembly quantities')}</strong>
   <select aria-label={t('Összesítés','Summary')} bind:value={scope}>
