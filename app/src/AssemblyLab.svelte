@@ -103,6 +103,7 @@
           <label>{t('Szigetelés','Insulation')}<input type="number" bind:value={d.insulation}/></label>
           <label>{t('Szálhossz','Stock length')}<input type="number" bind:value={d.stockLength}/></label>
         {/if}
+        <label>{t('Lap anyagazonosítója','Board material ID')}<input bind:value={d.materialId}/></label>
         <label>{t('Ráhagyás %','Allowance %')}<input type="number" bind:value={d.allowance}/></label>
       </div>
       {#if !ceiling}<label><input type="checkbox" bind:checked={opening}/>{t('Mintanyílás','Sample opening')} · 1100 × 1200</label>{/if}

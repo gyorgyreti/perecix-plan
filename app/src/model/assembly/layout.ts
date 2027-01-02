@@ -1,8 +1,10 @@
-import {check,type Plane,type Rect,type Assembly} from './host.ts';
+import type {Assembly} from './host.ts';
+import {valid,endX,endY,intersection,subtract,unique,stations,ranges,memberRuns,components,bounds,type Plane,type Rect} from './geometry.ts';
+function check(value:unknown){if(!value)throw Error('invalid-assembly');}
 
 // Local axes: u along the host, v up the wall (along the ceiling), d into the room.
 export type Part=Rect&{id:string;material:string;kind:'board'|'frame'|'hanger'|'insulation'|'dab';d:number;depth:number;axis?:'u'|'v';sheet?:string;layer?:number};
-export type Sheet=Rect&{id:string;layer:number;side:number;cuts:Rect[]};
+export type Sheet=Rect&{grid:Rect;id:string;layer:number;side:number;cuts:Rect[]};
 export type Layout={spec:Assembly;plane:Plane;parts:Part[];sheets:Sheet[];warnings:string[];joints:number;connectors:number};
 export const rules={id:'drywall-v1',wallStagger:400,ceilingPitch:400,carrierPitch:1000,hangerPitch:900,adhesiveKg:4,
   sources:{
@@ -13,29 +15,6 @@ export const rules={id:'drywall-v1',wallStagger:400,ceilingPitch:400,carrierPitc
   },
   assumptions:{cornerClearance:100,screwsPerM2:16,ceilingScrewsPerM2:20,trackAnchorPitch:600,fillerKgPerM2:.3}
 };
-const valid=(r:Rect)=>r.w>.00001&&r.h>.00001;
-const endX=(r:Rect)=>r.x+r.w,endY=(r:Rect)=>r.y+r.h;
-export const area=(r:Rect)=>r.w*r.h;
-function intersection(a:Rect,b:Rect){
-  const x=Math.max(a.x,b.x),y=Math.max(a.y,b.y);
-  return {x,y,w:Math.min(endX(a),endX(b))-x,h:Math.min(endY(a),endY(b))-y};
-}
-export function subtract(r:Rect,holes:Rect[]){
-  return holes.reduce((list,h)=>list.flatMap(a=>{
-    const cut=intersection(a,h);
-    if(!valid(cut))return [a];
-    return [{...a,h:cut.y-a.y},{...a,y:endY(cut),h:endY(a)-endY(cut)},
-      {x:a.x,y:cut.y,w:cut.x-a.x,h:cut.h},{x:endX(cut),y:cut.y,w:endX(a)-endX(cut),h:cut.h}].filter(valid);
-  }),[r]);
-}
-const unique=(values:number[])=>[...new Set(values)].sort((a,b)=>a-b);
-function stations(length:number,pitch:number,margin:number){
-  const start=Math.min(length/2,margin),run=length-2*start,count=Math.ceil(run/pitch);
-  return Array.from({length:count+1},(_,i)=>start+run*i/(count||1));
-}
-function ranges(lines:number[]){
-  return lines.slice(1).map((end,i)=>[lines[i],end-lines[i]]);
-}
 // Find two repeating joint grids. Only a clear grid may cross an opening.
 function columns(width:number,board:number,holes:Rect[],double:boolean){
   const edges=holes.flatMap(h=>[h.x,endX(h)]);
@@ -91,10 +70,13 @@ export function layout(spec:Assembly,plane:Plane):Layout{
         const blank={x,y,w:width,h:height},cuts=subtract(blank,holes);
         if(!cuts.length)continue;
         if(layer===layers-1&&y>0)joints+=subtract({x,y,w:width,h:.001},holes).reduce((n,r)=>n+r.w,0);
-        const id=spec.id+'/sheet/'+[side,layer,i,j].join('/');
-        sheets.push({...blank,id,side,layer,cuts});
-        for(const [k,r] of cuts.entries())add({...r,kind:'board',material:spec.materialId,layer,sheet:id,
-          d:side?base-(layer+1)*t:back+layer*t,depth:t},'panel/'+[side,layer,i,j,k].join('/'));
+        for(const [piece,group] of components(cuts).entries()){
+          const key=[side,layer,i,j,piece].join('/'),id=spec.id+'/sheet/'+key;
+          const size=bounds(group);
+          sheets.push({...size,grid:blank,id,side,layer,cuts:group});
+          for(const [k,r] of group.entries())add({...r,kind:'board',material:spec.materialId,layer,sheet:id,
+            d:side?base-(layer+1)*t:back+layer*t,depth:t},'panel/'+key+'/'+k);
+        }
       }
     }
   }
@@ -108,11 +90,7 @@ export function layout(spec:Assembly,plane:Plane):Layout{
   }else{
     const track=cd?'UD':'UW',upright=cd?'CD':'CW',gauge=cd?27:back-base;
     const member=(axis:'u'|'v',s:number,start:number,end:number,material:string,d:number,thick:number,face:number,tag:string)=>{
-      const horizontal=axis==='u',limit=horizontal?h:w;
-      face=Math.min(face,limit);
-      const at=Math.max(0,Math.min(limit-face,s-face/2));
-      const rect=horizontal?{x:start,y:at,w:end-start,h:face}:{x:at,y:start,w:face,h:end-start};
-      for(const [i,r] of subtract(rect,holes).entries())add({...r,kind:'frame',axis,material,d,depth:thick},tag+'/'+i);
+      for(const [i,r] of memberRuns(plane,axis,s,start,end,face).entries())add({...r,kind:'frame',axis,material,d,depth:thick},tag+'/'+i);
     };
     for(const y of [0,h])member('u',y,0,w,track,back-gauge,gauge,27,'track/'+y);
     if(ceiling){

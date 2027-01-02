@@ -1,5 +1,6 @@
 import type {StairPlan} from '../staircase.ts';
-import {layout,subtract} from './layout.ts';
+import {layout} from './layout.ts';
+import {subtract,type Plane,type Rect} from './geometry.ts';
 import {clearRoomFaces,type ClearFace} from '../annotations.ts';
 import {wallsOf,type Building,type Point,type Wall} from '../building.ts';
 import {clearHeight,type Construction} from '../materials/composites.ts';
@@ -88,8 +89,6 @@ export function roomHeight(f:Building,c:Construction|undefined,levelId:string,id
   const lining=f.assemblies?.find(s=>s.kind==='ceiling'&&s.roomId===id&&s.phase!=='remove');
   return lining?f.wallHeight-lining.depth:clearHeight(c,levelId,id,f.wallHeight);
 }
-export type Rect={x:number;y:number;w:number;h:number};
-export type Plane={width:number;height:number;holes:Rect[];point:(u:number,v:number,depth:number)=>Point&{z:number};curve:boolean};
 // Decompose the exterior of an orthogonal contour into disjoint local cutouts.
 // Include the short returns between neighbouring faces of unequal thickness.
 function ceilingPlane(b:Building,s:Assembly,faces:ClearFace[],masks:Point[][]):Plane{

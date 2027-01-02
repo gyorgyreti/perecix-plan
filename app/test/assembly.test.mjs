@@ -52,19 +52,21 @@ test('suspended assembly and matching composite share one 150 mm drop',t=>{
   assert.equal(store.apply(1,[{type:'removeAssembly',id:cmd.assembly.id,levelId:'ground'}]).building.assemblies,undefined);
 });
 
-import {layout,area} from '../src/model/assembly/layout.ts';
+import {layout} from '../src/model/assembly/layout.ts';
+import {area} from '../src/model/assembly/geometry.ts';
 import {takeoff,totals} from '../src/model/assembly/takeoff.ts';
 const plane={width:4000,height:2700,holes:[{x:1200,y:0,w:900,h:2100}],curve:false};
 test('partition joints stagger 400 mm, clear jambs, land on vertical supports and shift through layers',()=>{
   const s={...assembly('partition'),layers:2,boardLength:2000,depth:125};
   const l=layout(s,plane),studs=l.parts.filter(p=>p.material==='CW');
   assert.ok(l.parts.some(p=>p.material==='UW'&&p.y===2100));
-  for(const p of l.sheets){
+  for(const {grid:p,side,layer} of l.sheets){
     if(p.x>0){
       assert.ok(Math.abs(p.x-1200)>=100&&Math.abs(p.x-2100)>=100);
       assert.ok(studs.some(a=>Math.abs(a.x+a.w/2-p.x)<.001));
     }
-    for(const q of l.sheets)if(q.side===p.side&&q.layer===p.layer&&q.x+q.w===p.x&&p.y&&q.y)assert.ok(Math.abs(q.y-p.y)>=400);
+    for(const q of l.sheets)if(q.side===side&&q.layer===layer&&q.grid.x+q.grid.w===p.x&&p.y&&q.grid.y)
+      assert.ok(Math.abs(q.grid.y-p.y)>=400);
   }
   const start=(side,layer)=>l.sheets.find(p=>p.side===side&&p.layer===layer).w;
   assert.equal(Math.abs(start(0,0)-start(1,0)),600);
@@ -282,4 +284,11 @@ test('five isolated registered legacy projects migrate on write, reopen, and res
     const db=new DatabaseSync(path,{readOnly:true});
     assert.equal(db.prepare('SELECT building FROM project').get().building,legacy);db.close();
   }
+});
+test('a hatch that separates a blank yields two independent cuts and no partial-width profiles',()=>{
+  const plan=layout(assembly('ceiling'),{...plane,holes:[{x:1050,y:1000,w:1400,h:400}]});
+  const mid=plan.sheets.filter(s=>s.x===1200);
+  assert.deepEqual(mid.map(s=>s.h),[1000,1300]);
+  assert.ok(plan.parts.filter(p=>p.material==='CD').every(p=>(p.axis==='u'?p.h:p.w)===60));
+  assert.equal(takeoff(plan)[0].net,10.24);
 });

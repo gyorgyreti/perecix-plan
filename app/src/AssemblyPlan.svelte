@@ -1,6 +1,6 @@
 <script lang="ts">
   import type {Layout} from './model/assembly/layout';
-  import {subtract} from './model/assembly/layout';
+  import {subtract} from './model/assembly/geometry';
   import {visible,color,type Visibility} from './model/assembly/draw';
   let {items,flags}:{items:Layout[];flags:Visibility}=$props();
   function polygon(l:Layout,x:number,width:number,y:number,height:number,d:number,depth:number){

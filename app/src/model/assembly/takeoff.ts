@@ -1,5 +1,5 @@
-import {area,rules,type Layout} from './layout.ts';
-import type {Rect} from './host.ts';
+import {rules,type Layout} from './layout.ts';
+import {area,type Rect} from './geometry.ts';
 
 export type Line={item:string;unit:'m²'|'m'|'kg'|'pcs';net:number;purchase:number;purchaseUnit:'m²'|'m'|'kg'|'pcs';stock?:number;pieces?:number;loss?:number;estimated:boolean};
 const round=(n:number)=>Math.round(n*1000)/1000;

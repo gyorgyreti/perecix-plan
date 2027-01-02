@@ -1,7 +1,6 @@
 import * as T from 'three';
 import type {Layout,Part} from './layout.ts';
-import {subtract} from './layout.ts';
-import type {Rect} from './host.ts';
+import {subtract,type Rect} from './geometry.ts';
 
 export type Visibility={frame:boolean;boards:boolean;insulation:boolean;finish:boolean;layer:number};
 export const initialVisibility=():Visibility=>({frame:true,boards:true,insulation:false,finish:false,layer:0});
