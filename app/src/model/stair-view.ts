@@ -1,3 +1,4 @@
+import {section,type Construction} from './materials/composites.ts';
 import * as T from 'three';
 import {platformRoot,slab,beam,railing} from './platform-view.ts';
 import {Surfaces} from './materials/render.ts';
@@ -7,7 +8,7 @@ import {leafObstacle,type Obstacle} from './scene-geometry.ts';
 import type {Point} from './building.ts';
 import type {StairPlan} from './staircase.ts';
 
-export function drawStairs(parent:T.Group,plans:StairPlan[],only?:string){
+export function drawStairs(parent:T.Group,plans:StairPlan[],only?:string,catalog?:Construction){
   const root=platformRoot(parent),surfaces=new Surfaces();
   const barriers=new Map<string,Obstacle[]>();
   const metal=new T.MeshStandardMaterial({color:'#3a4247',roughness:.48,metalness:.45});
@@ -15,11 +16,11 @@ export function drawStairs(parent:T.Group,plans:StairPlan[],only?:string){
     const {spec:s,from,to,treads,rise}=plan;
     if(only&&only!==from.id&&only!==to.id&&!(only==='ground'&&[from.zone,to.zone].includes(only)))continue;
     const base=only&&only!=='ground'?(only===to.id?to.z:from.z):0;
-    const mat=surfaces.material(s.finish);
+    const mat=surfaces.material(s.finish),layers=section(catalog,'stairs','site',s.id);
     for(const t of treads){
       const [a,b,c,d]=t.outline,z=t.z-base,start=t.landing?z:z-rise;
       const solid=s.structure==='solid';
-      slab(root,t.outline,z,solid?Math.max(s.thickness,t.z-plan.foundation):s.thickness,s.finish,mat);
+      slab(root,t.outline,z,solid?Math.max(s.thickness,t.z-plan.foundation):s.thickness,s.finish,mat,layers);
       if(!solid&&s.closed&&!t.landing)beam(root,a,d,z-rise/2,z-rise/2,24,rise,mat);
       if(s.structure==='central')beam(root,t.start,t.end,start-s.thickness,z-s.thickness,140,175,metal);
       if(s.structure==='side'){

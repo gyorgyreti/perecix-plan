@@ -2,6 +2,8 @@
   import {planSymbol} from './model/object-catalog/symbol.mjs';
   import {laundryPlanObjects,type PlacedObject} from './model/placed-objects';
   import {markings} from './model/materials/geometry';
+  import {section,type Construction} from './model/materials/composites';
+  import {skinBoundary} from './model/materials/geometry';
   import {floorFinish} from './model/materials/model';
   import TerrainPlan from "./TerrainPlan.svelte";
   import { divisions } from './model/catalog';
@@ -10,7 +12,7 @@
   import {kindLabel,routeColor,type ServiceView} from './model/services';
   import type {Balcony} from "./model/platform";
   import type {StairPlan} from './model/staircase';
-  let { levelId='ground',staircases=[],balconies=[],zoom=1,electrical=false,building, selected, roomLabel, select, locale, accesses=[],services={routes:[],devices:[]},schematic=false,stairs=[],annotations=defaultAnnotations,objects=[],chimneys=[],annexLadders=[] }: {staircases?:StairPlan[];levelId?:string;balconies?:Balcony[];zoom?:number;electrical?:boolean;building:Building; selected:string; roomLabel:(id:string)=>string;select:(id:string)=>void;locale:string;accesses?:AtticAccess[];services?:ServiceView;schematic?:boolean;stairs?:ReturnType<typeof externalStairPlans>;annotations?:AnnotationOptions;objects?:PlacedObject[];chimneys?:ChimneyView[];annexLadders?:ReturnType<typeof annexLadderPlans>}=$props();
+  let { construction,levelId='ground',staircases=[],balconies=[],zoom=1,electrical=false,building, selected, roomLabel, select, locale, accesses=[],services={routes:[],devices:[]},schematic=false,stairs=[],annotations=defaultAnnotations,objects=[],chimneys=[],annexLadders=[] }: {construction?:Construction;staircases?:StairPlan[];levelId?:string;balconies?:Balcony[];zoom?:number;electrical?:boolean;building:Building; selected:string; roomLabel:(id:string)=>string;select:(id:string)=>void;locale:string;accesses?:AtticAccess[];services?:ServiceView;schematic?:boolean;stairs?:ReturnType<typeof externalStairPlans>;annotations?:AnnotationOptions;objects?:PlacedObject[];chimneys?:ChimneyView[];annexLadders?:ReturnType<typeof annexLadderPlans>}=$props();
   let bounds=$derived.by(()=>{const b=outerBoundsOf(building),points=[...staircases.flatMap(s=>s.treads.flatMap(t=>t.outline)),...balconies.flatMap(s=>s.outline),...(building.terrain?.publicSpace?.boundary??[]),...(building.terrain?.boundary??[]),...services.routes.flatMap(r=>[r.a,r.b]),...services.devices.map(d=>d.position),...stairs.flatMap(s=>[...s.landing,...s.flight]),...annexLadders.flatMap(s=>[{x:s.x,y:s.y},{x:s.x+s.width,y:s.y+s.depth}])];if(!points.length)return b;const x=Math.min(b.x,...points.map(p=>p.x)),y=Math.min(b.y,...points.map(p=>p.y));return {...b,x,y,width:Math.max(b.x+b.width,...points.map(p=>p.x))-x,height:Math.max(b.y+b.height,...points.map(p=>p.y))-y};});
   let walls=$derived(wallsOf(building));
 
@@ -40,6 +42,15 @@
   let iconSize=$derived(Math.max(100,10*Math.max((bounds.width+2*margin)/Math.max(1,pixelsWide),(bounds.height+2*margin)/Math.max(1,pixelsHigh))/zoom));
 </script>
 <svg bind:clientWidth={pixelsWide} bind:clientHeight={pixelsHigh} class="plan" viewBox={`${bounds.x-margin} ${bounds.y-margin} ${bounds.width+2*margin} ${bounds.height+2*margin}`} aria-label={locale==='hu'?'Méretezett alaprajz':'Dimensioned floor plan'}>
+  <defs>
+    {#each construction?.materials??[] as mat}
+      <pattern id={'skin-'+mat.id} width="65" height="65" patternUnits="userSpaceOnUse">
+        <rect width="65" height="65" fill={mat.color}/>
+        {#if mat.hatch==='dots'}<circle cx="32" cy="32" r="8" fill="#192d31" opacity=".55"/>
+        {:else if mat.hatch!=='solid'}<path d={mat.hatch==='cross'?'M0 0L65 65M65 0L0 65':'M0 65L65 0'} stroke="#192d31" stroke-width="7" opacity=".48"/>{/if}
+      </pattern>
+    {/each}
+  </defs>
   <defs><pattern id="grid" width="500" height="500" patternUnits="userSpaceOnUse"><path d="M500 0H0V500" fill="none" stroke="var(--border)" stroke-width="8"/></pattern></defs>
   <rect x={bounds.x-margin} y={bounds.y-margin} width={bounds.width+2*margin} height={bounds.height+2*margin} fill="url(#grid)"/>
   {#if building.terrain?.publicSpace}<TerrainPlan terrain={building.terrain.publicSpace} {locale} objects={annotations.objects}/>{/if}
@@ -104,6 +115,12 @@
     <path d={stroke.path} fill="none" stroke="var(--text)" stroke-width={stroke.thickness} stroke-linecap="square" stroke-linejoin="round" pointer-events="none"/>
   {/each}
   {#each walls as w(w.id)}
+    {#each section(construction,'wall',levelId,w.id) as band}
+      <polygon points={skinBoundary(building,w,0,w.length,band.from,band.to).map(p=>p.x+','+p.y).join(' ')}
+        fill={'url(#skin-'+band.material.id+')'} stroke="var(--text)" stroke-width="5" pointer-events="none">
+        <title>{band.material.name} · {band.to-band.from} mm</title>
+      </polygon>
+    {/each}
     {#each markings(building,w) as mark}
       <path d={mark.path} stroke={mark.color} stroke-width={mark.width} fill="none"><title>{mark.label}</title></path>
     {/each}

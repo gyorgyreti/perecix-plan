@@ -294,7 +294,7 @@ export function validate(building: Building,minimumHeight=1800): void {
         (level.kind==='basement'?integer(level.elevation,-50000,-1000):integer(level.elevation,owner!.wallHeight,50000))&&!elevations.has(key)&&
         (level.elevationEstimated===undefined||typeof level.elevationEstimated==='boolean'));
       levelIds.add(level.id);elevations.add(key);
-      requireValid(level.floor&&level.floor.levels===undefined&&level.floor.accesses===undefined&&level.floor.terrain===undefined&&level.floor.roofs===undefined&&level.floor.services===undefined&&level.floor.outbuildings===undefined&&level.floor.externalStairs===undefined&&level.floor.objects===undefined&&level.floor.chimneys===undefined);
+      requireValid(level.floor&&level.floor.construction===undefined&&level.floor.staircases===undefined&&level.floor.balconies===undefined&&level.floor.levels===undefined&&level.floor.accesses===undefined&&level.floor.terrain===undefined&&level.floor.roofs===undefined&&level.floor.services===undefined&&level.floor.outbuildings===undefined&&level.floor.externalStairs===undefined&&level.floor.objects===undefined&&level.floor.chimneys===undefined);
       validate(level.floor,level.kind==='basement'?1000:1800);
       requireValid(level.floor.rooms.length>0);
     }
@@ -366,13 +366,13 @@ export function validate(building: Building,minimumHeight=1800): void {
     const occupied=[outerBoundsOf(building)];
     for(const o of building.outbuildings){
       requireValid(o&&idValid(o.id)&&!ids.has(o.id)&&typeof o.name==='string'&&o.name.length<=120&&typeof o.dimensionsEstimated==='boolean');ids.add(o.id);
-      requireValid(o.floor&&o.floor.levels===undefined&&o.floor.outbuildings===undefined&&o.floor.services===undefined&&o.floor.accesses===undefined&&o.floor.terrain===undefined&&o.floor.roofs===undefined&&o.floor.externalStairs===undefined&&o.floor.objects===undefined&&o.floor.chimneys===undefined);
+      requireValid(o.floor&&o.floor.construction===undefined&&o.floor.staircases===undefined&&o.floor.balconies===undefined&&o.floor.levels===undefined&&o.floor.outbuildings===undefined&&o.floor.services===undefined&&o.floor.accesses===undefined&&o.floor.terrain===undefined&&o.floor.roofs===undefined&&o.floor.externalStairs===undefined&&o.floor.objects===undefined&&o.floor.chimneys===undefined);
       validate(o.floor);requireValid(o.floor.rooms.length>0);
       if(o.atticLevel){
         const l=o.atticLevel;
         requireValid(o.attic&&l.id===o.attic.id&&l.kind==='attic'&&typeof l.name==='string'&&l.name.length<=120&&
           (l.elevationEstimated===undefined||typeof l.elevationEstimated==='boolean')&&integer(l.elevation,1,50000)&&l.floor.rooms.length>0&&
-          !l.floor.levels&&!l.floor.outbuildings&&!l.floor.roofs&&l.floor.openings.some(d=>d.id===o.attic!.doorId&&d.kind==='door'));
+          !l.floor.construction&&!l.floor.staircases&&!l.floor.balconies&&!l.floor.levels&&!l.floor.outbuildings&&!l.floor.roofs&&l.floor.openings.some(d=>d.id===o.attic!.doorId&&d.kind==='door'));
         validate(l.floor);
         const anchor=ladderAnchor(o),bounds=coreBoundsOf(l.floor);
         const edge=Math.abs(anchor.x-bounds.x-bounds.width/2)+o.attic!.doorWidth/2;

@@ -32,3 +32,11 @@ export function markings(b:Building,w:Wall){
   }
   return marks;
 }
+
+// Share exact radial offsets between the SVG section and the 3D wall cap.
+export function skinBoundary(b:Building,w:Wall,start:number,end:number,from:number,to:number){
+  const n=w.curve?Math.max(1,Math.ceil((end-start)/100)):1;
+  const line=(depth:number)=>Array.from({length:n+1},(_,i)=>
+    facePoint(b,w,'room:'+w.roomIds[0],start+(end-start)*i/n,depth));
+  return [...line(from),...line(to).reverse()];
+}

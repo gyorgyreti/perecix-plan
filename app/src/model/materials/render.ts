@@ -70,8 +70,9 @@ export class Surfaces {
     }
     return mat;
   }
-  floor(b:Building,id:string,geo:T.ShapeGeometry){
-    const f=floorFinish(b,id);
+  floor(b:Building,id:string,geo:T.ShapeGeometry,ceiling=false){
+    const treatment=b.materials?.find(t=>t.type==='setCeilingFinish'&&t.roomId===id);
+    const f=ceiling?(treatment?.type==='setCeilingFinish'?treatment.finish:null):floorFinish(b,id);
     if(!f)return;
     const pos=geo.attributes.position;
     for(let i=0;i<pos.count;i++){

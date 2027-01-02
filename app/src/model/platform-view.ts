@@ -1,3 +1,4 @@
+import {section} from './materials/composites.ts';
 import * as T from 'three';
 import {edges,positive} from './terrain.ts';
 import {Surfaces} from './materials/render.ts';
@@ -11,7 +12,7 @@ import {leafObstacle,type Obstacle} from './scene-geometry.ts';
 export function platformRoot(parent:T.Group){
   const root=new T.Group();root.scale.setScalar(.001);parent.add(root);return root;
 }
-export function slab(root:T.Group,outline:Point[],z:number,thickness:number,finish:Finish,material:T.Material){
+export function slab(root:T.Group,outline:Point[],z:number,thickness:number,finish:Finish,material:T.Material,bands:ReturnType<typeof section>=[]){
   const points=positive(outline),vertices:number[]=[],coords:number[]=[];
   for(let i=2;i<points.length;i++)for(const p of [points[0],points[i],points[i-1]]){
     vertices.push(p.x,z,p.y);coords.push(...uv(finish,p.x,p.y));
@@ -21,9 +22,14 @@ export function slab(root:T.Group,outline:Point[],z:number,thickness:number,fini
   geo.setAttribute('uv',new T.Float32BufferAttribute(coords,2));geo.computeVertexNormals();
   root.add(new T.Mesh(geo,material));
   const shape=new T.Shape(points.map(p=>new T.Vector2(p.x,-p.y)));
-  const body=new T.ExtrudeGeometry(shape,{depth:thickness-1,bevelEnabled:false});
-  body.rotateX(-Math.PI/2);body.translate(0,z-thickness,0);
-  root.add(new T.Mesh(body,new T.MeshStandardMaterial({color:finish.color,roughness:.84})));
+  const layers=bands.map(b=>({from:b.from,to:b.to,color:b.material.color}));
+  const from=layers.at(-1)?.to??0;
+  if(thickness>from)layers.push({from,to:thickness,color:finish.color});
+  for(const band of layers){
+    const body=new T.ExtrudeGeometry(shape,{depth:band.to-band.from-(band.from?0:.1),bevelEnabled:false});
+    body.rotateX(-Math.PI/2);body.translate(0,z-band.to,0);
+    root.add(new T.Mesh(body,new T.MeshStandardMaterial({color:band.color,roughness:.84})));
+  }
 }
 export function beam(root:T.Group,a:Point,b:Point,z:number,end:number,width:number,depth:number,material:T.Material){
   const delta=new T.Vector3(b.x-a.x,end-z,b.y-a.y);
@@ -47,7 +53,7 @@ export function drawBalconies(parent:T.Group,b:Building,only?:string){
   for(const s of balconyPlans(b)){
     if(only&&only!==s.levelId&&!(only==='ground'&&s.zone==='ground'))continue;
     const root=platformRoot(parent),z=only?s.offset:s.z;
-    slab(root,s.outline,z,s.thickness,s.finish,surfaces.material(s.finish));
+    slab(root,s.outline,z,s.thickness,s.finish,surfaces.material(s.finish),section(b.construction,'balcony','site',s.id));
     const obstacles=barriers.get(s.zone)??[];
     for(const i of s.railEdges){
       const [a,d]=edges(s.outline)[i];railing(root,a,d,z,z,s.railHeight,s.rail==='glass');

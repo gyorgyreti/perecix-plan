@@ -1,4 +1,5 @@
 <script lang="ts">
+  import CompositePreview from './CompositePreview.svelte';
   import LabHeader from "./LabHeader.svelte";
   import {onMount} from 'svelte';
   import {patterns,type Finish} from './model/materials/model';
@@ -61,6 +62,7 @@
     <div class={["scene",{night}]}><canvas bind:this={stage} aria-label={t('3D mintasarok|3D sample corner')}></canvas></div>
     <label class="gloss"><input type="checkbox" bind:checked={gloss}/>{t('Fényességminta (gömb)|Gloss sample (sphere)')}</label>
     <p>{t('Húzd a mintát a forgatáshoz · Görgővel nagyíthatsz · Rögzített világítás|Drag to rotate · Scroll to zoom · Fixed lighting')}</p>
+    <CompositePreview {en}/>
   </section>
   <aside>
     <div class="tabs">

@@ -1,3 +1,6 @@
+import {section,type Construction} from './materials/composites';
+import {uv} from './materials/pattern';
+import {buildUp,wallCap} from './materials/section-view';
 import {stairPlans,stairsBlock,stairGrade,stairClear,type StairPlan} from './staircase';
 import {drawStairs,cutStairs} from './stair-view';
 import {balconyPlans,inside,onFloor} from './platform';
@@ -151,8 +154,9 @@ export class ThreePlanView{
     if(this.model){this.scene.remove(this.model);this.disposeObject(this.model);}
     this.units.clear();this.obstacles=[];this.building=building;this.access=accesses;this.isAttic=attic;
     const root=new T.Group();this.model=root;this.scene.add(root);
+    this.construction=siteProject?.construction??building.construction;
     this.flights=siteProject?stairPlans(siteProject):[];
-    drawStairs(root,this.flights,levelId);
+    drawStairs(root,this.flights,levelId,this.construction);
     this.populateFloor(root,building,accesses,attic,services,schematic,oldStates,true,objects,annex?.attic?.doorId,undefined,levelId);
     this.drawChimneys(root,chimneys);
     if(siteProject)drawBalconies(root,siteProject,levelId);
@@ -171,10 +175,15 @@ export class ThreePlanView{
     this.ceiling=new T.Group();root.add(this.ceiling);this.ceiling.visible=this.mode==='walk'&&!attic;
     for(const r of building.rooms){
       const holes=attic?accesses.filter(a=>rectangleInside(a,r,wallsOf(building))):[],geo=cutStairs(new T.ShapeGeometry(this.shape(r,holes)),this.flights,hostId,false);
+      buildUp(root,geo,section(this.construction,'slab',hostId,r.id),'top');
       const mesh=new T.Mesh(geo,surfaces.floor(building,r.id,geo)??floor);
       mesh.rotateX(-Math.PI/2);mesh.position.y=.006;root.add(mesh);
       if(!attic){
-        const cover=new T.Mesh(cutStairs(new T.ShapeGeometry(this.shape(r,accesses.filter(a=>a.fromRoom===r.id))),this.flights,hostId,true),new T.MeshStandardMaterial({color:0xe9e5db,roughness:.9,side:T.DoubleSide}));
+        const shape=cutStairs(new T.ShapeGeometry(this.shape(r,accesses.filter(a=>a.fromRoom===r.id))),this.flights,hostId,true);
+        buildUp(this.whole?root:this.ceiling,shape,section(this.construction,'ceiling',hostId,r.id),'bottom',m(building.wallHeight));
+        const surface=surfaces.floor(building,r.id,shape,true)??new T.MeshStandardMaterial({color:0xe9e5db,roughness:.9});
+        surface.side=T.DoubleSide;
+        const cover=new T.Mesh(shape,surface);
         cover.rotateX(-Math.PI/2);cover.position.y=m(building.wallHeight);this.ceiling.add(cover);
       }
     }
@@ -187,6 +196,7 @@ export class ThreePlanView{
         // A footprint alone does not imply full-height perimeter walls.
         if(attic&&w.roomIds.length===1&&!building.openings.some(o=>o.wallId===w.id&&o.id!==ladderDoor))continue;
         const pieces=wallPieces(building,w);
+        wallCap(root,building,w,pieces,section(this.construction,'wall',hostId,w.id));
         surfaces.wall(root,building,w,pieces,walls);
         for(const piece of pieces){
           const dx=piece.b.x-piece.a.x,dz=piece.b.y-piece.a.y,d=Math.hypot(dx,dz);
@@ -232,7 +242,8 @@ export class ThreePlanView{
     this.units.clear();this.obstacles=[];this.isAttic=false;
     const site=new T.Group();this.model=site;this.scene.add(site);
     const model=toSite(building);
-    this.flights=stairPlans(building);drawStairs(site,this.flights);
+    this.construction=building.construction;
+    this.flights=stairPlans(building);drawStairs(site,this.flights,undefined,this.construction);
     const add=(floor:Building,elevation:number,id:string,attic=false,objects:PlacedObject[]=[],ladderDoor?:string)=>{
       this.building=floor;
       const group=new T.Group();group.position.y=m(elevation);site.add(group);
@@ -269,6 +280,7 @@ export class ThreePlanView{
     if(first)this.resetCamera();
     this.schematicLighting=false;this.refreshLighting();
   }
+  private construction?:Construction;
   private flights:StairPlan[]=[];
   private walkRoofs=new Map<string,Roof[]>();
   private fitsRoof(id:string,p:Point,z:number){
@@ -325,6 +337,7 @@ export class ThreePlanView{
     this.walkProject=project;this.walkObjectsVisible=showObjects;this.whole=false;this.isAttic=false;this.ground.visible=false;this.mode='walk';this.orbit.enabled=false;
     this.units.clear();this.walkBarriers.clear();this.unitLevels.clear();
     const site=new T.Group();this.model=site;this.scene.add(site);
+    this.construction=project.construction;
     this.flights=stairPlans(project);
     this.walkRoofs.clear();
     this.drawRoofs(site,project,true);
@@ -356,7 +369,7 @@ export class ThreePlanView{
     for(const [zone,barriers] of drawBalconies(site,project)){
       this.walkBarriers.set(zone,[...(this.walkBarriers.get(zone)??[]),...barriers]);
     }
-    for(const [zone,rails] of drawStairs(site,this.flights)){
+    for(const [zone,rails] of drawStairs(site,this.flights,undefined,this.construction)){
       this.walkBarriers.set(zone,[...(this.walkBarriers.get(zone)??[]),...rails]);
     }
     const ground=drawTerrain(site,project,showObjects);
@@ -579,7 +592,7 @@ export class ThreePlanView{
   private drawRoofs(root:T.Group,building:Building,inside:boolean){
     for(const structure of toSite(building).buildings){
       for(const roof of structure.roofs){
-        this.addRoof(root,roof,inside,!!structure.ladder&&roof.ridgeAxis==='y');
+        this.addRoof(root,structure.id,roof,inside,!!structure.ladder&&roof.ridgeAxis==='y');
         for(const level of structure.levels){
           const rim=soffit(roof,level);
           if(!rim.length)continue;
@@ -591,13 +604,26 @@ export class ThreePlanView{
       }
     }
   }
-  private addRoof(root:T.Group,roof:Roof,walkInterior:boolean,hasGableWalls:boolean){
+  private addRoof(root:T.Group,owner:string,roof:Roof,walkInterior:boolean,hasGableWalls:boolean){
     const geom=new T.BufferGeometry();
     geom.setAttribute('position',new T.Float32BufferAttribute(roofVertices(roof),3));
     const indices=[0,3,4,0,4,1,1,4,5,1,5,2];
+    const bands=section(this.construction,'roof',owner,roof.id);
+    const outer=roof.finish?new Surfaces().material(roof.finish):new T.MeshStandardMaterial({color:0x815545,roughness:.9,side:T.DoubleSide});
+    if(roof.finish){
+      const p=geom.attributes.position,coords:number[]=[];
+      for(let i=0;i<p.count;i++)coords.push(...uv(roof.finish,p.getX(i)*1000,p.getZ(i)*1000));
+      geom.setAttribute('uv',new T.Float32BufferAttribute(coords,2));
+    }
+    if(bands.length){
+      geom.setIndex([...indices,...(roof.kind==='hip'?[0,1,2,3,5,4]:[])]);
+      geom.computeVertexNormals();buildUp(root,geom,bands,'underside',0,outer);
+    }
     if(!hasGableWalls||roof.kind==='hip')indices.push(0,1,2,3,5,4);
     geom.setIndex(indices);geom.computeVertexNormals();
-    root.add(new T.Mesh(geom,new T.MeshStandardMaterial({color:walkInterior?0xc0ad93:0x815545,roughness:.9,side:T.DoubleSide})));
+    const inner=bands.length>0||walkInterior&&!roof.finish;
+    if(!bands.length&&inner)outer.dispose();
+    root.add(new T.Mesh(geom,inner?new T.MeshStandardMaterial({color:walkInterior?0xc0ad93:0x815545,roughness:.9,side:T.DoubleSide}):outer));
   }
   private makeOpening(root:T.Group,building:Building,w:Wall,o:Opening,frameMat:T.Material,wood:T.Material,glass:T.Material,metal:T.Material):Unit{
     const frame=openingFrame(building,w,o,80);

@@ -79,3 +79,34 @@ test('stdio catalog returns the revisioned project types and rejects invalid phy
   assert.deepEqual(JSON.parse(rows[2].content[0].text).types,[catalog[1].composite]);
   assert.equal(rows[3].isError,true);assert.equal(store.read().revision,1);
 });
+test('SVG and 3D share wall boundaries and slab cuts keep their clear reference planes',async t=>{
+  const {Group,Shape,ShapeGeometry,Box3}=await import('three');
+  const {buildUp,wallCap}=await import('../src/model/materials/section-view.ts');
+  const {skinBoundary}=await import('../src/model/materials/geometry.ts');
+  const {wallPieces}=await import('../src/model/scene-geometry.ts');
+  const {store}=fixture(t),{building,walls}=store.apply(0,[...catalog,wall]);
+  const bands=section(building.construction,'wall','ground','hall:west');
+  const w=walls.find(w=>w.id==='hall:west');
+  const ring=skinBoundary(building,w,0,w.length,0,270);
+  assert.deepEqual(ring.map(p=>p.x),[150,150,-120,-120]);
+  const root=new Group();wallCap(root,building,w,wallPieces(building,w),bands);
+  assert.equal(root.children.length,2);
+  const box=new Box3().setFromObject(root);
+  assert.ok(Math.abs(box.min.x+.15)<1e-6&&Math.abs(box.max.x-.15)<1e-6);
+  const shape=new Shape();shape.moveTo(0,0);shape.lineTo(1,0);shape.lineTo(1,1);shape.lineTo(0,1);shape.closePath();
+  const geometry=new ShapeGeometry(shape);
+  for(const reference of ['top','bottom']){
+    const group=new Group();buildUp(group,geometry,bands,reference,3);
+    const bounds=new Box3().setFromObject(group),low=reference==='top'?2.7:3;
+    assert.ok(Math.abs(bounds.min.y-low)<1e-6&&Math.abs(bounds.max.y-low-.3)<1e-6);
+  }
+});
+test('a visual roof finish is independent of the underside and its composite',async t=>{
+  const {roofVertices}=await import('../src/model/site.ts');
+  const {store}=fixture(t),roof=store.read().site.buildings[0].roofs[0];
+  const cmd={type:'upsertRoof',buildingId:'main',roof:{...roof,finish}};
+  const {site}=store.apply(0,[...catalog,assign('roof',roof.id,300,undefined,'main'),cmd]);
+  assert.deepEqual(roofVertices(site.buildings[0].roofs[0]),roofVertices(roof));
+  assert.deepEqual(site.buildings[0].roofs[0].finish,finish);
+  assert.throws(()=>store.apply(1,[{...cmd,roof:{...roof,finish:{...finish,color:'red'}}}]));
+});

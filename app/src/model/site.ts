@@ -1,6 +1,8 @@
+import {validateFinish,type Finish} from './materials/model.ts';
 import {annexAtticLevel,coreBoundsOf,decode,type Building,type Level,type AnnexAttic,type Outbuilding} from './building.ts';
 
 export type Roof={
+  finish?:Finish;
   id:string;kind:'gable'|'hip';ridgeLength?:number;ridgeAxis:'x'|'y';x:number;y:number;width:number;depth:number;
   eaveElevation:number;overhang:number;rise?:number;pitchDegrees?:number;estimated:boolean;
 };
@@ -15,7 +17,8 @@ export function roofRise(r:Roof){
 }
 export function checkRoof(r:Roof){
   const mm=(n:number,min:number,max:number)=>Number.isInteger(n)&&n>=min&&n<=max;
-  if(!r||Object.keys(r).some(k=>!['id','kind','ridgeLength','ridgeAxis','x','y','width','depth','eaveElevation','overhang','rise','pitchDegrees','estimated'].includes(k))||
+  if(r?.finish!==undefined)validateFinish(r.finish);
+  if(!r||Object.keys(r).some(k=>!['finish','id','kind','ridgeLength','ridgeAxis','x','y','width','depth','eaveElevation','overhang','rise','pitchDegrees','estimated'].includes(k))||
     typeof r.id!=='string'||!/^[a-zA-Z0-9_-]{1,80}$/.test(r.id)||!['gable','hip'].includes(r.kind)||
     (r.kind==='hip'?!mm(r.ridgeLength!,1,(r.ridgeAxis==='x'?r.width:r.depth)+2*r.overhang-1):r.ridgeLength!==undefined)||!['x','y'].includes(r.ridgeAxis)||
     ![r.x,r.y,r.width,r.depth].every(Number.isFinite)||!mm(r.x*2,-220000,220000)||!mm(r.y*2,-220000,220000)||!mm(r.width*2,1,420000)||!mm(r.depth*2,1,420000)||
