@@ -120,3 +120,17 @@ test('real MCP validates without saving, isolates projects, reports planned quan
   assert.equal(result(7).code,'project-mismatch');assert.equal(result(8).revision,2);
   assert.equal(store.read().building.assemblies,undefined);
 });
+import {sample,assemblyPreview} from '../src/model/assembly/preview.ts';
+import {systems} from '../src/model/assembly/host.ts';
+import {initialVisibility,drawAssembly} from '../src/model/assembly/draw.ts';
+import {Group,Box3} from 'three';
+for(const kind of systems)test('standalone assembly preset and 3D layers · '+kind,()=>{
+  const plan=assemblyPreview(sample(kind),4200,2700,true);
+  for(const flags of [initialVisibility(),{...initialVisibility(),boards:false},{...initialVisibility(),finish:true}]){
+    const g=new Group();drawAssembly(g,plan,flags);
+    const box=new Box3().setFromObject(g);
+    assert.ok(!box.isEmpty()&&Number.isFinite(box.min.x));
+    if(kind==='ceiling'&&flags.finish)assert.ok(Math.abs(box.min.y-2.55)<.001);
+  }
+  assert.equal(takeoff(plan)[0].net,kind==='ceiling'?11.34:kind==='partition'?20.04:10.02);
+});

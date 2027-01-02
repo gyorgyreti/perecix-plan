@@ -1,10 +1,11 @@
 <script lang="ts">
-  let {active,onLanguage}:{active:'objects'|'openings'|'materials'|'stairs';onLanguage:(english:boolean)=>void}=$props();
+  let {active,onLanguage}:{active:'objects'|'openings'|'materials'|'stairs'|'assembly';onLanguage:(english:boolean)=>void}=$props();
   const tabs=[
     ['objects','/lab.html','Objektumok','Objects'],
     ['openings','/opening-lab.html','Nyílászárók','Openings'],
     ['materials','/material-lab.html','Anyagok','Materials'],
-    ['stairs','/stair-lab.html','Lépcsők','Stairs']
+    ['stairs','/stair-lab.html','Lépcsők','Stairs'],
+    ['assembly','/assembly-lab.html','Szerkezetlabor','Assembly Lab']
   ];
   let english=$state(localStorage.getItem('lab-language')==='en');
   let dark=$state((localStorage.getItem('lab-theme')??(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'))==='dark');
@@ -46,7 +47,7 @@
   .lab-header{display:flex;align-items:center;gap:10px;height:auto;min-height:60px;padding:8px 20px;flex-wrap:wrap;background:var(--paper);border-bottom:1px solid var(--line);font-size:14px}
   strong{font-size:17px;color:var(--accent);margin-right:16px}
   span{font-weight:400;margin-left:5px;color:var(--muted)}
-  div{display:flex;gap:3px;margin-right:auto}
+  div{display:flex;flex-wrap:wrap;gap:3px;margin-right:auto}
   a,button{color:var(--ink);background:transparent;padding:8px 12px;text-decoration:none;border-radius:8px;font:inherit;cursor:pointer;margin:0}
   button{border:1px solid var(--line)}
   a[aria-current],a:hover,button:hover{background:var(--active);color:var(--accent)}
