@@ -9,8 +9,9 @@
   import {avoidFurniture,roomAnnotation,dimensionGeometry,clearRoomFaces,faceDimension,arrangeDimensions,textBox,wallLabelObstacles,defaultAnnotations,type AnnotationOptions,type DimensionSpec} from './model/annotations';
   import {kindLabel,routeColor,type ServiceView} from './model/services';
   import type {Balcony} from "./model/platform";
-  let { balconies=[],zoom=1,electrical=false,building, selected, roomLabel, select, locale, accesses=[],services={routes:[],devices:[]},schematic=false,stairs=[],annotations=defaultAnnotations,objects=[],chimneys=[],annexLadders=[] }: {balconies?:Balcony[];zoom?:number;electrical?:boolean;building:Building; selected:string; roomLabel:(id:string)=>string;select:(id:string)=>void;locale:string;accesses?:AtticAccess[];services?:ServiceView;schematic?:boolean;stairs?:ReturnType<typeof externalStairPlans>;annotations?:AnnotationOptions;objects?:PlacedObject[];chimneys?:ChimneyView[];annexLadders?:ReturnType<typeof annexLadderPlans>}=$props();
-  let bounds=$derived.by(()=>{const b=outerBoundsOf(building),points=[...balconies.flatMap(s=>s.outline),...(building.terrain?.publicSpace?.boundary??[]),...(building.terrain?.boundary??[]),...services.routes.flatMap(r=>[r.a,r.b]),...services.devices.map(d=>d.position),...stairs.flatMap(s=>[...s.landing,...s.flight]),...annexLadders.flatMap(s=>[{x:s.x,y:s.y},{x:s.x+s.width,y:s.y+s.depth}])];if(!points.length)return b;const x=Math.min(b.x,...points.map(p=>p.x)),y=Math.min(b.y,...points.map(p=>p.y));return {...b,x,y,width:Math.max(b.x+b.width,...points.map(p=>p.x))-x,height:Math.max(b.y+b.height,...points.map(p=>p.y))-y};});
+  import type {StairPlan} from './model/staircase';
+  let { levelId='ground',staircases=[],balconies=[],zoom=1,electrical=false,building, selected, roomLabel, select, locale, accesses=[],services={routes:[],devices:[]},schematic=false,stairs=[],annotations=defaultAnnotations,objects=[],chimneys=[],annexLadders=[] }: {staircases?:StairPlan[];levelId?:string;balconies?:Balcony[];zoom?:number;electrical?:boolean;building:Building; selected:string; roomLabel:(id:string)=>string;select:(id:string)=>void;locale:string;accesses?:AtticAccess[];services?:ServiceView;schematic?:boolean;stairs?:ReturnType<typeof externalStairPlans>;annotations?:AnnotationOptions;objects?:PlacedObject[];chimneys?:ChimneyView[];annexLadders?:ReturnType<typeof annexLadderPlans>}=$props();
+  let bounds=$derived.by(()=>{const b=outerBoundsOf(building),points=[...staircases.flatMap(s=>s.treads.flatMap(t=>t.outline)),...balconies.flatMap(s=>s.outline),...(building.terrain?.publicSpace?.boundary??[]),...(building.terrain?.boundary??[]),...services.routes.flatMap(r=>[r.a,r.b]),...services.devices.map(d=>d.position),...stairs.flatMap(s=>[...s.landing,...s.flight]),...annexLadders.flatMap(s=>[{x:s.x,y:s.y},{x:s.x+s.width,y:s.y+s.depth}])];if(!points.length)return b;const x=Math.min(b.x,...points.map(p=>p.x)),y=Math.min(b.y,...points.map(p=>p.y));return {...b,x,y,width:Math.max(b.x+b.width,...points.map(p=>p.x))-x,height:Math.max(b.y+b.height,...points.map(p=>p.y))-y};});
   let walls=$derived(wallsOf(building));
 
   let font=$derived(Math.max(110,Math.min(300,Math.max(bounds.width,bounds.height)/75)));
@@ -85,6 +86,18 @@
         <line x1={a.x} y1={a.y} x2={d.x} y2={d.y} stroke={s.rail==='glass'?'#477f94':'#303e44'} stroke-width="65"/>
       {/each}
       {#each s.columns as c}<rect x={c.x-c.width/2} y={c.y-c.width/2} width={c.width} height={c.width} fill="#545454"/>{/each}
+    </g>
+  {/each}
+  {#each staircases as s}
+    {const down=$derived(levelId===s.to.id&&s.to.zone!==s.from.zone)}
+    {const start=$derived(down?s.path.at(-1)!:s.path[0])}
+    <g pointer-events="none">
+      <title>{s.spec.id} · {s.count} × {Math.round(s.rise)} mm {s.spec.estimated?'≈':''}</title>
+      {#each s.treads as step}
+        <polygon points={step.outline.map(p=>p.x+','+p.y).join(' ')} fill={s.spec.finish.color} stroke="#3b443e" stroke-width="16"/>
+      {/each}
+      <polyline points={s.path.map(p=>p.x+','+p.y).join(' ')} stroke="#254837" stroke-width="30" fill="none" stroke-dasharray="70 28"/>
+      <text x={start.x} y={start.y} text-anchor="middle" font-size="190" font-weight="bold" stroke="#fff" stroke-width="36" paint-order="stroke" fill="#204339">{down?(locale==='hu'?'↓ Le':'↓ Down'):(locale==='hu'?'↑ Fel':'↑ Up')}</text>
     </g>
   {/each}
   {#each wallStrokePaths(building,walls) as stroke(stroke.id)}

@@ -36,7 +36,7 @@ export function containsPoint(outline:Point[],p:Point,padding=0){
   return p.x>=Math.min(...outline.map(q=>q.x))+padding&&p.x<=Math.max(...outline.map(q=>q.x))-padding&&p.y>=Math.min(...outline.map(q=>q.y))+padding&&p.y<=Math.max(...outline.map(q=>q.y))-padding;
 }
 export function walkStartPoints(building:Building){
-  return [{id:'entry',name:'entry'},...externalStairPlans(building,'ground').map(s=>({id:'stair:'+s.id,name:'stair'})),...(building.accesses??[]).map(a=>({id:'access:'+a.id,name:'attic'})),...(building.outbuildings??[]).filter(o=>o.attic).map(o=>({id:'annex-attic:'+o.id,name:'annex-attic'})),...(building.outbuildings??[]).filter(o=>o.floor.openings.some(d=>d.kind==='door')).map(o=>({id:'garage:'+o.id,name:'garage'}))];
+  return [{id:'entry',name:'entry'},...(building.staircases??[]).map(s=>({id:'flight:'+s.id,name:'flight'})),...externalStairPlans(building,'ground').map(s=>({id:'stair:'+s.id,name:'stair'})),...(building.accesses??[]).map(a=>({id:'access:'+a.id,name:'attic'})),...(building.outbuildings??[]).filter(o=>o.attic).map(o=>({id:'annex-attic:'+o.id,name:'annex-attic'})),...(building.outbuildings??[]).filter(o=>o.floor.openings.some(d=>d.kind==='door')).map(o=>({id:'garage:'+o.id,name:'garage'}))];
 }
 export function garageStart(building:Building,id:string){
   const annex=building.outbuildings?.find(o=>o.id===id),door=annex?.floor.openings.find(o=>o.kind==='door');

@@ -1,0 +1,62 @@
+import * as T from 'three';
+import {platformRoot,slab,beam,railing} from './platform-view.ts';
+import {Surfaces} from './materials/render.ts';
+import {positive} from './terrain.ts';
+import {partition} from './terrain-view.ts';
+import {leafObstacle,type Obstacle} from './scene-geometry.ts';
+import type {Point} from './building.ts';
+import type {StairPlan} from './staircase.ts';
+
+export function drawStairs(parent:T.Group,plans:StairPlan[],only?:string){
+  const root=platformRoot(parent),surfaces=new Surfaces();
+  const barriers=new Map<string,Obstacle[]>();
+  const metal=new T.MeshStandardMaterial({color:'#3a4247',roughness:.48,metalness:.45});
+  for(const plan of plans){
+    const {spec:s,from,to,treads,rise}=plan;
+    if(only&&only!==from.id&&only!==to.id&&!(only==='ground'&&[from.zone,to.zone].includes(only)))continue;
+    const base=only?(only===to.id?to.z:from.z):0;
+    const mat=surfaces.material(s.finish);
+    for(const t of treads){
+      const [a,b,c,d]=t.outline,z=t.z-base,start=t.landing?z:z-rise;
+      const solid=s.structure==='solid';
+      slab(root,t.outline,z,solid?Math.max(s.thickness,t.z-from.z):s.thickness,s.finish,mat);
+      if(!solid&&s.closed&&!t.landing)beam(root,a,d,z-rise/2,z-rise/2,24,rise,mat);
+      if(s.structure==='central')beam(root,t.start,t.end,start-s.thickness,z-s.thickness,140,175,metal);
+      if(s.structure==='side'){
+        beam(root,a,b,start-s.thickness,z-s.thickness,65,155,metal);
+        beam(root,d,c,start-s.thickness,z-s.thickness,65,155,metal);
+      }
+      if(s.rail!=='none')for(const [u,v] of t.rails){
+        railing(root,u,v,start,z,s.railHeight,s.rail==='glass');
+        for(const endpoint of [from,to]){
+          if(start>endpoint.z+1700||z+s.railHeight<endpoint.z)continue;
+          const items=barriers.get(endpoint.zone)??[];
+          items.push(leafObstacle(u,v,45));barriers.set(endpoint.zone,items);
+        }
+      }
+    }
+  }
+  return barriers;
+}
+
+// Subtract only tread polygons from horizontal floor and ceiling triangles.
+// Adjacent treads may share an edge. A rectangular bounding cut loses corners.
+export function cutStairs(geo:T.ShapeGeometry,plans:StairPlan[],id:string,ceiling:boolean){
+  const masks=plans.filter(s=>s.from.zone!==s.to.zone&&(ceiling?s.from.id:s.to.id)===id)
+    .flatMap(s=>s.treads.map(t=>positive(t.outline)));
+  if(!masks.length)return geo;
+  const coords=geo.attributes.position,index=geo.index!,vertices:number[]=[];
+  for(let i=0;i<index.count;i+=3){
+    const triangle=[0,1,2].map(j=>{
+      const k=index.getX(i+j);return {x:coords.getX(k)*1000,y:-coords.getY(k)*1000};
+    });
+    let pieces:Point[][]=[positive(triangle)];
+    for(const mask of masks)pieces=pieces.flatMap(piece=>partition(piece,mask).outside);
+    for(const piece of pieces)for(let j=2;j<piece.length;j++)for(const p of [piece[0],piece[j],piece[j-1]])vertices.push(p.x/1000,-p.y/1000,0);
+  }
+  geo.setIndex(null);
+  geo.setAttribute('position',new T.Float32BufferAttribute(vertices,3));
+  geo.setAttribute('uv',new T.Float32BufferAttribute(new Float32Array(vertices.length/3*2),2));
+  geo.deleteAttribute('normal');geo.computeVertexNormals();
+  return geo;
+}

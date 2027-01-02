@@ -45,3 +45,28 @@ export function balconyExample(kind){
     railEdges:[1,2,3],railHeight:1050,rail:terrace?'metal':'glass',...(terrace?{lowerRoomId:'hall'}:{})};
   return {level,door,command:{type:'upsertBalcony',balcony}};
 }
+
+export function flightExample(kind){
+  const run={kind:'run',count:9,going:285};
+  const stair={id:'inside',origin:{x:1650,y:1850},heading:0,width:1050,from:{levelId:'ground'},to:{levelId:'upper'},
+    segments:[{...run,count:18}],structure:'central',closed:false,thickness:55,railHeight:980,rail:'glass',estimated:true,
+    finish:{pattern:'wood',material:'Oak',color:'#b88754',angle:0,width:1100,height:260}};
+  if(kind==='L'||kind==='U'){
+    stair.structure='side';
+    stair.segments=[run,{kind:'landing',length:1200,turn:kind==='L'?90:180},run];
+  }
+  if(kind==='arc'){
+    stair.segments=[{...run,count:6},{kind:'arc',count:6,radius:1100,angle:90},{...run,count:6}];
+  }
+  if(kind==='spiral'){
+    stair.origin={x:5000,y:2200};
+    stair.segments=[{kind:'arc',count:20,radius:1150,angle:405}];
+    stair.structure='floating';stair.rail='metal';
+  }
+  if(kind==='entry'){
+    Object.assign(stair,{id:'entry',structure:'solid',closed:true,from:{elevation:-660},to:{levelId:'ground'},
+      origin:{x:4050,y:12500},width:2300,heading:-90,rail:'metal',
+      segments:[{kind:'run',count:6,going:300},{kind:'landing',length:1000,turn:0}]});
+  }
+  return {type:'upsertStaircase',staircase:stair};
+}

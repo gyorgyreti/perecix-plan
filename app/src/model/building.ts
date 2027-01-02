@@ -1,3 +1,4 @@
+import {stairPlans,type Staircase} from './staircase.ts';
 import {validateBalconies,type Balcony} from './platform.ts';
 import {checkRoof,type Roof} from './site.ts';
 import {validateFinish,type Finish,setMaterial,validateMaterials,type Treatment,type MaterialCommand} from './materials/model.ts';
@@ -16,7 +17,7 @@ export type OpeningOperation =
   | {type:'asymmetric-double';passiveSide:'left'|'right';passiveWidth:number;passiveOpenable:boolean;passiveHandle:boolean;direction:'inward';view:'outside'};
 export type Opening = {opensInto?:string; id: string; wallId: string; kind: 'door' | 'window' | 'passage'; offset: number; width: number; sill: number; height: number; documents?:OpeningDocument[]; operation?:OpeningOperation; framePosition?:'exterior-face'|'center' };
 type WallSpec={wallId:string;thickness:number;category:'interior'|'exterior'|'party'};
-export type Building = {balconies?:Balcony[];wallSpecs?:WallSpec[]; materials?:Treatment[]; terrain?:Terrain; schema: 1; roofs?:Roof[]; rooms: Room[]; openings: Opening[]; wallThickness: number; wallHeight: number; exteriorWallThickness?: number; levels?: Level[]; accesses?: AtticAccess[]; bays?: CurvedBay[]; services?:ServiceSystem[]; outbuildings?:Outbuilding[]; externalStairs?:ExternalStair[]; objects?:ObjectInstance[];chimneys?:Chimney[] };
+export type Building = {staircases?:Staircase[];balconies?:Balcony[];wallSpecs?:WallSpec[]; materials?:Treatment[]; terrain?:Terrain; schema: 1; roofs?:Roof[]; rooms: Room[]; openings: Opening[]; wallThickness: number; wallHeight: number; exteriorWallThickness?: number; levels?: Level[]; accesses?: AtticAccess[]; bays?: CurvedBay[]; services?:ServiceSystem[]; outbuildings?:Outbuilding[]; externalStairs?:ExternalStair[]; objects?:ObjectInstance[];chimneys?:Chimney[] };
 // Compatibility projection for the original viewer and command vocabulary.
 export type LevelKind='attic'|'basement'|'storey'|'garage';
 export type Level = {buildingId?:string;id:string; name:string; kind:LevelKind; elevation:number; floor:Building; elevationEstimated?:boolean};
@@ -299,6 +300,7 @@ export function validate(building: Building,minimumHeight=1800): void {
   }
   validateBalconies(building);
   if(building.terrain!==undefined)validateTerrain(building.terrain);
+  stairPlans(building);
   if(building.chimneys!==undefined){
     requireValid(Array.isArray(building.chimneys)&&building.chimneys.length<=30);
     const used=new Set<string>();
@@ -610,6 +612,7 @@ export function decode(text: string,minimumHeight=1800): Building {
       ...(atticLevel?{atticLevel:{id:atticLevel.id,name:atticLevel.name,kind:atticLevel.kind,elevation:atticLevel.elevation,
         ...(atticLevel.elevationEstimated===undefined?{}:{elevationEstimated:atticLevel.elevationEstimated}),floor:decode(JSON.stringify(atticLevel.floor))}}:{}),floor:decode(JSON.stringify(floor)),dimensionsEstimated,...(attic?{attic:clone(attic)}:{})}))}),
     ...(input.services===undefined?{}:{services:clone(input.services)}),
+    ...(input.staircases===undefined?{}:{staircases:clone(input.staircases)}),
     ...(input.balconies===undefined?{}:{balconies:clone(input.balconies)}),
     ...(input.terrain===undefined?{}:{terrain:clone(input.terrain)}),
     ...(input.chimneys===undefined?{}:{chimneys:clone(input.chimneys)}),

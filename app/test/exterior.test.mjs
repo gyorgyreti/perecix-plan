@@ -96,3 +96,39 @@ for(const kind of ['cantilever','supported','roof-terrace'])test(kind+' deck fol
   assert.throws(()=>store.apply(0,[{type:'removeBalcony',id:'deck'}]));
   assert.deepEqual(store.undo(1).site,before.site);
 });
+import {flightExample} from './exterior-fixture.mjs';
+import {stairPlans,stairGrade,stairClear} from '../src/model/staircase.ts';
+import {drawStairs,cutStairs} from '../src/model/stair-view.ts';
+import {Shape,ShapeGeometry,Mesh,MeshBasicMaterial,DoubleSide} from 'three';
+for(const kind of ['straight','L','U','arc','spiral','entry'])test(kind+' staircase has one walk line, consistent treads and model cuts',t=>{
+  const store=storeFor(t),{level}=balconyExample('supported'),command=flightExample(kind);
+  const {building}=store.apply(0,[level,command]),[plan]=stairPlans(building);
+  assert.equal(plan.path.at(-1).z,plan.to.z);
+  assert.ok(stairClear(plan,1700));
+  const root=new Group();drawStairs(root,[plan]);root.updateMatrixWorld();
+  const first=plan.treads[0],x=(first.start.x+first.end.x)/2000,y=(first.start.y+first.end.y)/2000;
+  const ray=new Raycaster(new Vector3(x,10,y),new Vector3(0,-1,0));
+  assert.ok(ray.intersectObject(root).some(h=>Math.abs(h.point.y*1000-first.z)<.01));
+  if(kind==='entry'){
+    assert.equal(stairGrade([plan],{x:4050,y:11150}),-110);
+    assert.equal(stairGrade([plan],{x:4050,y:9850}),0);
+  }else{
+    const shape=new Shape();shape.moveTo(0,0);shape.lineTo(0,-10);shape.lineTo(10,-10);shape.lineTo(10,0);shape.closePath();
+    const cut=cutStairs(new ShapeGeometry(shape),[plan],'upper',false);
+    const floor=new Mesh(cut,new MeshBasicMaterial({side:DoubleSide}));floor.rotateX(-Math.PI/2);floor.updateMatrixWorld();
+    assert.equal(ray.intersectObject(floor).length,0);
+    assert.ok(new Raycaster(new Vector3(8,10,9),new Vector3(0,-1,0)).intersectObject(floor).length);
+  }
+  assert.equal(store.apply(1,[{type:'removeStaircase',id:command.staircase.id}]).site.staircases,undefined);
+  assert.deepEqual(store.undo(2).building.staircases,building.staircases);
+});
+test('bad stair endpoints roll back and winding clearance depends on actual height',t=>{
+  const store=storeFor(t),{level}=balconyExample('supported'),cmd=flightExample('spiral');
+  for(const patch of [{width:2400},{segments:[]},{to:{levelId:'missing'}},{from:{elevation:3100}},{heading:900}]){
+    assert.throws(()=>store.apply(0,[level,{...cmd,staircase:{...cmd.staircase,...patch}}]));
+    assert.equal(store.read().revision,0);
+  }
+  cmd.staircase.segments[0].angle=720;
+  const [plan]=stairPlans(store.apply(0,[level,cmd]).building);
+  assert.ok(stairClear(plan,1000));assert.ok(!stairClear(plan,1700));
+});
