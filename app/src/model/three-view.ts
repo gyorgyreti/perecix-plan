@@ -486,7 +486,22 @@ export class ThreePlanView{
   setWalkStart(spot:string){
     const p=this.walkProject;if(!p||this.rideStart)return;this.swimming=undefined;this.travel=null;this.keyset.clear();
     if(spot==='entry'){this.resetCamera();return;}
-    if(spot.startsWith('flight:')){
+    if(spot.startsWith('lift:')){
+      const shaft=this.shafts.find(l=>l.s.id===spot.slice(5));
+      if(!shaft)return;
+      const start=shaft.stops[0],q=shaft.world(0,shaft.s.depth/2+650);
+      this.placeWalk({...q,z:start.elevation},start.id,shaft.sign>0?0:Math.PI);
+    }else if(spot.startsWith('pool:')){
+      const pool=p.terrain?.pools?.find(s=>s.id===spot.slice(5));
+      if(!pool)return;
+      const q={x:pool.x,y:pool.y+pool.length/2+420};
+      this.placeWalk({...q,z:this.grade?.(q)??pool.rim},'ground',0);
+    }else if(spot.startsWith('slider:')){
+      const o=p.openings.find(o=>o.id===spot.slice(7)),w=wallsOf(p).find(w=>w.id===o?.wallId);
+      if(!o||!w)return;
+      const {a,b}=sliderPose(w,o,0),yaw=Math.atan2(a.y-b.y,b.x-a.x);
+      this.placeWalk({x:(a.x+b.x)/2+1000*Math.sin(yaw),y:(a.y+b.y)/2+1000*Math.cos(yaw),z:0},'ground',yaw);
+    }else if(spot.startsWith('flight:')){
       const s=this.flights.find(s=>s.spec.id===spot.slice(7));if(!s)return;
       const a=s.before,b=s.path[0];
       this.placeWalk({...a,z:s.from.z},s.from.zone,Math.atan2(a.x-b.x,a.y-b.y));
@@ -894,6 +909,8 @@ export class ThreePlanView{
     return {id:a.id,kind:'ladder',parts:[],state:'closed',fold,ladder,openable:true};
   }
   resetCamera(){
+    if(this.rideStart)return;
+    this.swimming=undefined;
     if(!this.building)return;const b={...outerBoundsOf(this.building)};
     if(this.whole&&this.building.terrain){
       for(const p of [...this.building.terrain.boundary,...(this.building.terrain.publicSpace?.boundary??[])]){
@@ -913,6 +930,19 @@ export class ThreePlanView{
         this.walker.set(m(start.point.x),m(this.walkElevation)+this.eyeNow,m(start.point.y));
         this.yaw=start.yaw;this.pitch=-.02;
       }else{this.eyeNow=this.eye();this.walker.set(x,this.eyeNow,z+size/2+2);this.yaw=0;this.pitch=0;}
+      if(this.walkProject){
+        const p={x:this.walker.x*1000,y:this.walker.z*1000};
+        const pool=this.walkProject.terrain?.pools?.find(s=>circleHits(p,220,poolBarrier(s)));
+        if(pool){
+          const dry=poolTransfer(pool,swimPoint(pool,p),true,this.grade??(()=>undefined),this.barriers('ground'));
+          if(dry)this.walker.set(m(dry.x),this.eyeNow+m(dry.z),m(dry.y));
+          else {
+            const edge={x:pool.x,y:pool.y+pool.length/2+420};
+            const safe=recoverPoint(edge,220,this.barriers('ground'),q=>this.grade?.(q)!==undefined);
+            if(safe)this.walker.set(m(safe.x),this.eyeNow+m(this.grade?.(safe)??pool.rim),m(safe.y));
+          }
+        }
+      }
       this.applyLook();
     }else{
       this.orbit.target.set(x,this.whole?1.5:.7,z);this.camera.position.set(x+size*(this.whole?.63:.8),size*(this.whole?.62:.80),z+size*(this.whole?.67:.85));this.orbit.update();
@@ -1071,6 +1101,7 @@ export class ThreePlanView{
       this.walker.y=m(this.walkElevation)+this.eyeNow;
       if(!riding.state.riding){
         this.walkLevel=riding.plan.stops.find(l=>l.elevation===riding.state.z)!.id;
+        this.yaw=riding.plan.sign===1?Math.PI:0;this.pitch=0;
         this.rideStart=undefined;this.stateMessage('level:'+this.walkLevel);
       }
     }else if(this.mode==='orbit'){this.avatar.visible=false;this.orbit.update();}

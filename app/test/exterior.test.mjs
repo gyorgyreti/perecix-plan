@@ -271,6 +271,7 @@ test('lift crosses a skipped floor, interlocks doors, returns to a stop and undo
   assert.deepEqual(store.undo(2).building.lifts,[lift]);
 });
 
+import {walkStep as moveWalker} from '../src/model/scene-geometry.ts';
 import {drawLift} from '../src/model/lift-view.ts';
 test('lift doors and cabin move together in a cut floor',t=>{
   const store=storeFor(t),{level}=balconyExample('supported');
@@ -288,6 +289,8 @@ test('lift doors and cabin move together in a cut floor',t=>{
   ray.ray.origin.y=4.2;
   assert.ok(Math.abs(ray.intersectObject(g)[0].point.y-3.1)<.001);
   assert.equal(view.nearby({x:5000,y:3500},'upper'),'call');
+  assert.ok(Math.abs(moveWalker(lift,{x:0,y:-1500},220,view.barriers('upper')).y-3500)<.001);
+  assert.ok(moveWalker({x:5000,y:3500},{x:0,y:1500},220,view.barriers('ground')).y<3900);
 });
 
 for(const kind of ['straight','arc'])test('folding platform on '+kind+' flight',t=>{

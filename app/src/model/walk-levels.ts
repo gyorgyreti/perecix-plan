@@ -1,4 +1,5 @@
 import {roomHeight} from './assembly/host.ts';
+import {liftPlans,liftCuts} from './lift.ts';
 import type {StairPlan as Flight} from './staircase.ts';
 import {inside,levels,onFloor} from './platform.ts';
 import {clearance,type Roof} from './site.ts';
@@ -40,7 +41,11 @@ export function containsPoint(outline:Point[],p:Point,padding=0){
   return p.x>=Math.min(...outline.map(q=>q.x))+padding&&p.x<=Math.max(...outline.map(q=>q.x))-padding&&p.y>=Math.min(...outline.map(q=>q.y))+padding&&p.y<=Math.max(...outline.map(q=>q.y))-padding;
 }
 export function walkStartPoints(building:Building){
-  return [{id:'entry',name:'entry'},...(building.staircases??[]).map(s=>({id:'flight:'+s.id,name:'flight'})),...externalStairPlans(building,'ground').map(s=>({id:'stair:'+s.id,name:'stair'})),...(building.accesses??[]).map(a=>({id:'access:'+a.id,name:'attic'})),...(building.outbuildings??[]).filter(o=>o.attic).map(o=>({id:'annex-attic:'+o.id,name:'annex-attic'})),...(building.outbuildings??[]).filter(o=>o.floor.openings.some(d=>d.kind==='door')).map(o=>({id:'garage:'+o.id,name:'garage'}))];
+  return [{id:'entry',name:'entry'},
+    ...(building.lifts??[]).map(l=>({id:'lift:'+l.id,name:'lift'})),
+    ...(building.terrain?.pools??[]).map(l=>({id:'pool:'+l.id,name:'pool'})),
+    ...building.openings.filter(o=>o.operation?.type==='wood-slider').map(o=>({id:'slider:'+o.id,name:'slider'})),
+    ...(building.staircases??[]).map(s=>({id:'flight:'+s.id,name:'flight'})),...externalStairPlans(building,'ground').map(s=>({id:'stair:'+s.id,name:'stair'})),...(building.accesses??[]).map(a=>({id:'access:'+a.id,name:'attic'})),...(building.outbuildings??[]).filter(o=>o.attic).map(o=>({id:'annex-attic:'+o.id,name:'annex-attic'})),...(building.outbuildings??[]).filter(o=>o.floor.openings.some(d=>d.kind==='door')).map(o=>({id:'garage:'+o.id,name:'garage'}))];
 }
 // Start on a raised landing when one is present, facing the active leaf.
 export function entranceStart(building:Building,wall:Wall,door:Opening,grade?:(point:Point)=>number|undefined){
@@ -97,11 +102,13 @@ export function walkGait(phase:number,blend:number,distanceMeters:number,dt:numb
 }
 
 export function ceilingZones(b:Building,flights:Flight[]){
+  const shafts=liftPlans(b);
 
   return levels(b).flatMap(l=>l.floor.rooms.flatMap(room=>{
     const h=roomHeight(l.floor,b.construction,l.id,room.id);
     if(h===l.floor.wallHeight)return [];
     const cuts=flights.filter(f=>f.from.id===l.id&&f.from.zone!==f.to.zone).flatMap(f=>f.treads.map(t=>t.outline));
+    cuts.push(...liftCuts(shafts,l.id,true));
     const hatches=(b.accesses??[]).filter(a=>a.fromRoom===room.id);
     return [{zone:l.elevation===0?'ground':l.id,floor:{...l.floor,rooms:[room]},z:l.elevation+h,top:l.elevation+l.floor.wallHeight,cuts,hatches}];
   }));

@@ -107,7 +107,7 @@
   let quality=$state<'fast'|'visual'>('visual');
   $effect(()=>{controller?.setQuality(quality);});
   let spots=$derived(wholeBuilding?walkStartPoints(wholeBuilding):[]);
-  const spotName=(name:string)=>language==='hu'?({flight:'Lépcső alja',entry:'Bejárati ajtó',stair:'Pincelejáró teteje',attic:'Padláslétra','annex-attic':'Garázspadlás külső létrája',garage:'Garázskapu előtt'} as Record<string,string>)[name]:({flight:'Foot of stairs',entry:'Entrance',stair:'Top of basement stairs',attic:'Attic ladder','annex-attic':'Garage attic ladder',garage:'Garage entrance'} as Record<string,string>)[name];
+  const spotName=(name:string)=>language==='hu'?({lift:'Lift',pool:'Medence',slider:'Fa tolóajtó',flight:'Lépcső alja',entry:'Bejárati ajtó',stair:'Pincelejáró teteje',attic:'Padláslétra','annex-attic':'Garázspadlás külső létrája',garage:'Garázskapu előtt'} as Record<string,string>)[name]:({lift:'Elevator',pool:'Pool',slider:'Wood slider',flight:'Foot of stairs',entry:'Entrance',stair:'Top of basement stairs',attic:'Attic ladder','annex-attic':'Garage attic ladder',garage:'Garage entrance'} as Record<string,string>)[name];
   function walkerSettings(){
     if(controller?.setWalkerSettings(cameraPerspective,walkerHeight)===false)walkerHeight=1000;
     controller?.renderer.domElement.focus();
@@ -128,7 +128,7 @@
     <label class="roof-toggle">{language==='hu'?'Kamera':'Camera'} <select aria-label={language==='hu'?'Kamera':'Camera'} value={cameraPerspective} onchange={e=>{cameraPerspective=e.currentTarget.value==='third'?'third':'first';walkerSettings();}} disabled={message==='travelling'}><option value="first">FPS · {language==='hu'?'Belső':'First person'}</option><option value="third">TPS · {language==='hu'?'Külső':'Third person'}</option></select></label>
     <label class="roof-toggle">{language==='hu'?'Karakter magassága':'Character height'} <select aria-label={language==='hu'?'Karakter magassága':'Character height'} value={walkerHeight} onchange={e=>{walkerHeight=Number(e.currentTarget.value)===1000?1000:1700;walkerSettings();e.currentTarget.value=String(walkerHeight);}} disabled={message==='travelling'}><option value={1700}>170 cm</option><option value={1000}>100 cm</option></select></label>
   {/if}
-  {#if mode==='walk'&&spots.length>1}<label class="roof-toggle">{language==='hu'?'Séta kezdőpontja':'Walk starting point'} <select value={startSpot} onchange={e=>{startSpot=e.currentTarget.value;startAt();}}>{#each spots as spot}<option value={spot.id}>{spotName(spot.name)}{spot.name==='flight'?' · '+spot.id.slice(7):''}</option>{/each}</select></label>{/if}
+  {#if mode==='walk'&&spots.length>1}<label class="roof-toggle">{language==='hu'?'Séta kezdőpontja':'Walk starting point'} <select value={startSpot} onchange={e=>{startSpot=e.currentTarget.value;startAt();}}>{#each spots as spot}<option value={spot.id}>{spotName(spot.name)}{['flight','pool','lift','slider'].includes(spot.name)?' · '+spot.id.split(':')[1]:''}</option>{/each}</select></label>{/if}
   {#if mode==='whole'}
     <details class="sun"><summary>{language==='hu'?'Napfény · szemléltető':'Sunlight · illustrative'}</summary>
       <button onclick={()=>{azimuth=142;altitude=50;strength=2.8}}>{language==='hu'?'Nappal':'Day'}</button>

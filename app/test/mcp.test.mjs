@@ -58,3 +58,24 @@ test('catalog placement, documents, linked references and undo are real revision
   const stored=new ProjectStore(path,{readOnly:true});t.after(()=>stored.close());
   assert.equal(stored.read().building.objects[0].position.levelId,'ground');
 });
+
+import {openingPreview,openingExamples} from '../src/model/opening-preview.ts';
+test('stdio updates an existing shared passage using the solid wood template, previews and undoes',t=>{
+  const dir=mkdtempSync(join(tmpdir(),'plan-slide-')),path=join(dir,'test.sqlite');t.after(()=>rmSync(dir,{recursive:true,force:true}));
+  const sample=openingExamples().at(-1),{building}=openingPreview(sample,100);
+  const passage=building.openings[0];passage.kind='passage';delete passage.operation;
+  createProject(path,building);
+  const initial=new ProjectStore(path,{readOnly:true}),expectedProject=initial.read().projectHandle;initial.close();
+  const commands=[{type:'updateOpening',id:passage.id,patch:{kind:'door',operation:sample.operation}}];
+  const call=(id,name,args)=>({id,method:'tools/call',params:{name,arguments:{expectedProject,...args}}});
+  const messages=[{id:1,method:'initialize'},{method:'notifications/initialized'},
+    call(2,'validate_project',{commands,expectedRevision:0}),call(3,'apply_commands',{commands,expectedRevision:0}),
+    call(4,'undo',{expectedRevision:1})];
+  const result=spawnSync(process.execPath,['--experimental-strip-types','server/mcp.mjs',path],{
+    input:messages.map(m=>JSON.stringify({jsonrpc:'2.0',...m})).join('\n')+'\n',encoding:'utf8'});
+  assert.equal(result.status,0,result.stderr);
+  const [preview,saved,undone]=result.stdout.trim().split('\n').slice(1).map(l=>JSON.parse(JSON.parse(l).result.content[0].text));
+  assert.equal(preview.preview,true);assert.equal(saved.revision,1);
+  assert.deepEqual(saved.building.openings[0],{...passage,kind:'door',operation:sample.operation});
+  assert.deepEqual(undone.building.openings,[passage]);
+});
