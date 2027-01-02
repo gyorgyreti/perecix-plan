@@ -11,7 +11,7 @@ function queryAssembly(snapshot,args){
     const level=levels(building).find(l=>l.id===args.levelId);
     if(!level||!Number.isSafeInteger(args.offset)||args.offset<0)throw Error('invalid-arguments');
     const host=level.elevation===0?{...level.floor,accesses:building.accesses}:level.floor;
-    const l=floorLayouts(host).find(l=>l.spec.id===args.id);
+    const l=floorLayouts(host,false,building,level.id).find(l=>l.spec.id===args.id);
     if(!l)throw Error('missing-assembly');
     const rows=args.section==='parts'?l.parts:args.section==='sheets'?l.sheets:args.section==='stock'?sheetPlan(l):null;
     if(!rows||args.offset>rows.length)throw Error('invalid-arguments');

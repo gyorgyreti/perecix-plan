@@ -1,4 +1,4 @@
-import {finishedWalls,faceArea,validateAssemblies,type Assembly} from './assembly/host.ts';
+import {finishedWalls,faceArea,stairCuts,validateAssemblies,type Assembly} from './assembly/host.ts';
 import {clearRoomFaces} from './annotations.ts';
 import {validateConstruction,type Construction} from './materials/composites.ts';
 import {stairPlans,type Staircase} from './staircase.ts';
@@ -303,7 +303,7 @@ export function validate(building: Building,minimumHeight=1800): void {
   }
   validateBalconies(building);
   if(building.terrain!==undefined)validateTerrain(building.terrain);
-  stairPlans(building);
+  const flights=stairPlans(building);
   validateConstruction(building);
   if(building.chimneys!==undefined){
     requireValid(Array.isArray(building.chimneys)&&building.chimneys.length<=30);
@@ -370,8 +370,7 @@ export function validate(building: Building,minimumHeight=1800): void {
       requireValid(o&&idValid(o.id)&&!ids.has(o.id)&&typeof o.name==='string'&&o.name.length<=120&&typeof o.dimensionsEstimated==='boolean');ids.add(o.id);
       requireValid(o.floor&&o.floor.construction===undefined&&o.floor.staircases===undefined&&o.floor.balconies===undefined&&o.floor.levels===undefined&&o.floor.outbuildings===undefined&&o.floor.services===undefined&&o.floor.accesses===undefined&&o.floor.terrain===undefined&&o.floor.roofs===undefined&&o.floor.externalStairs===undefined&&o.floor.objects===undefined&&o.floor.chimneys===undefined);
       validate(o.floor);requireValid(o.floor.rooms.length>0);
-      if(building.accesses&&o.floor.assemblies?.some(s=>s.kind==='ceiling'))
-        validateAssemblies({...o.floor,accesses:building.accesses},wallsOf(o.floor));
+
       if(o.atticLevel){
         const l=o.atticLevel;
         requireValid(o.attic&&l.id===o.attic.id&&l.kind==='attic'&&typeof l.name==='string'&&l.name.length<=120&&
@@ -410,7 +409,12 @@ export function validate(building: Building,minimumHeight=1800): void {
     }
   }
   const wallList=wallsOf(building);
-  validateAssemblies(building,wallList);
+  validateAssemblies(building,wallList,stairCuts(flights,'ground'));
+  if(flights.length||building.accesses?.length)for(const l of allLevels(building)){
+    if(!l.floor.assemblies?.some(s=>s.kind==='ceiling'))continue;
+    const host=l.elevation===0?{...l.floor,accesses:building.accesses}:l.floor;
+    validateAssemblies(host,wallsOf(host),stairCuts(flights,l.id));
+  }
   validateMaterials(building,new Map(wallList.map(w=>[w.id,w])));
   const walls = new Map(wallList.map(w=>[w.id,w]));
   if(building.accesses!==undefined){

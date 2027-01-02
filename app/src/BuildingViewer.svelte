@@ -222,7 +222,7 @@
   {#if selectedRoom}<div class="details"><strong>{label(selectedRoom.id)}</strong><span>{fmt(roomNetArea(activeBuilding,selectedRoom,physicalWalls))} m²</span>{#if selectedDimensions}<span>{fmt(selectedDimensions.width/1000)} × {fmt(selectedDimensions.depth/1000)} m</span>{/if}{#if !isAttic}<span>{language==='hu'?'Belmagasság':'Clear height'} {fmt(selectedHeight/1000)} m</span>{/if}<span>{language==='hu'?'Falszakaszok (belméret):':'Wall segments (clear face):'} {selectedWalls.map(w=>`${w.curve?(language==='hu'?'ív ':'arc '):''}${fmt(w.length/1000)} m`).join(' · ')}</span><button aria-label={language==='hu'?'Kijelölés törlése':'Clear selection'} onclick={()=>selected=''}>×</button></div>{/if}
 {/if}
 {#if drywall}
-  {#key projectHandle+':'+levelId}<DrywallViewer project={building} floor={activeBuilding} en={language==='en'} flat={view==='2d'}/>{/key}
+  {#key projectHandle+':'+levelId}<DrywallViewer {levelId} project={building} floor={activeBuilding} en={language==='en'} flat={view==='2d'}/>{/key}
 {:else if view==='real3d'}
   {#key projectHandle+':'+levelId}<ThreeViewport building={activeBuilding} accesses={activeAccesses} attic={isAttic} {language} services={activeServices} {schematic} wholeBuilding={building} {levelId} objects={activeObjects} {chimneys} annex={activeAnnex}/>{/key}
 {:else}

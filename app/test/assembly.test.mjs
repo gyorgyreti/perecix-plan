@@ -237,3 +237,49 @@ test('combined ground retains detached geometry and does not count the same asse
   assert.equal(report.rooms.length,2);
   assert.equal(report.project[0].net,28.89);
 });
+import {preset,previewStair} from '../src/model/stair-lab.ts';
+test('the ceiling cut follows the actual stair plan and never assumes a rectangular spiral',t=>{
+  const b=applyCommand(sampleBuilding(),{type:'addLevel',id:'upper',name:'Upper',kind:'storey',elevation:2900,room:{id:'above',name:'Upper',x:0,y:0,width:7500,depth:4000}});
+  const store=fixture(t,b);
+  const stair=kind=>({type:'upsertStaircase',staircase:{...previewStair({...preset(kind),count:12,going:250,width:900}).plan.spec,id:'stairs',from:{levelId:'ground'},to:{levelId:'upper'},origin:{x:500,y:1600},heading:0}});
+  const result=store.apply(0,[stair('straight'),command('ceiling')]).building;
+  assert.equal(assemblyReport(result).project[0].net,12.5);
+  assert.deepEqual(floorLayouts(result)[0].plane.holes,[{x:400,y:1050,w:3000,h:900}]);
+  assert.throws(()=>store.apply(1,[stair('spiral')]));
+  assert.equal(store.read().revision,1);
+});
+
+import {DatabaseSync} from 'node:sqlite';
+import {Registry} from '../server/project-registry.mjs';
+import {legacyFixture} from './site-fixture.mjs';
+import {encode} from '../src/model/building.ts';
+test('five isolated registered legacy projects migrate on write, reopen, and restore byte-exact originals',t=>{
+  const dir=mkdtempSync(join(tmpdir(),'assembly-history-')),index=join(dir,'registry.sqlite');
+  const registry=new Registry(index);
+  t.after(()=>{registry.close();rmSync(dir,{recursive:true,force:true});});
+  const fixtures=systems.map((kind,i)=>{
+    const path=join(dir,kind+'.sqlite'),b=legacyFixture();
+    b.rooms[0].name='Synthetic '+i;
+    const legacy=encode(b);
+    createProject(path);const db=new DatabaseSync(path);
+    for(const table of ['project','revisions'])db.prepare('UPDATE '+table+' SET building=?').run(legacy);
+    db.close();
+    const id=registry.register(path,kind).active;
+    const commands=kind==='partition'?assemblyCommands():[command(kind,kind==='ceiling'?{}:{wallId:'room-1:north'})];
+    const handle=registry.active(store=>{
+      const before=store.read();assert.equal(before.modelSchema,1);
+      const after=store.apply(0,commands);
+      assert.equal(after.modelSchema,2);assert.ok(assemblyReport(after.building).project.length);
+      return before.projectHandle;
+    });
+    return {path,id,handle,legacy};
+  });
+  assert.equal(new Set(fixtures.map(v=>v.handle)).size,5);
+  for(const {path,handle,legacy} of fixtures){
+    const store=new ProjectStore(path);
+    assert.equal(store.read().projectHandle,handle);assert.equal(store.read().revision,1);
+    assert.equal(store.undo(1).modelSchema,1);assert.equal(store.history().length,3);store.close();
+    const db=new DatabaseSync(path,{readOnly:true});
+    assert.equal(db.prepare('SELECT building FROM project').get().building,legacy);db.close();
+  }
+});

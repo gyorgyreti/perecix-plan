@@ -1,4 +1,5 @@
-import {layout} from './layout.ts';
+import type {StairPlan} from '../staircase.ts';
+import {layout,subtract} from './layout.ts';
 import {clearRoomFaces,type ClearFace} from '../annotations.ts';
 import {wallsOf,type Building,type Point,type Wall} from '../building.ts';
 import {clearHeight,type Construction} from '../materials/composites.ts';
@@ -91,7 +92,7 @@ export type Rect={x:number;y:number;w:number;h:number};
 export type Plane={width:number;height:number;holes:Rect[];point:(u:number,v:number,depth:number)=>Point&{z:number};curve:boolean};
 // Decompose the exterior of an orthogonal contour into disjoint local cutouts.
 // Include the short returns between neighbouring faces of unequal thickness.
-function ceilingPlane(b:Building,s:Assembly,faces:ClearFace[]):Plane{
+function ceilingPlane(b:Building,s:Assembly,faces:ClearFace[],masks:Point[][]):Plane{
   check(faces.every(f=>!f.curve)&&s.depth<b.wallHeight);
   const points=faces.flatMap(f=>[f.a,f.b]);
   const xs=points.map(p=>p.x),ys=[...new Set(points.map(p=>p.y))].sort((a,b)=>a-b);
@@ -121,12 +122,35 @@ function ceilingPlane(b:Building,s:Assembly,faces:ClearFace[]):Plane{
     check(!holes.some(q=>r.x<q.x+q.w&&q.x<r.x+r.w&&r.y<q.y+q.h&&q.y<r.y+r.h));
     holes.push(r);
   }
+  // Share the stair footprint with the structural ceiling, coalescing
+  // adjacent treads. Oblique cuts need a polygon panel solver.
+  for(const poly of masks){
+    const xs=poly.map(p=>Math.round((p.x-x)*1000)/1000),ys=poly.map(p=>Math.round((p.y-y)*1000)/1000);
+    const left=Math.max(0,Math.min(...xs)),top=Math.max(0,Math.min(...ys));
+    const rect={x:left,y:top,w:Math.min(width,Math.max(...xs))-left,h:Math.min(height,Math.max(...ys))-top};
+    if(rect.w<=0||rect.h<=0)continue;
+    const free=subtract(rect,holes);
+    if(!free.length)continue;
+    if(new Set(xs).size>2||new Set(ys).size>2)throw Error('unsupported-ceiling-stair-cut');
+    for(const part of free){
+      const merge=holes.find(r=>r.x===part.x&&r.w===part.w&&(r.y+r.h===part.y||part.y+part.h===r.y)||
+        r.y===part.y&&r.h===part.h&&(r.x+r.w===part.x||part.x+part.w===r.x));
+      if(!merge)holes.push(part);
+      else if(merge.x===part.x){merge.y=Math.min(merge.y,part.y);merge.h+=part.h;}
+      else {merge.x=Math.min(merge.x,part.x);merge.w+=part.w;}
+    }
+    check(holes.length<=64);
+  }
+  check(holes.reduce((n,r)=>n+r.w*r.h,0)<width*height);
   return {width,height,holes,curve:false,point:(u,v,d)=>({x:x+u,y:y+v,z:b.wallHeight-d})};
+}
+export function stairCuts(plans:StairPlan[],levelId:string){
+  return plans.filter(f=>f.from.id===levelId&&f.from.zone!==f.to.zone).flatMap(f=>f.treads.map(t=>t.outline));
 }
 export function originalFloor(b:Building):Building{
   return {...b,assemblies:b.assemblies?.filter(a=>a.phase!=='planned').map(a=>({...a,phase:'existing'}))};
 }
-export function hostPlane(b:Building,s:Assembly,walls=wallsOf(b)):Plane{
+export function hostPlane(b:Building,s:Assembly,walls=wallsOf(b),masks:Point[][]=[]):Plane{
   const room=b.rooms.find(r=>r.id===s.roomId);check(room);
   const faces=clearRoomFaces(b,s.roomId,walls,false);
   check(faces.length>=3&&faceArea(faces)>0);
@@ -138,7 +162,7 @@ export function hostPlane(b:Building,s:Assembly,walls=wallsOf(b)):Plane{
     check(f.length>.01);
     if(Math.abs(f.normal.x*next.normal.y-f.normal.y*next.normal.x)>.01)check(delta(f.b,next.a)<.01);
   }
-  if(s.kind==='ceiling')return ceilingPlane(b,s,faces);
+  if(s.kind==='ceiling')return ceilingPlane(b,s,faces,masks);
   const wall=walls.find(w=>w.id===s.wallId),face=faces.find(f=>f.wallId===s.wallId);check(wall&&face);
   const partition=s.kind==='partition';
   if(partition)check(wall.roomIds.length===2&&!wall.curve&&wall.thickness===s.depth);
@@ -166,7 +190,7 @@ export function hostPlane(b:Building,s:Assembly,walls=wallsOf(b)):Plane{
   };
   return {width,height:b.wallHeight,holes,point,curve:!!curve};
 }
-export function validateAssemblies(b:Building,walls:Wall[]){
+export function validateAssemblies(b:Building,walls:Wall[],masks:Point[][]=[]){
   if(b.assemblies===undefined)return;
   check(Array.isArray(b.assemblies)&&b.assemblies.length<=128);
   let budget=0;
@@ -179,11 +203,11 @@ export function validateAssemblies(b:Building,walls:Wall[]){
       const key=JSON.stringify([s.kind==='partition'?null:s.roomId,s.wallId??null,state]);
       check(!hosts.has(key));hosts.add(key);
     }
-    const p=s.phase==='remove'?hostPlane(originalFloor(b),s):hostPlane(b,s,walls);
+    const p=s.phase==='remove'?hostPlane(originalFloor(b),s,undefined,masks):hostPlane(b,s,walls,masks);
     check(p.width>=50&&p.height>=50&&p.width<=30000&&p.height<=30000);
     check(s.kind!=='bonded'||s.boardLength>=p.height);
     budget+=layout(s,p).parts.length;check(budget<=40000);
-    if(s.phase==='existing')layout(s,hostPlane(originalFloor(b),s));
+    if(s.phase==='existing')layout(s,hostPlane(originalFloor(b),s,undefined,masks));
     if(s.kind==='partition')check(!b.assemblies.some(o=>o!==s&&o.wallId===s.wallId&&
       (o.phase==='existing'||s.phase==='existing'||o.phase===s.phase)));
   }

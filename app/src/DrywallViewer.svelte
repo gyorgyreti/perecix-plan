@@ -8,12 +8,12 @@
   import {orbitPreview} from './model/orbit-preview';
   import type {Layout} from './model/assembly/layout';
   import AssemblyTable from './AssemblyTable.svelte';
-  let {project,floor,en,flat}:{project:Building;floor:Building;en:boolean;flat:boolean}=$props();
+  let {project,floor,en,flat,levelId}:{levelId:string;project:Building;floor:Building;en:boolean;flat:boolean}=$props();
   const t=(hu:string,eng:string)=>en?eng:hu;
   let mode=$state<'finish'|'boards'|'frame'|'insulation'>('frame');
   let phase=$state('current'),id=$state(''),scope=$state('');
   const report=$derived(assemblyReport(project));
-  const options=$derived(floorLayouts(floor,phase==='original'||phase==='remove').filter(l=>phase==='current'?l.spec.phase!=='remove':phase==='original'?l.spec.phase!=='planned':l.spec.phase===phase));
+  const options=$derived(floorLayouts(floor,phase==='original'||phase==='remove',project,levelId).filter(l=>phase==='current'?l.spec.phase!=='remove':phase==='original'?l.spec.phase!=='planned':l.spec.phase===phase));
   const key=(l:Layout)=>l.spec.roomId+'/'+l.spec.id;
   const items=$derived(options.filter(l=>!id||id===key(l)));
   const flags=$derived({...initialVisibility(),finish:mode==='finish',boards:mode==='boards',insulation:mode==='insulation'});
