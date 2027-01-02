@@ -62,9 +62,10 @@ export function drawStairs(parent:T.Group,plans:StairPlan[],only?:string,catalog
 
 // Subtract only tread polygons from horizontal floor and ceiling triangles.
 // Adjacent treads may share an edge. A rectangular bounding cut loses corners.
-export function cutStairs(geo:T.ShapeGeometry,plans:StairPlan[],id:string,ceiling:boolean){
+export function cutStairs(geo:T.ShapeGeometry,plans:StairPlan[],id:string,ceiling:boolean,extra:Point[][]=[]){
   const masks=plans.filter(s=>s.from.zone!==s.to.zone&&(ceiling?s.from.id:s.to.id)===id)
     .flatMap(s=>s.treads.map(t=>positive(t.outline)));
+  masks.push(...extra.map(p=>positive(p)));
   if(!masks.length)return geo;
   const coords=geo.attributes.position,index=geo.index!,vertices:number[]=[];
   for(let i=0;i<index.count;i+=3){

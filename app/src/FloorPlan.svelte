@@ -15,7 +15,7 @@
   import {kindLabel,routeColor,type ServiceView} from './model/services';
   import type {Balcony} from "./model/platform";
   import type {StairPlan} from './model/staircase';
-  let { findings=[],construction,levelId='ground',staircases=[],balconies=[],zoom=1,electrical=false,building, selected, roomLabel, select, locale, accesses=[],services={routes:[],devices:[]},schematic=false,stairs=[],annotations=defaultAnnotations,objects=[],chimneys=[],annexLadders=[] }: {findings?:import('./model/clearance').Finding[];construction?:Construction;staircases?:StairPlan[];levelId?:string;balconies?:Balcony[];zoom?:number;electrical?:boolean;building:Building; selected:string; roomLabel:(id:string)=>string;select:(id:string)=>void;locale:string;accesses?:AtticAccess[];services?:ServiceView;schematic?:boolean;stairs?:ReturnType<typeof externalStairPlans>;annotations?:AnnotationOptions;objects?:PlacedObject[];chimneys?:ChimneyView[];annexLadders?:ReturnType<typeof annexLadderPlans>}=$props();
+  let { lifts=[],findings=[],construction,levelId='ground',staircases=[],balconies=[],zoom=1,electrical=false,building, selected, roomLabel, select, locale, accesses=[],services={routes:[],devices:[]},schematic=false,stairs=[],annotations=defaultAnnotations,objects=[],chimneys=[],annexLadders=[] }: {lifts?:import('./model/lift').LiftPlan[];findings?:import('./model/clearance').Finding[];construction?:Construction;staircases?:StairPlan[];levelId?:string;balconies?:Balcony[];zoom?:number;electrical?:boolean;building:Building; selected:string; roomLabel:(id:string)=>string;select:(id:string)=>void;locale:string;accesses?:AtticAccess[];services?:ServiceView;schematic?:boolean;stairs?:ReturnType<typeof externalStairPlans>;annotations?:AnnotationOptions;objects?:PlacedObject[];chimneys?:ChimneyView[];annexLadders?:ReturnType<typeof annexLadderPlans>}=$props();
   let bounds=$derived.by(()=>{const b=outerBoundsOf(building),points=[...staircases.flatMap(s=>s.treads.flatMap(t=>t.outline)),...balconies.flatMap(s=>s.outline),...(building.terrain?.publicSpace?.boundary??[]),...(building.terrain?.boundary??[]),...services.routes.flatMap(r=>[r.a,r.b]),...services.devices.map(d=>d.position),...stairs.flatMap(s=>[...s.landing,...s.flight]),...annexLadders.flatMap(s=>[{x:s.x,y:s.y},{x:s.x+s.width,y:s.y+s.depth}])];if(!points.length)return b;const x=Math.min(b.x,...points.map(p=>p.x)),y=Math.min(b.y,...points.map(p=>p.y));return {...b,x,y,width:Math.max(b.x+b.width,...points.map(p=>p.x))-x,height:Math.max(b.y+b.height,...points.map(p=>p.y))-y};});
   let walls=$derived(wallsOf(building));
 
@@ -258,6 +258,15 @@
       {:else}
         <path d="M-4 4L4 -4M1 -4H4V-1" fill="none" stroke-width="2.5"/>
       {/if}
+    </g>
+  {/each}
+  {#each lifts as lift}
+    {const s=$derived(lift.s)}
+    <g transform={`translate(${s.x} ${s.y})`} pointer-events="none">
+      <rect x={-s.width/2} y={-s.depth/2} width={s.width} height={s.depth} fill="#becdd1" stroke="#394a54" stroke-width="28"/>
+      <rect x={-s.cabinWidth/2} y={lift.sign>0?s.depth/2-s.wall-s.cabinDepth:-s.depth/2+s.wall} width={s.cabinWidth} height={s.cabinDepth} fill="white" stroke="#546874" stroke-width="34"/>
+      {#if s.stops.includes(levelId)}<rect x={-s.doorWidth/2} y={lift.sign*s.depth/2-s.wall/2} width={s.doorWidth} height={s.wall} fill="#467e6d"/>{/if}
+      <text text-anchor="middle" font-size="190" fill="#274254">{locale==='hu'?'Lift':'Elevator'} ↕</text>
     </g>
   {/each}
   {#each findings as f,i}

@@ -248,3 +248,25 @@ test('upper guard has editable breaks and the estimated slab shares the ceiling 
   assert.equal(root.getObjectByName('construction-surface').position.y,-.2);
   assert.equal(store.undo(1).building.staircases,undefined);
 });
+
+import {liftPlans,liftCuts,liftCar} from '../src/model/lift.ts';
+test('lift crosses a skipped floor, interlocks doors, returns to a stop and undoes',t=>{
+  const store=storeFor(t),{level}=balconyExample('supported');
+  const top={...level,id:'top',room:{...level.room,id:'high'},elevation:6200};
+  const lift={id:'car',x:5100,y:5000,width:1900,depth:2200,wall:150,pit:600,headroom:2600,cabinWidth:1300,cabinDepth:1600,cabinHeight:2250,doorWidth:900,doorHeight:2100,side:'south',stops:['ground','top']};
+  const snapshot=store.apply(0,[level,top,{type:'upsertLift',lift}]);
+  const plans=liftPlans(snapshot.building),car=liftCar(plans[0]);
+  assert.equal(liftCuts(plans,'upper',true).length,1);
+  assert.equal(liftCuts(plans,'top',true).length,0);
+  assert.equal(car.request('upper',false),false);
+  assert.ok(car.request('ground',false));car.advance(1);
+  assert.equal(car.state.open,1);
+  assert.equal(car.nearby(lift,'ground'),'inside');
+  car.request('top',true);car.advance(1);
+  assert.equal(car.state.open,0);assert.equal(car.state.z,0);
+  car.advance(1);assert.equal(car.state.z,1300);assert.equal(car.barriers('ground').length,1);
+  car.advance(6);car.advance(1);assert.equal(car.state.open,1);assert.equal(car.state.z,6200);
+  assert.throws(()=>store.apply(1,[{type:'upsertLift',lift:{...lift,cabinWidth:2300}}]));
+  assert.equal(store.apply(1,[{type:'removeLift',id:'car'}]).building.lifts,undefined);
+  assert.deepEqual(store.undo(2).building.lifts,[lift]);
+});

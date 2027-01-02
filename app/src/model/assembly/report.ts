@@ -1,5 +1,6 @@
 import {levels} from '../platform.ts';
 import {wallsOf,type Building} from '../building.ts';
+import {liftCuts,liftPlans} from '../lift.ts';
 import {stairPlans} from '../staircase.ts';
 import {hostPlane,originalFloor,stairCuts} from './host.ts';
 import {layout} from './layout.ts';
@@ -15,7 +16,7 @@ export function floorLayouts(floor:Building,original=false,project=floor,levelId
     return [...floorLayouts(main,original,project,'ground'),...detached.flatMap(o=>floorLayouts({...o.floor,accesses:floor.accesses},original,project,o.id))];
   }
   if(!floor.assemblies?.length)return [];
-  const masks=floor.assemblies.some(s=>s.kind==='ceiling')?stairCuts(stairPlans(project),levelId):[];
+  const masks=floor.assemblies.some(s=>s.kind==='ceiling')?[...stairCuts(stairPlans(project),levelId),...liftCuts(liftPlans(project),levelId,true)]:[];
   const walls=wallsOf(floor);
   const before=originalFloor(floor),oldWalls=wallsOf(before);
   return floor.assemblies.filter(s=>!original||s.phase!=='planned').map(s=>layout(s,original||s.phase==='remove'

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import {liftPlans} from './model/lift';
   import {inspectFloor} from './model/clearance';
   let checking=$state(false);
   const issueLabels={object:['Tárgyak','Objects'],wall:['Fal','Wall'],travel:['Ajtómozgás','Door travel'],approach:['Megközelítés','Approach'],width:['Szabad szélesség','Clear width']};
@@ -259,7 +260,7 @@
        {@attach wheelNavigation} onkeydown={key}>
     {#if activeBuilding.rooms.length}
       <div class="projection" style:transform={`translate(${panX}px,${panY}px) scale(${zoom})`}>
-      {#if view==='2d'}<FloorPlan {findings} construction={building.construction} staircases={stairPlans(building).filter(s=>[s.from.id,s.to.id].includes(levelId)||levelId==='ground'&&[s.from.zone,s.to.zone].includes('ground'))} {levelId} balconies={balconyPlans(building).filter(s=>s.levelId===levelId||levelId==='ground'&&s.zone==='ground')} {zoom} electrical={discipline==='electrical'||electricalOverlay} building={activeBuilding} accesses={activeAccesses} {selected} roomLabel={label} select={id=>selected=id} locale={language} {stairs} {annotations} objects={activeObjects} {chimneys} {annexLadders} services={activeServices} {schematic}/>
+      {#if view==='2d'}<FloorPlan lifts={liftPlans(building).filter(p=>p.floors.some(l=>l.id===levelId))} {findings} construction={building.construction} staircases={stairPlans(building).filter(s=>[s.from.id,s.to.id].includes(levelId)||levelId==='ground'&&[s.from.zone,s.to.zone].includes('ground'))} {levelId} balconies={balconyPlans(building).filter(s=>s.levelId===levelId||levelId==='ground'&&s.zone==='ground')} {zoom} electrical={discipline==='electrical'||electricalOverlay} building={activeBuilding} accesses={activeAccesses} {selected} roomLabel={label} select={id=>selected=id} locale={language} {stairs} {annotations} objects={activeObjects} {chimneys} {annexLadders} services={activeServices} {schematic}/>
       {:else}<SpatialPreview building={activeBuilding} roomLabel={label} {yaw} {pitch} outlineOnly={isAttic} accesses={activeAccesses} overlayLevels={activeLevel?[]:(building.levels??[]).filter(l=>l.elevation>0)}/>{/if}
       </div>
     {:else}<p>{t.emptyViewer}</p>{/if}
