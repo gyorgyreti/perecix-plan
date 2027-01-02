@@ -53,6 +53,12 @@ export function saveSession(key:string|null,value:Presentation|Navigation){
     if(raw.length<=1000000&&sessionStorage.getItem(key)!==raw)sessionStorage.setItem(key,raw);
   }catch{/* Storage may be disabled or full. The viewer remains usable. */}
 }
+export function carryWalk(handle:string,removed:string){
+  // If the level selector loses its host, the actual walking zone may still
+  // be valid. The controller checks that independently in the updated site.
+  const previous=readSession<Presentation>(sessionKey(handle,removed),validPresentation);
+  if(previous?.mode==='walk')saveSession(sessionKey(handle,'ground'),previous);
+}
 export function recoverPoint(p:Point,radius:number,barriers:Obstacle[],allowed:(q:Point)=>boolean){
   const q=clearLanding(p,radius,barriers,allowed,1000);
   // clearLanding returns the input on exhaustion. Never trust that sentinel.

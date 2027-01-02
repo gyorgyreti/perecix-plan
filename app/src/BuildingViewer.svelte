@@ -8,7 +8,7 @@
   import {stairPlans} from './model/staircase';
   import {balconyPlans} from './model/platform';
   import {roomHeight} from './model/assembly/host';
-  import {navigation,sessionKey,saveSession} from './model/presentation';
+  import {navigation,sessionKey,saveSession,carryWalk} from './model/presentation';
   import DrywallViewer from './DrywallViewer.svelte';
   import FloorPlan from './FloorPlan.svelte';
   import SpatialPreview from './SpatialPreview.svelte';
@@ -103,7 +103,10 @@
       }
       building=next;
       revision=result.revision;projectHandle=result.projectHandle;
-      if(levelId!=='ground'&&!allLevels(building).some(l=>l.id===levelId))levelId='ground';
+      if(levelId!=='ground'&&!allLevels(building).some(l=>l.id===levelId)){
+        if(view==='real3d'&&!drywall&&!schematic)carryWalk(result.projectHandle,levelId);
+        levelId='ground';
+      }
       if(!activeBuilding.rooms.some(r=>r.id===selected))selected='';
     }
     live=true;failed=false;

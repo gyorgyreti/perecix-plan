@@ -32,8 +32,13 @@
     note:'Presentation mode: interactions and camera do not change the plan.',attic:'Roof planes are hidden in this view.',
     unavailable:'True 3D could not start. The sketch view is still available.',opened:'Open',closed:'Closed',tilted:'Tilted',noTarget:'No reachable opening at the target.'
   });
+  let checkpoint=()=>{};
   function select(next:'orbit'|'walk'|'whole'){
     if(schematic&&next==='walk'||next==='whole'&&(!wholeBuilding||schematic))return;
+    if(mode===next){focus();return;}
+    checkpoint();
+    const key=sessionKey(projectHandle,levelId);
+    pending=key&&!schematic?readSession<Presentation>(key+'.'+next,v=>validPresentation(v)&&v.mode===next):null;
     if(next!=='walk')fullscreen=false;
     if(next==='orbit'&&mode!=='orbit')controller?.setMode('orbit');
     mode=next;message='';interactionHints={};focus();
@@ -58,6 +63,13 @@
         terrain:showTerrain,roof:showRoof,azimuth,altitude,strength,start:startSpot,scene};
       if(validPresentation(value))saveSession(key,value);
     }
+    // Only archive an inactive mode on an explicit mode switch.
+    checkpoint=()=>{
+      if(!key||!ready||schematic)return;
+      flush();
+      const last=readSession<Presentation>(key,validPresentation);
+      if(last?.mode===mode)saveSession(key+'.'+mode,last);
+    };
     const timer=setInterval(flush,400);
     window.addEventListener('pagehide',flush);window.addEventListener('beforeunload',flush);
     const hot=import.meta.hot;
@@ -83,7 +95,7 @@
       if(mode!=='orbit'){mode='orbit';fullscreen=false;c.setMode('orbit');}
       c.setModel(building,accesses,attic,services,schematic,showObjects?objects:[],chimneys,annex,wholeBuilding??undefined,levelId);
     }
-    if(!ready&&pending&&!schematic){
+    if(pending&&!schematic&&pending.mode===mode){
       c.restore(pending.scene);
       if(mode==='walk')focus();
     }
@@ -130,8 +142,8 @@
   {/if}
   {#if mode==='whole'}<label class="roof-toggle"><input type="checkbox" bind:checked={showRoof}/>{words.roof} · {roofs.length}
     {#if roofs.some(r=>r.estimated)}({roofs.filter(r=>r.estimated).length} {language==='hu'?'becsült':'estimated'}){/if}</label>{/if}
-  {#if !schematic}<label class="roof-toggle">{language==='hu'?'Grafika':'Graphics'} <select aria-label={language==='hu'?'Grafikai minőség':'Graphics quality'} bind:value={quality}><option value="fast">{language==='hu'?'Gyors':'Fast'}</option><option value="visual">{language==='hu'?'Látvány':'Visual'}</option></select></label>{/if}
-  <label class="roof-toggle"><input type="checkbox" bind:checked={showObjects}/>{language==='hu'?'Objektumok':'Objects'}</label>
+  {#if !schematic}<label class="roof-toggle">{language==='hu'?'Grafika':'Graphics'} <select aria-label={language==='hu'?'Grafikai minőség':'Graphics quality'} bind:value={quality} onchange={()=>{if(mode==='walk')focus()}}><option value="fast">{language==='hu'?'Gyors':'Fast'}</option><option value="visual">{language==='hu'?'Látvány':'Visual'}</option></select></label>{/if}
+  <label class="roof-toggle"><input type="checkbox" bind:checked={showObjects} onchange={()=>{if(mode==='walk')focus()}}/>{language==='hu'?'Objektumok':'Objects'}</label>
   <button onclick={()=>{controller?.resetCamera();controller?.renderer.domElement.focus();}}>{words.reset}</button>
   <span aria-live="polite">{status}</span>
   {#if mode==='walk'&&position}<span class="coordinates">{position}</span>{/if}

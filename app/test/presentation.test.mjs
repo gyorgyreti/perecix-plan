@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {navigation,sessionKey,readSession,saveSession,validPresentation,recoverPoint} from '../src/model/presentation.ts';
+import {navigation,carryWalk,sessionKey,readSession,saveSession,validPresentation,recoverPoint} from '../src/model/presentation.ts';
 import {circleHits} from '../src/model/scene-geometry.ts';
 
 const handle='a'.repeat(64),other='b'.repeat(64);
@@ -22,6 +22,9 @@ test('tab navigation and walk scene are isolated by verified handle and level, n
   const get=(id,level)=>readSession(sessionKey(id,level),validPresentation);
   assert.deepEqual(get(handle,'ground'),state);
   assert.equal(get(other,'ground'),null);assert.equal(get(handle,'upper'),null);
+  saveSession(sessionKey(handle,'upper'),{...state,quality:'visual'});
+  carryWalk(handle,'upper');
+  assert.equal(get(handle,'ground').quality,'visual');assert.equal(get(other,'ground'),null);
   data.set(key,'{');assert.equal(get(handle,'ground'),null);
   data.set(key,'null');assert.equal(get(handle,'ground'),null);
   globalThis.sessionStorage={getItem(){throw Error('disabled');}};
