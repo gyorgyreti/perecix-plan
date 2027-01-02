@@ -154,8 +154,9 @@
   <div class="three-host" bind:this={host}></div>
   {#if mode==='walk'}
     <span class="walk-reticle" aria-hidden="true"></span>
-    {#if interactionHints.lift||interactionHints.opening||interactionHints.access}
+    {#if interactionHints.pool||interactionHints.lift||interactionHints.opening||interactionHints.access}
       <div class="walk-interactions" aria-label={language==='hu'?'Elérhető műveletek':'Available interactions'}>
+        {#if interactionHints.pool}<div><kbd>E</kbd>{interactionHints.pool==='enter'?(language==='hu'?'Belépés a medencébe · WASD úszás':'Enter pool · WASD to swim'):(language==='hu'?'Kilépés a medencéből':'Leave pool')}</div>{/if}
         {#if interactionHints.lift}
           <div>{#if interactionHints.lift.action==='wait'}{language==='hu'?'Lift mozgásban…':'Elevator moving…'}
             {:else if interactionHints.lift.action==='inside'}<kbd>R</kbd>{language==='hu'?'Szint':'Floor'} · {interactionHints.lift.target} <kbd>E</kbd>{language==='hu'?'Indítás':'Ride'}

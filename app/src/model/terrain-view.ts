@@ -1,3 +1,4 @@
+import {poolOutline,waterLevel} from './pool.ts';
 import {gardenModel} from './garden.ts';
 import {Surfaces} from './materials/render.ts';
 import {facePoint,skinBoundary} from './materials/geometry.ts';
@@ -105,11 +106,30 @@ function drawRegion(parent:T.Group,building:Building,t:Terrain,showObjects:boole
     const along=(p:Point,t:number)=>({...p,u:('u' in a?Number(a.u):0)+Math.hypot(b.x-a.x,b.y-a.y)*t});
     return ranges.map(([l,r])=>({a:along(mix(a,b,l),l),b:along(mix(a,b,r),r),z:undefined}));
   }
-  holes.push(...stairs,...thresholds);
+  const pools=t.pools??[];
+  const masks=pools.map(poolOutline);
+  holes.push(...stairs,...thresholds,...masks);
+  for(const s of pools){
+    const tile=new T.MeshStandardMaterial({color:0xb8d7dc}),cap=new T.MeshStandardMaterial({color:0xe6dcc3});
+    const box=(x:number,y:number,z:number,w:number,d:number,h:number,mat:T.Material,name:string)=>{
+      const part=new T.Mesh(new T.BoxGeometry(w,h,d),mat);
+      part.position.set(s.x+x,z,s.y+y);part.name=name;root.add(part);
+    };
+    box(0,0,s.rim-s.depth-40,s.width,s.length,80,tile,'pool-base');
+    for(const k of [-1,1]){
+      const mid=s.rim-s.depth/2;
+      box(k*(s.width/2-50),0,mid,100,s.length,s.depth,tile,'pool-wall');
+      box(0,k*(s.length/2-50),mid,s.width-200,100,s.depth,tile,'pool-wall');
+      box(k*(s.width/2-50),0,s.rim+15,210,s.length+110,30,cap,'pool-rim');
+      box(0,k*(s.length/2-50),s.rim+15,s.width-310,210,30,cap,'pool-rim');
+    }
+    const water=new T.MeshStandardMaterial({color:0x25aaca,transparent:true,opacity:.64,roughness:.14,depthWrite:false});
+    box(0,0,waterLevel(s)-1,s.width-200,s.length-200,2,water,'pool-water');
+  }
   const layers=[t,...t.surfaces].map(s=>({color:color(s.finish),vertices:[] as number[]}));
   const skirt:number[]=[],courses:number[]=[],lining:number[]=[],soil:number[]=[],base:number[]=[];
   const finish=t.plinth??{pattern:'stone',material:'Fieldstone',width:980,height:760,angle:0,color:'#ac967f',grout:12,relief:4};
-  const datum=Math.min(-500,...allLevels(building).map(l=>l.elevation),...faces.flat().map(p=>p.z))-500;
+  const datum=Math.min(-500,...pools.map(s=>s.rim-s.depth),...allLevels(building).map(l=>l.elevation),...faces.flat().map(p=>p.z))-500;
   function vertical(out:number[],a:Point,b:Point,h:number,k:number,z:number){
     out.push(a.x,h,a.y,b.x,k,b.y,a.x,z,a.y,b.x,k,b.y,b.x,z,b.y,a.x,z,a.y);
   }
@@ -194,7 +214,9 @@ function drawRegion(parent:T.Group,building:Building,t:Terrain,showObjects:boole
     if(s.elevation===undefined)continue;
     const top=s.elevation,poly=positive(s.outline),vertices=layers[i+1].vertices;
     vertices.length=0;
-    for(let j=2;j<poly.length;j++)for(const p of [poly[0],poly[j],poly[j-1]])vertices.push(p.x,top,p.y);
+    let pieces=[poly];
+    for(const mask of masks)pieces=pieces.flatMap(piece=>partition(piece,mask).outside);
+    for(const part of pieces)for(let j=2;j<part.length;j++)for(const p of [part[0],part[j],part[j-1]])vertices.push(p.x,top,p.y);
     for(const [a,b] of edges(poly)){
       const low=Math.min(top-100,terrainHeight(faces,a)!,terrainHeight(faces,b)!);
       lining.push(a.x,top,a.y,b.x,top,b.y,b.x,low,b.y,a.x,top,a.y,b.x,low,b.y,a.x,low,a.y);

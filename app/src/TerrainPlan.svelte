@@ -17,6 +17,11 @@
       <title>{s.estimated?'≈ ':''}{label(s.kind)} · {label(s.finish)} · {s.id}</title>
     </polygon>
   {/each}
+  {#each t.pools??[] as s}
+    <rect x={s.x-s.width/2} y={s.y-s.length/2} width={s.width} height={s.length} fill="#60becb" stroke="#ded7c3" stroke-width="150">
+      <title>{locale==='hu'?'Medence':'Pool'} · {s.id} · {s.depth} mm</title>
+    </rect>
+  {/each}
   {#if objects}
     {#each t.objects as o}
       <g transform={`translate(${o.x} ${o.y}) rotate(${o.angle})`} stroke="#384c36" stroke-width="20">

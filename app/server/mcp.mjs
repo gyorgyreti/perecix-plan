@@ -76,7 +76,7 @@ const region={
   })]},200)
 };
 const finishSchema=materialOperations(obj,kind).find(s=>s.properties.type.const==='setPlinthFinish').properties.finish.anyOf[0];
-const terrainSchema={...obj({...region,plinth:finishSchema,publicSpace:obj(region)},Object.keys(region)),description:'Replace entire site. Optional publicSpace outside parcel with separate boundary. Vehicle front points along +Y at 0 degrees. Strictly convex rings without closing duplicate. Interior spots only. Integer mm, z relative to ground floor. Objects centered, clockwise degrees.'};
+const terrainSchema={...obj({...region,pools:list(obj({id:str,x:integer,y:integer,width:integer,length:integer,depth:integer,rim:integer,freeboard:integer}),16),plinth:finishSchema,publicSpace:obj(region)},Object.keys(region)),description:'Replace entire site. Optional recessed pools use centre x/y, width along X, length along Y, depth below absolute rim, freeboard from rim to water in mm. Optional publicSpace outside parcel with separate boundary. Vehicle front points along +Y at 0 degrees. Strictly convex rings without closing duplicate. Interior spots only. Integer mm, z relative to ground floor. Objects centered, clockwise degrees.'};
 const room=obj({id:str,name:str,x:integer,y:integer,width:integer,depth:integer});
 const patch=obj({name:str,x:integer,y:integer,width:integer,depth:integer},[]);
 const side={enum:['left','right']};

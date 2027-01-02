@@ -1,3 +1,4 @@
+import {poolOutline,type Pool} from './pool.ts';
 import {validateFinish,type Finish as Surface} from './materials/model.ts';
 import {validVehicle,type Vehicle} from './vehicle-spec.ts';
 import type {Point} from './building';
@@ -11,7 +12,7 @@ export type Garden={color?:string;style?:typeof fenceStyles[number];
   kind:typeof outdoorKinds[number];width:number;depth:number;height:number;angle:number
 };
 type Outdoor=Point & {id:string;estimated:boolean} & ((Vehicle & {kind:'car'}) | (Vehicle & {kind:'van'}) | Garden);
-export type Terrain=Region & {publicSpace?:Region;plinth?:Surface};
+export type Terrain=Region & {pools?:Pool[];publicSpace?:Region;plinth?:Surface};
 export type Region={
   boundary:Spot[]; points:Spot[]; finish:Finish;
   surfaces:{id:string;elevation?:number;kind:'step'|'terrace'|'area'|'walkway'|'driveway'|'road';finish:Finish;outline:Point[];estimated:boolean}[];
@@ -95,10 +96,20 @@ export function terrainHeight(faces:Face[],p:Point){
   return f?elevation(f,p):undefined;
 }
 export function validateTerrain(t:Terrain){
-  const {publicSpace,plinth,...parcel}=t;
+  const {publicSpace,plinth,pools=[],...parcel}=t;
   if(plinth!==undefined)validateFinish(plinth);
   const ids=new Set<string>();
   validateRegion(parcel,ids);
+  check(Array.isArray(pools)&&pools.length<=16);
+  const faces=pools.length?terrainFaces(parcel):[];
+  for(const [i,s] of pools.entries()){
+    exact(s,'id x y width length depth rim freeboard');xy(s);
+    check(typeof s.id==='string'&&/^[a-zA-Z0-9_-]{1,64}$/.test(s.id)&&!ids.has(s.id));ids.add(s.id);
+    check([s.width,s.length].every(n=>mm(n,50000)&&n>=1500)&&mm(s.depth,6000)&&s.depth>=800&&mm(s.rim,50000)&&
+      mm(s.freeboard,400)&&s.freeboard>=20&&s.freeboard<=s.depth-700);
+    check(poolOutline(s).every(p=>Math.abs((terrainHeight(faces,p)??Infinity)-s.rim)<=250));
+    check(pools.slice(0,i).every(q=>Math.abs(s.x-q.x)*2>=s.width+q.width||Math.abs(s.y-q.y)*2>=s.length+q.length));
+  }
   if(publicSpace!==undefined){
     validateRegion(publicSpace,ids);
     const a=positive(parcel.boundary),b=positive(publicSpace.boundary);
