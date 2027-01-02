@@ -34,3 +34,7 @@ Use empty arrays or a null floor finish to clear. Clear affected assignments bef
 ```json
 {"type":"setWallFace","levelId":"ground","wallId":"room-1:east","side":"room:room-1","patches":[{"start":2500,"end":3900,"bottom":900,"top":1400,"finish":{"material":"Ceramic","color":"#79b6ac","pattern":"subway","width":200,"height":100,"angle":0}}]}
 ```
+
+### Geometry checks
+
+Use Geometry checks in the 2D or 3D level view, or call MCP `validate_project` with expectedProject and expectedRevision, optionally commands (preview only) and clearance in mm. The default 800 mm is a design estimate for clear width and approach depth on either side. Warnings do not block saving. The checker samples door swings and uses model parts with overlapping heights. Touching surfaces, stacked parts, chair/table, basin/vanity and sink/worktop pairs are exempt. Review intentional nesting manually. Door approaches do not prove a continuous accessible route or code compliance.

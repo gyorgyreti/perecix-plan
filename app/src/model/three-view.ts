@@ -243,6 +243,12 @@ export class ThreePlanView{
       for(const d of services.devices.filter(d=>!objects.some(o=>o.item.link?.systemId===d.systemId&&o.item.link.deviceId===d.device.id))){const point=pos(d.position),mat=new T.MeshBasicMaterial({color:['power','lighting','data'].includes(d.systemKind)?0x7752c2:0xbd5937,depthTest:false,depthWrite:false,transparent:true,opacity:d.device.estimated?.6:1});const box=this.box(root,.22,.22,.22,point.x,point.y,point.z,mat);box.renderOrder=11;}
     }
   }
+  markFindings(points:Point[]){
+    for(const p of points){
+      const pin=new T.Mesh(new T.SphereGeometry(.115,12,8),new T.MeshBasicMaterial({color:0xb52437,depthTest:false,transparent:true,opacity:.88,depthWrite:false}));
+      pin.position.set(m(p.x),.9,m(p.y));pin.renderOrder=10;this.model?.add(pin);
+    }
+  }
   setWholeModel(building:Building,showRoof=true,showObjects=true,showTerrain=true){
     if(this.disposed)return;
     const first=!this.whole;

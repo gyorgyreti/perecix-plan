@@ -34,3 +34,7 @@ Törléshez üres listát, padlóhoz null értéket küldj. Ütköző geometriai
 ```json
 {"type":"setWallFace","levelId":"ground","wallId":"room-1:east","side":"room:room-1","patches":[{"start":2500,"end":3900,"bottom":900,"top":1400,"finish":{"material":"Kerámia","color":"#79b6ac","pattern":"subway","width":200,"height":100,"angle":0}}]}
 ```
+
+### Geometriai jelzések
+
+A 2D és 3D szintnézetben bekapcsolható az ellenőrzés. MCP-n a `validate_project` az expectedProject és expectedRevision mezőket kéri. A commands mentés nélküli előnézetet ad. A clearance a szabad szélesség és a kétoldali megközelítés mélysége milliméterben, alapból 800 mm tervezési becslés. A jelzés nem tiltja a mentést. Az ellenőrzés mintavételezi az ajtóíveket, és a közös magasságban lévő elemeket vizsgálja. Kivétel a puszta érintkezés, az egymásra rakás, a szék és asztal, a mosdó és mosdószekrény, a mosogató és munkalap párosa. A befoglalást külön ellenőrizd. Az ajtók megközelítése önmagában nem igazol folytonos akadálymentes útvonalat vagy szabályosságot.

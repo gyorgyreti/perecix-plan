@@ -15,7 +15,7 @@
   import {kindLabel,routeColor,type ServiceView} from './model/services';
   import type {Balcony} from "./model/platform";
   import type {StairPlan} from './model/staircase';
-  let { construction,levelId='ground',staircases=[],balconies=[],zoom=1,electrical=false,building, selected, roomLabel, select, locale, accesses=[],services={routes:[],devices:[]},schematic=false,stairs=[],annotations=defaultAnnotations,objects=[],chimneys=[],annexLadders=[] }: {construction?:Construction;staircases?:StairPlan[];levelId?:string;balconies?:Balcony[];zoom?:number;electrical?:boolean;building:Building; selected:string; roomLabel:(id:string)=>string;select:(id:string)=>void;locale:string;accesses?:AtticAccess[];services?:ServiceView;schematic?:boolean;stairs?:ReturnType<typeof externalStairPlans>;annotations?:AnnotationOptions;objects?:PlacedObject[];chimneys?:ChimneyView[];annexLadders?:ReturnType<typeof annexLadderPlans>}=$props();
+  let { findings=[],construction,levelId='ground',staircases=[],balconies=[],zoom=1,electrical=false,building, selected, roomLabel, select, locale, accesses=[],services={routes:[],devices:[]},schematic=false,stairs=[],annotations=defaultAnnotations,objects=[],chimneys=[],annexLadders=[] }: {findings?:import('./model/clearance').Finding[];construction?:Construction;staircases?:StairPlan[];levelId?:string;balconies?:Balcony[];zoom?:number;electrical?:boolean;building:Building; selected:string; roomLabel:(id:string)=>string;select:(id:string)=>void;locale:string;accesses?:AtticAccess[];services?:ServiceView;schematic?:boolean;stairs?:ReturnType<typeof externalStairPlans>;annotations?:AnnotationOptions;objects?:PlacedObject[];chimneys?:ChimneyView[];annexLadders?:ReturnType<typeof annexLadderPlans>}=$props();
   let bounds=$derived.by(()=>{const b=outerBoundsOf(building),points=[...staircases.flatMap(s=>s.treads.flatMap(t=>t.outline)),...balconies.flatMap(s=>s.outline),...(building.terrain?.publicSpace?.boundary??[]),...(building.terrain?.boundary??[]),...services.routes.flatMap(r=>[r.a,r.b]),...services.devices.map(d=>d.position),...stairs.flatMap(s=>[...s.landing,...s.flight]),...annexLadders.flatMap(s=>[{x:s.x,y:s.y},{x:s.x+s.width,y:s.y+s.depth}])];if(!points.length)return b;const x=Math.min(b.x,...points.map(p=>p.x)),y=Math.min(b.y,...points.map(p=>p.y));return {...b,x,y,width:Math.max(b.x+b.width,...points.map(p=>p.x))-x,height:Math.max(b.y+b.height,...points.map(p=>p.y))-y};});
   let walls=$derived(wallsOf(building));
 
@@ -75,6 +75,18 @@
     </g>
 
   {/each}
+  {#each balconies as s}
+    <g pointer-events="none">
+      <title>{locale==='hu'?'Erkély':'Balcony'} · {s.id} {s.estimated?'≈':''}</title>
+      <polygon points={s.outline.map(p=>p.x+','+p.y).join(' ')} fill={s.finish.color} stroke="#695e52" stroke-width="20"/>
+      {#each s.railEdges as i}
+        {const a=$derived(s.outline[i])}
+        {const d=$derived(s.outline[(i+1)%s.outline.length])}
+        <line x1={a.x} y1={a.y} x2={d.x} y2={d.y} stroke={s.rail==='glass'?'#477f94':'#303e44'} stroke-width="65"/>
+      {/each}
+      {#each s.columns as c}<rect x={c.x-c.width/2} y={c.y-c.width/2} width={c.width} height={c.width} fill="#545454"/>{/each}
+    </g>
+  {/each}
   {#if annotations.objects}
   {#each laundryPlanObjects(objects) as {object,stacked}(object.item.id)}
     {const symbol=$derived(planSymbol(object.item.type,object.item.parameters))}
@@ -96,18 +108,6 @@
     </g>
   {/each}
   {/if}
-  {#each balconies as s}
-    <g pointer-events="none">
-      <title>{locale==='hu'?'Erkély':'Balcony'} · {s.id} {s.estimated?'≈':''}</title>
-      <polygon points={s.outline.map(p=>p.x+','+p.y).join(' ')} fill={s.finish.color} stroke="#695e52" stroke-width="20"/>
-      {#each s.railEdges as i}
-        {const a=$derived(s.outline[i])}
-        {const d=$derived(s.outline[(i+1)%s.outline.length])}
-        <line x1={a.x} y1={a.y} x2={d.x} y2={d.y} stroke={s.rail==='glass'?'#477f94':'#303e44'} stroke-width="65"/>
-      {/each}
-      {#each s.columns as c}<rect x={c.x-c.width/2} y={c.y-c.width/2} width={c.width} height={c.width} fill="#545454"/>{/each}
-    </g>
-  {/each}
   {#each staircases as s}
     {const down=$derived(levelId===s.to.id&&s.to.zone!==s.from.zone)}
     {const start=$derived(down?s.path.at(-1)!:s.path[0])}
@@ -255,6 +255,12 @@
       {:else}
         <path d="M-4 4L4 -4M1 -4H4V-1" fill="none" stroke-width="2.5"/>
       {/if}
+    </g>
+  {/each}
+  {#each findings as f,i}
+    <g pointer-events="none">
+      <circle cx={f.x} cy={f.y} r="145" fill="#b52437" stroke="white" stroke-width="16"/>
+      <text x={f.x} y={f.y} text-anchor="middle" dominant-baseline="central" fill="white" font-size="145">{i+1}</text>
     </g>
   {/each}
 </svg>

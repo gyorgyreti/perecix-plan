@@ -15,17 +15,17 @@ test('real stdio MCP subprocess discovers, edits, rejects stale revision and und
   const call=(id,name,args={})=>rpc(id,'tools/call',{name,arguments:args});
   const messages=[rpc(1,'initialize',{protocolVersion:'2025-11-25',capabilities:{},clientInfo:{name:'test',version:'1'}}),
     {jsonrpc:'2.0',method:'notifications/initialized'},rpc(2,'tools/list'),call(3,'get_project'),
-    call(4,'apply_commands',{expectedProject,expectedRevision:0,commands:[cmd]}),call(5,'apply_commands',{expectedProject,expectedRevision:0,commands:[cmd]}),
+    call(8,'validate_project',{expectedProject,expectedRevision:0,commands:[cmd]}),call(4,'apply_commands',{expectedProject,expectedRevision:0,commands:[cmd]}),call(5,'apply_commands',{expectedProject,expectedRevision:0,commands:[cmd]}),
     call(6,'undo',{expectedProject,expectedRevision:1}),call(7,'get_history')];
   const result=spawnSync(process.execPath,['--experimental-strip-types',new URL('../server/mcp.mjs',import.meta.url).pathname,path],{
     input:messages.map(x=>JSON.stringify(x)).join('\n')+'\n',encoding:'utf8',timeout:10000});
   assert.equal(result.status,0,result.stderr);
   const responses=result.stdout.trim().split('\n').map(line=>JSON.parse(line));
-  assert.equal(responses.length,7);
+  assert.equal(responses.length,8);
   const get=id=>responses.find(x=>x.id===id).result;
   const data=id=>JSON.parse(get(id).content[0].text);
   assert.equal(get(1).protocolVersion,'2025-11-25');
-  assert.ok(get(2).tools.some(t=>t.name==='get_construction_catalog'));assert.equal(get(2).tools.length,10);assert.equal(data(3).revision,0);assert.equal(data(4).revision,1);
+  assert.ok(get(2).tools.some(t=>t.name==='get_construction_catalog'));assert.equal(get(2).tools.length,11);assert.equal(data(8).preview,true);assert.equal(data(8).levels[0].id,'ground');assert.equal(data(3).revision,0);assert.equal(data(4).revision,1);
   assert.equal(data(4).building.rooms[1].name,'MCP study');assert.equal(get(5).isError,true);
   assert.equal(data(5).code,'revision-conflict');assert.equal(data(6).revision,2);assert.equal(data(7).length,3);
   const store=new ProjectStore(path,{readOnly:true});t.after(()=>store.close());

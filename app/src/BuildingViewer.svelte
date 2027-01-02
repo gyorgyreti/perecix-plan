@@ -1,4 +1,7 @@
 <script lang="ts">
+  import {inspectFloor} from './model/clearance';
+  let checking=$state(false);
+  const issueLabels={object:['Tárgyak','Objects'],wall:['Fal','Wall'],travel:['Ajtómozgás','Door travel'],approach:['Megközelítés','Approach'],width:['Szabad szélesség','Clear width']};
   import {onMount} from 'svelte';
   import {annexLadderPlans,allLevels,chimneyView,decode,roomNetArea,netRoomDimensions,wallsOf,outerBoundsOf,coreBoundsOf,siteGround,externalStairPlans,sampleBuilding,type Building} from './model/building';
   import {createEventParser} from './model/event-stream';
@@ -172,6 +175,7 @@
     else return;
     e.preventDefault();
   }
+  let findings=$derived(checking?inspectFloor(activeBuilding,activeObjects).findings:[]);
 </script>
 {#if catalog}
   <div class="level-picker">
@@ -222,6 +226,14 @@
 {#if stairs.some(s=>s.estimated)}<p class="hint">{language==='hu'?'Külső pincelejáró: vázlatos elhelyezés, méret és lépcsőgeometria ellenőrizendő.':'External basement stair: schematic position, dimensions and stair geometry to verify.'}</p>{/if}
 {#if !activeLevel&&building.outbuildings?.some(o=>o.dimensionsEstimated)}<p class="hint">{language==='hu'?'Melléképület: helye, méretei és szerkezeti adatai becsültek.':'Outbuilding: position, dimensions and construction are estimated.'}</p>{/if}
 <div class="badges">{#if activeBuilding.bays?.some(b=>b.dimensionsEstimated)}<span>{language==='hu'?'Íves kiugrás: becsült méretek':'Curved bay: estimated dimensions'}</span>{/if}<span>{live?t.liveProject:failed?(revision===null?(language==='hu'?'Újracsatlakozás…':'Reconnecting…'):t.projectOffline)+' · '+(diagnostic[reason]??diagnostic.read)[language==='hu'?0:1]:t.sampleOnly}</span><span>{t.engineeringUnchecked}</span></div>
+{#if !drywall&&(view==='2d'||view==='real3d')}
+  <label><input type="checkbox" bind:checked={checking}/>{language==='hu'?'Geometriai jelzések · szintnézet · 800 mm becslés':'Geometry checks · level view · 800 mm estimate'}</label>
+  {#if checking}
+    <details><summary>{findings.length} {language==='hu'?'ellenőrizendő hely':'locations to review'}</summary>
+      {#each findings as f,i}<div>{i+1}. {issueLabels[f.kind][language==='hu'?0:1]} · {f.ids.join(' / ')} {f.kind==='width'?f.mm+' mm':''}</div>{/each}
+    </details>
+  {/if}
+{/if}
 {#if !drywall&&view==='2d'}
   <div class="annotation-controls" aria-label={language==='hu'?'Rajzi feliratok':'Plan annotations'}>
     <label><input type="checkbox" bind:checked={annotations.names}/>{language==='hu'?'Helyiségnevek':'Room names'}</label>
@@ -238,7 +250,7 @@
 {#if drywall}
   {#key projectHandle+':'+levelId}<DrywallViewer {levelId} project={building} floor={activeBuilding} en={language==='en'} flat={view==='2d'}/>{/key}
 {:else if view==='real3d'}
-  {#key projectHandle+':'+levelId}<ThreeViewport {projectHandle} building={activeBuilding} accesses={activeAccesses} attic={isAttic} {language} services={activeServices} {schematic} wholeBuilding={building} {levelId} objects={activeObjects} {chimneys} annex={activeAnnex}/>{/key}
+  {#key projectHandle+':'+levelId}<ThreeViewport {findings} {projectHandle} building={activeBuilding} accesses={activeAccesses} attic={isAttic} {language} services={activeServices} {schematic} wholeBuilding={building} {levelId} objects={activeObjects} {chimneys} annex={activeAnnex}/>{/key}
 {:else}
 <section class="canvas" aria-label={view==='2d'?t.view2d:t.view3d}>
   <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions (The custom camera application is keyboard and pointer operable.) -->
@@ -247,7 +259,7 @@
        {@attach wheelNavigation} onkeydown={key}>
     {#if activeBuilding.rooms.length}
       <div class="projection" style:transform={`translate(${panX}px,${panY}px) scale(${zoom})`}>
-      {#if view==='2d'}<FloorPlan construction={building.construction} staircases={stairPlans(building).filter(s=>[s.from.id,s.to.id].includes(levelId)||levelId==='ground'&&[s.from.zone,s.to.zone].includes('ground'))} {levelId} balconies={balconyPlans(building).filter(s=>s.levelId===levelId||levelId==='ground'&&s.zone==='ground')} {zoom} electrical={discipline==='electrical'||electricalOverlay} building={activeBuilding} accesses={activeAccesses} {selected} roomLabel={label} select={id=>selected=id} locale={language} {stairs} {annotations} objects={activeObjects} {chimneys} {annexLadders} services={activeServices} {schematic}/>
+      {#if view==='2d'}<FloorPlan {findings} construction={building.construction} staircases={stairPlans(building).filter(s=>[s.from.id,s.to.id].includes(levelId)||levelId==='ground'&&[s.from.zone,s.to.zone].includes('ground'))} {levelId} balconies={balconyPlans(building).filter(s=>s.levelId===levelId||levelId==='ground'&&s.zone==='ground')} {zoom} electrical={discipline==='electrical'||electricalOverlay} building={activeBuilding} accesses={activeAccesses} {selected} roomLabel={label} select={id=>selected=id} locale={language} {stairs} {annotations} objects={activeObjects} {chimneys} {annexLadders} services={activeServices} {schematic}/>
       {:else}<SpatialPreview building={activeBuilding} roomLabel={label} {yaw} {pitch} outlineOnly={isAttic} accesses={activeAccesses} overlayLevels={activeLevel?[]:(building.levels??[]).filter(l=>l.elevation>0)}/>{/if}
       </div>
     {:else}<p>{t.emptyViewer}</p>{/if}

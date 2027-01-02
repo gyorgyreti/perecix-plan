@@ -8,7 +8,7 @@
   import type {Language} from './i18n';
   import {walkStartPoints} from './model/walk-levels';
   import type {ServiceView} from './model/services';
-  let {projectHandle,building,accesses,attic,language,services={routes:[],devices:[]},schematic=false,wholeBuilding=null,levelId='ground',objects=[],chimneys=[],annex=undefined}:{projectHandle:string|null;building:Building;accesses:AtticAccess[];attic:boolean;language:Language;services?:ServiceView;schematic?:boolean;wholeBuilding?:Building|null;levelId?:string;objects?:PlacedObject[];chimneys?:ChimneyView[];annex?:Outbuilding}=$props();
+  let {findings=[],projectHandle,building,accesses,attic,language,services={routes:[],devices:[]},schematic=false,wholeBuilding=null,levelId='ground',objects=[],chimneys=[],annex=undefined}:{findings?:import('./model/clearance').Finding[];projectHandle:string|null;building:Building;accesses:AtticAccess[];attic:boolean;language:Language;services?:ServiceView;schematic?:boolean;wholeBuilding?:Building|null;levelId?:string;objects?:PlacedObject[];chimneys?:ChimneyView[];annex?:Outbuilding}=$props();
   let host:HTMLDivElement;
   let fullscreen=$state(false),position=$state('');
   let pending:Presentation|null=null,ready=false;
@@ -94,6 +94,7 @@
     else{
       if(mode!=='orbit'){mode='orbit';fullscreen=false;c.setMode('orbit');}
       c.setModel(building,accesses,attic,services,schematic,showObjects?objects:[],chimneys,annex,wholeBuilding??undefined,levelId);
+      c.markFindings(findings);
     }
     if(pending&&!schematic&&pending.mode===mode){
       c.restore(pending.scene);
