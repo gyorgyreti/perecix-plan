@@ -14,12 +14,12 @@ export function drawStairs(parent:T.Group,plans:StairPlan[],only?:string){
   for(const plan of plans){
     const {spec:s,from,to,treads,rise}=plan;
     if(only&&only!==from.id&&only!==to.id&&!(only==='ground'&&[from.zone,to.zone].includes(only)))continue;
-    const base=only?(only===to.id?to.z:from.z):0;
+    const base=only&&only!=='ground'?(only===to.id?to.z:from.z):0;
     const mat=surfaces.material(s.finish);
     for(const t of treads){
       const [a,b,c,d]=t.outline,z=t.z-base,start=t.landing?z:z-rise;
       const solid=s.structure==='solid';
-      slab(root,t.outline,z,solid?Math.max(s.thickness,t.z-from.z):s.thickness,s.finish,mat);
+      slab(root,t.outline,z,solid?Math.max(s.thickness,t.z-plan.foundation):s.thickness,s.finish,mat);
       if(!solid&&s.closed&&!t.landing)beam(root,a,d,z-rise/2,z-rise/2,24,rise,mat);
       if(s.structure==='central')beam(root,t.start,t.end,start-s.thickness,z-s.thickness,140,175,metal);
       if(s.structure==='side'){
@@ -28,7 +28,7 @@ export function drawStairs(parent:T.Group,plans:StairPlan[],only?:string){
       }
       if(s.rail!=='none')for(const [u,v] of t.rails){
         railing(root,u,v,start,z,s.railHeight,s.rail==='glass');
-        for(const endpoint of [from,to]){
+        for(const endpoint of from.zone===to.zone?[from]:[from,to]){
           if(start>endpoint.z+1700||z+s.railHeight<endpoint.z)continue;
           const items=barriers.get(endpoint.zone)??[];
           items.push(leafObstacle(u,v,45));barriers.set(endpoint.zone,items);

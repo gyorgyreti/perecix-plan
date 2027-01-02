@@ -95,7 +95,10 @@ export function stairGeometry(b:Building,s:Staircase){
   check(treads.every(t=>t.outline.every(v=>Math.max(Math.abs(v.x),Math.abs(v.y))<=100000)));
   const after=offset(p,angle,350);
   path.push({...p,z:to.z});
-  return {spec:s,from,to,before,after,treads,path,rise,count};
+  // The underside of a solid exterior flight extends to grade on its low side.
+  const terrain=from.zone===to.zone&&b.terrain?terrainFaces(b.terrain):undefined;
+  const foundation=terrain?Math.min(from.z,...treads.flatMap(t=>t.outline.map(q=>terrainHeight(terrain,q)??from.z))):from.z;
+  return {spec:s,from,to,before,after,treads,path,rise,count,foundation};
 }
 export function stairPlans(b:Building){
   if(b.staircases===undefined)return [];
@@ -106,7 +109,16 @@ export function stairPlans(b:Building){
 }
 export function stairClear(plan:StairPlan,height:number){
   // Overlapping windings must leave space under the next tread.
-  return plan.path.every(p=>!plan.treads.some(t=>t.z>p.z+plan.rise+1&&t.z-plan.spec.thickness-p.z<height&&inside(t.outline,p)));
+  return plan.path.every(p=>!plan.treads.some(t=>t.z>p.z+plan.rise+1&&(plan.spec.structure==='solid'||t.z-plan.spec.thickness-p.z<height)&&inside(t.outline,p)));
+}
+export function stairsBlock(plans:StairPlan[],zone:string,point:Point,z:number,height:number){
+  for(const s of plans){
+    if(s.from.zone===s.to.zone||zone!==s.from.zone&&zone!==s.to.zone)continue;
+    for(const t of s.treads)if(inside(t.outline,point)){
+      if(zone===s.to.zone||s.spec.structure==='solid'||t.z-s.spec.thickness-z<height)return true;
+    }
+  }
+  return false;
 }
 export function stairGrade(plans:StairPlan[],p:Point){
   for(const s of plans)if(s.from.zone===s.to.zone){

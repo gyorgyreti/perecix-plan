@@ -132,3 +132,41 @@ test('bad stair endpoints roll back and winding clearance depends on actual heig
   const [plan]=stairPlans(store.apply(0,[level,cmd]).building);
   assert.ok(stairClear(plan,1000));assert.ok(!stairClear(plan,1700));
 });
+test('radial bay plinth joins the wall skin without widening the core',async()=>{
+  const {applyCommand}=await import('../src/model/building.ts');
+  const building=applyCommand(exterior(),{type:'addBay',bay:{id:'arc',wallId:'hall:west',offset:2800,chord:3200,rise:920,dimensionsEstimated:true}});
+  const scene=new Group(),grade=drawTerrain(scene,building,false);
+  assert.equal(coreBoundsOf(building).width,10000);
+  assert.equal(grade({x:-700,y:4400}),0);
+  scene.updateMatrixWorld();
+  for(let y=2.6;y<=6.2;y+=.023){
+    const hits=new Raycaster(new Vector3(-3,-.25,y),new Vector3(1,0,0)).intersectObject(scene);
+    assert.ok(hits.some(h=>h.object.name==='plinth'&&h.distance<3));
+  }
+});
+test('a solid approach extends to the lower edge of the slope',t=>{
+  const plan=stairPlans(storeFor(t).apply(0,[flightExample('entry')]).building)[0];
+  assert.ok(plan.foundation<plan.from.z);
+});
+test('attic walking stays within the actual floor and hip cover at both avatar heights',async()=>{
+  const {atticAllows}=await import('../src/model/walk-levels.ts');
+  const {applyCommand}=await import('../src/model/building.ts');
+  const floor=applyCommand(exterior(),{type:'addBay',bay:{id:'arc',wallId:'hall:west',offset:2800,chord:3200,rise:920,dimensionsEstimated:true}});
+  const roof={id:'cap',kind:'hip',ridgeLength:2000,ridgeAxis:'x',x:-150,y:-150,width:10000,depth:10000,
+    eaveElevation:2900,rise:2500,overhang:0,estimated:true};
+  const fits=(x,y,h,roofs=[roof])=>atticAllows(floor,roofs,{x,y},2900,h);
+  assert.ok(fits(4850,4850,1700));
+  assert.ok(fits(4850,2400,1000));assert.ok(!fits(4850,2400,1700));
+  assert.ok(!fits(-500,1100,1000,[]));
+  assert.ok(fits(-500,4400,1000,[]));assert.ok(!fits(-500,4400,1000));
+});
+test('a stair opening does not block unrelated floors above or below',async t=>{
+  const {stairsBlock}=await import('../src/model/staircase.ts');
+  const {level}=balconyExample('supported');
+  const plans=stairPlans(storeFor(t).apply(0,[level,flightExample('straight')]).building);
+  const p=plans[0].path[1];
+  assert.ok(stairsBlock(plans,'upper',p,3100,1700));
+  assert.ok(stairsBlock(plans,'ground',p,0,1700));
+  assert.ok(!stairsBlock(plans,'loft',p,6000,1700));
+  assert.ok(!stairsBlock(plans,'lower',p,-2600,1700));
+});

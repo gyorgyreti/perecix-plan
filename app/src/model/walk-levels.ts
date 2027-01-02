@@ -1,3 +1,5 @@
+import {onFloor} from './platform.ts';
+import {clearance,type Roof} from './site.ts';
 import {terrainFaces,terrainHeight,type Terrain} from './terrain.ts';
 import {annexLadderGeometry,externalStairPlans,outerBoundsOf,pointAlong,wallsOf,inwardNormal,openingLeaves,type Building,type Point,type AtticAccess,type Outbuilding} from './building.ts';
 export type WalkPoint=Point&{z:number}; // millimetres, floor/foot elevation
@@ -49,6 +51,14 @@ export function garageStart(building:Building,id:string){
 export function floorContains(building:Building,p:Point,padding=0){
   const b=outerBoundsOf(building);
   return p.x>=b.x+padding&&p.x<=b.x+b.width-padding&&p.y>=b.y+padding&&p.y<=b.y+b.height-padding;
+}
+
+// The rectangular bounds alone include voids at setbacks and beside a bay.
+// A projecting room is not attic floor beyond the last matching roof plane.
+export function atticAllows(floor:Building,roofs:Roof[],point:Point,z:number,height:1000|1700){
+  if(!floorContains(floor,point,height===1700?220:140)||!onFloor(floor,point))return false;
+  if(roofs.length&&!Number.isFinite(clearance(roofs,point,z)))return false;
+  return clearance(roofs,point,z,height===1700?160:95)>=height;
 }
 
 // True visual character height; first-person eyes are slightly below the crown.

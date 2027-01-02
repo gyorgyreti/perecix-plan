@@ -85,19 +85,31 @@ function drawRegion(parent:T.Group,building:Building,t:Terrain,showObjects:boole
       !(cross(a,d,u)===0&&cross(a,d,v)===0))];
     return outside.map(([a,b])=>({a,b,z:s.elevation}));
   });
-  const walls=floors.flatMap(f=>wallsOf(f).filter(w=>w.roomIds.length===1).flatMap(w=>{
-    const ps=wallPolyline(w);
-    const outer=ps.map((_,i)=>facePoint(f,w,'outside',w.length*i/(ps.length-1)));
-    if(!w.curve){
-      const dx=(w.b.x-w.a.x)/w.length,dy=(w.b.y-w.a.y)/w.length;
-      for(const [i,sign] of [[0,-1],[outer.length-1,1]]){
-        const p=ps[i];
-        const meetsArc=wallsOf(f).some(q=>q.curve&&[q.a,q.b].some(v=>v.x===p.x&&v.y===p.y));
-        if(!meetsArc){outer[i].x+=sign*dx*w.thickness/2;outer[i].y+=sign*dy*w.thickness/2;}
+  const walls=floors.flatMap(f=>{
+    const perimeter=wallsOf(f).filter(w=>w.roomIds.length===1);
+    return perimeter.flatMap(w=>{
+      const ps=wallPolyline(w);
+      const outer=ps.map((_,i)=>facePoint(f,w,'outside',w.length*i/(ps.length-1)));
+      if(!w.curve){
+        const dx=(w.b.x-w.a.x)/w.length,dy=(w.b.y-w.a.y)/w.length;
+        for(const [i,sign] of [[0,-1],[outer.length-1,1]]){
+          const p=ps[i];
+          const neighbour=perimeter.find(q=>q!==w&&[q.a,q.b].some(v=>v.x===p.x&&v.y===p.y));
+          if(neighbour?.curve){
+            // Bridge the radial arc offset to the perpendicular wall offset.
+            const start=neighbour.a.x===p.x&&neighbour.a.y===p.y;
+            const join=facePoint(f,neighbour,'outside',start?0:neighbour.length);
+            if(i===0)outer.unshift(join);else outer.push(join);
+          }else if(!neighbour||(neighbour.a.x===neighbour.b.x)!==(w.a.x===w.b.x)){
+            const half=(neighbour?.thickness??w.thickness)/2;
+            const end=i===0?outer[0]:outer.at(-1)!;
+            end.x+=sign*dx*half;end.y+=sign*dy*half;
+          }
+        }
       }
-    }
-    return outer.slice(1).map((b,i)=>({a:outer[i],b,z:undefined}));
-  }));
+      return outer.slice(1).map((b,i)=>({a:outer[i],b,z:undefined}));
+    });
+  });
   for(const face of faces){
     // Downward winding leaves the floor and stairwell open from above.
     for(const p of face)base.push(p.x,datum,p.y);
