@@ -1,4 +1,5 @@
 <script lang="ts">
+  import {levels} from './model/platform';
   import {onMount} from 'svelte';
   import {outerBoundsOf,wallPath,wallsOf,type Building} from './model/building';
   import {floorLayouts,assemblyReport} from './model/assembly/report';
@@ -12,7 +13,7 @@
   let mode=$state<'finish'|'boards'|'frame'|'insulation'>('frame');
   let phase=$state('current'),id=$state(''),scope=$state('');
   const report=$derived(assemblyReport(project));
-  const options=$derived(floorLayouts(floor).filter(l=>phase==='current'?l.spec.phase!=='remove':phase==='original'?l.spec.phase!=='planned':l.spec.phase===phase));
+  const options=$derived(floorLayouts(floor,phase==='original'||phase==='remove').filter(l=>phase==='current'?l.spec.phase!=='remove':phase==='original'?l.spec.phase!=='planned':l.spec.phase===phase));
   const items=$derived(options.filter(l=>!id||id===l.spec.id));
   const flags=$derived({...initialVisibility(),finish:mode==='finish',boards:mode==='boards',insulation:mode==='insulation'});
   const bounds=$derived(outerBoundsOf(floor));
@@ -27,7 +28,7 @@
   });
   $effect(()=>{if(view&&!flat)view.update({layouts:items,mode:flags});});
   const names=$derived({bonded:t('Szárazvakolat','Bonded lining'),direct:'CD / UD',independent:'CW / UW',partition:t('Válaszfal','Partition'),ceiling:t('Álmennyezet','Ceiling')});
-  const roomName=(owner:string,room:string)=>report.rooms.find(r=>r.levelId===owner&&r.roomId===room)?.roomId??room;
+  const roomName=(owner:string,room:string)=>levels(project).find(l=>l.id===owner)?.floor.rooms.find(r=>r.id===room)?.name||room;
 </script>
 <div class="filters">
   <select aria-label={t('Állapot','Phase')} bind:value={phase} onchange={()=>id=''}>

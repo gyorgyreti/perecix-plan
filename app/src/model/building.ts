@@ -370,6 +370,8 @@ export function validate(building: Building,minimumHeight=1800): void {
       requireValid(o&&idValid(o.id)&&!ids.has(o.id)&&typeof o.name==='string'&&o.name.length<=120&&typeof o.dimensionsEstimated==='boolean');ids.add(o.id);
       requireValid(o.floor&&o.floor.construction===undefined&&o.floor.staircases===undefined&&o.floor.balconies===undefined&&o.floor.levels===undefined&&o.floor.outbuildings===undefined&&o.floor.services===undefined&&o.floor.accesses===undefined&&o.floor.terrain===undefined&&o.floor.roofs===undefined&&o.floor.externalStairs===undefined&&o.floor.objects===undefined&&o.floor.chimneys===undefined);
       validate(o.floor);requireValid(o.floor.rooms.length>0);
+      if(building.accesses&&o.floor.assemblies?.some(s=>s.kind==='ceiling'))
+        validateAssemblies({...o.floor,accesses:building.accesses},wallsOf(o.floor));
       if(o.atticLevel){
         const l=o.atticLevel;
         requireValid(o.attic&&l.id===o.attic.id&&l.kind==='attic'&&typeof l.name==='string'&&l.name.length<=120&&

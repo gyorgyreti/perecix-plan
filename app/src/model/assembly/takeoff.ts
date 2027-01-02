@@ -49,12 +49,12 @@ export function takeoff(l:Layout){
   }
   const hangers=parts.filter(p=>p.kind==='hanger').length;
   quantity('hanger',hangers,'pcs',false);quantity('connector',l.connectors,'pcs',false);
-  quantity('anchor',hangers+Math.ceil(perimeter/.6),'pcs');
+  quantity('anchor',hangers+Math.ceil(perimeter*1000/rules.assumptions.trackAnchorPitch),'pcs');
   quantity('insulation',sum('insulation'),'m²',s.estimated);
   if(s.kind==='bonded')quantity('adhesive',surface*rules.adhesiveKg,'kg');
-  else quantity('screw',Math.ceil(surface*(s.kind==='ceiling'?20:16)),'pcs');
+  else quantity('screw',Math.ceil(surface*(s.kind==='ceiling'?rules.assumptions.ceilingScrewsPerM2:rules.assumptions.screwsPerM2)),'pcs');
   quantity('tape',l.joints/1000,'m');
-  quantity('filler',surface*.3,'kg');
+  quantity('filler',surface*rules.assumptions.fillerKgPerM2,'kg');
   return lines;
 }
 export type Report={id:string;roomId:string;levelId:string;phase:string;spec:Layout['spec'];lines:Line[];warnings:string[]};

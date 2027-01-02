@@ -54,17 +54,56 @@ export function roomHeight(f:Building,c:Construction|undefined,levelId:string,id
 }
 export type Rect={x:number;y:number;w:number;h:number};
 export type Plane={width:number;height:number;holes:Rect[];point:(u:number,v:number,depth:number)=>Point&{z:number};curve:boolean};
+// Decompose the exterior of an orthogonal contour into disjoint local cutouts.
+// Include the short returns between neighbouring faces of unequal thickness.
+function ceilingPlane(b:Building,s:Assembly,faces:ClearFace[]):Plane{
+  check(faces.every(f=>!f.curve)&&s.depth<b.wallHeight);
+  const points=faces.flatMap(f=>[f.a,f.b]);
+  const xs=points.map(p=>p.x),ys=[...new Set(points.map(p=>p.y))].sort((a,b)=>a-b);
+  const x=Math.min(...xs),y=ys[0],width=Math.max(...xs)-x,height=ys.at(-1)!-y;
+  const holes:Rect[]=[];
+  for(let i=1;i<ys.length;i++){
+    const bottom=ys[i-1],top=ys[i],mid=(bottom+top)/2;
+    const crossings=points.flatMap((p,j)=>{
+      const q=points[(j+1)%points.length];
+      check(p.x===q.x||p.y===q.y);
+      return (p.y>mid)!==(q.y>mid)?[p.x-x]:[];
+    }).sort((a,b)=>a-b);
+    check(crossings.length%2===0);
+    const cuts=[0,...crossings,width];
+    for(let k=0;k<cuts.length;k+=2){
+      const w=cuts[k+1]-cuts[k];
+      if(!w)continue;
+      const prev=holes.find(r=>r.x===cuts[k]&&r.w===w&&r.y+r.h===bottom-y);
+      if(prev)prev.h+=top-bottom;
+      else holes.push({x:cuts[k],y:bottom-y,w,h:top-bottom});
+    }
+  }
+  check(Math.abs(width*height-holes.reduce((n,r)=>n+r.w*r.h,0)-faceArea(faces)*1e6)<.01);
+  for(const a of b.accesses??[])if(a.fromRoom===s.roomId){
+    const r={x:a.x-x,y:a.y-y,w:a.width,h:a.depth};
+    check(r.x>=0&&r.y>=0&&r.x+r.w<=width&&r.y+r.h<=height);
+    check(!holes.some(q=>r.x<q.x+q.w&&q.x<r.x+r.w&&r.y<q.y+q.h&&q.y<r.y+r.h));
+    holes.push(r);
+  }
+  return {width,height,holes,curve:false,point:(u,v,d)=>({x:x+u,y:y+v,z:b.wallHeight-d})};
+}
+export function originalFloor(b:Building):Building{
+  return {...b,assemblies:b.assemblies?.filter(a=>a.phase!=='planned').map(a=>({...a,phase:'existing'}))};
+}
 export function hostPlane(b:Building,s:Assembly,walls=wallsOf(b)):Plane{
   const room=b.rooms.find(r=>r.id===s.roomId);check(room);
   const faces=clearRoomFaces(b,s.roomId,walls,false);
   check(faces.length>=3&&faceArea(faces)>0);
-  if(s.kind==='ceiling'){
-    check(!room.outline&&faces.every(f=>!f.curve)&&s.depth<b.wallHeight);
-    const xs=faces.map(f=>f.a.x),ys=faces.map(f=>f.a.y),x=Math.min(...xs),y=Math.min(...ys);
-    const width=Math.max(...xs)-x,height=Math.max(...ys)-y;
-    check(Math.abs(width*height-faceArea(faces)*1e6)<.01);
-    return {width,height,holes:[],curve:false,point:(u,v,d)=>({x:x+u,y:y+v,z:b.wallHeight-d})};
+  // Reject reversed edges when opposing finishes consume a room or a narrow return.
+  for(const [i,f] of faces.entries()){
+    if(f.curve)continue;
+    const next=faces[(i+1)%faces.length];
+    const delta=(p:Point,q:Point)=>Math.hypot(p.x-q.x,p.y-q.y);
+    check(f.length>.01);
+    if(Math.abs(f.normal.x*next.normal.y-f.normal.y*next.normal.x)>.01)check(delta(f.b,next.a)<.01);
   }
+  if(s.kind==='ceiling')return ceilingPlane(b,s,faces);
   const wall=walls.find(w=>w.id===s.wallId),face=faces.find(f=>f.wallId===s.wallId);check(wall&&face);
   const partition=s.kind==='partition';
   if(partition)check(wall.roomIds.length===2&&!wall.curve&&wall.thickness===s.depth);
@@ -99,12 +138,18 @@ export function validateAssemblies(b:Building,walls:Wall[]){
   const ids=new Set<string>(),hosts=new Set<string>();
   for(const s of b.assemblies){
     validateSpec(s);
-    const key=JSON.stringify([s.kind==='partition'?null:s.roomId,s.wallId??null,s.phase==='remove']);
-    check(!ids.has(s.id)&&!hosts.has(key));ids.add(s.id);hosts.add(key);
-    const p=hostPlane(b,s,walls);
+    check(!ids.has(s.id));ids.add(s.id);
+    for(const state of ['planned','remove']){
+      if(s.phase!=='existing'&&s.phase!==state)continue;
+      const key=JSON.stringify([s.kind==='partition'?null:s.roomId,s.wallId??null,state]);
+      check(!hosts.has(key));hosts.add(key);
+    }
+    const p=s.phase==='remove'?hostPlane(originalFloor(b),s):hostPlane(b,s,walls);
     check(p.width>=50&&p.height>=50&&p.width<=30000&&p.height<=30000);
     check(s.kind!=='bonded'||s.boardLength>=p.height);
     budget+=layout(s,p).parts.length;check(budget<=40000);
-    if(s.kind==='partition')check(!b.assemblies.some(o=>o!==s&&o.wallId===s.wallId&&o.phase!=='remove'&&s.phase!=='remove'));
+    if(s.phase==='existing')layout(s,hostPlane(originalFloor(b),s));
+    if(s.kind==='partition')check(!b.assemblies.some(o=>o!==s&&o.wallId===s.wallId&&
+      (o.phase==='existing'||s.phase==='existing'||o.phase===s.phase)));
   }
 }

@@ -1,19 +1,24 @@
 import {levels} from '../platform.ts';
 import {wallsOf,type Building} from '../building.ts';
-import {hostPlane} from './host.ts';
+import {hostPlane,originalFloor} from './host.ts';
 import {layout} from './layout.ts';
 import {takeoff,totals,type Report} from './takeoff.ts';
 
-export function floorLayouts(floor:Building){
+export function floorLayouts(floor:Building,original=false){
   if(!floor.assemblies?.length)return [];
   const walls=wallsOf(floor);
-  return floor.assemblies.map(s=>layout(s,hostPlane(floor,s,walls)));
+  const before=originalFloor(floor),oldWalls=wallsOf(before);
+  return floor.assemblies.filter(s=>!original||s.phase!=='planned').map(s=>layout(s,original||s.phase==='remove'
+    ?hostPlane(before,s,oldWalls):hostPlane(floor,s,walls)));
 }
 export function assemblyReport(b:Building){
-  const assemblies:Report[]=levels(b).flatMap(({id:levelId,floor})=>floorLayouts(floor).map(l=>{
-    const {id,roomId,phase}=l.spec;
-    return {id,levelId,roomId,phase,spec:l.spec,warnings:l.warnings,lines:takeoff(l)};
-  }));
+  const assemblies:Report[]=levels(b).flatMap(({id:levelId,floor,elevation})=>{
+    const host=elevation===0&&b.accesses?{...floor,accesses:b.accesses}:floor;
+    return floorLayouts(host).map(l=>{
+      const {id,roomId,phase}=l.spec;
+      return {id,levelId,roomId,phase,spec:l.spec,warnings:l.warnings,lines:takeoff(l)};
+    });
+  });
   const planned=assemblies.filter(a=>a.phase==='planned');
   const rooms=new Map<string,Report[]>();
   for(const a of planned){

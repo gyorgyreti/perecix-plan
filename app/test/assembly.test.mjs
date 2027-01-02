@@ -145,3 +145,32 @@ test('project report includes both rooms, excludes demolition and restores the o
   assert.equal(roomHeight(after.building,undefined,'ground','room-2'),2550);
   assert.deepEqual(store.undo(1).site,before.site);
 });
+import {floorLayouts} from '../src/model/assembly/report.ts';
+import {emptyBuilding} from '../src/model/building.ts';
+test('orthogonal ceiling clips framing, insulation and sheet areas around the missing corner',t=>{
+  const simple=applyCommand(emptyBuilding(),{type:'addRoom',room:{id:'room-1',name:'Hall',x:0,y:0,width:4000,depth:6000}});
+  const b=applyCommand(simple,{type:'setRoomOutline',id:'room-1',outline:[{x:1000,y:0},{x:4000,y:0},{x:4000,y:6000},{x:0,y:6000},{x:0,y:3000},{x:1000,y:3000}]});
+  const result=fixture(t,b).apply(0,[command('ceiling')]).building;
+  const [l]=floorLayouts(result);
+  assert.equal(l.plane.holes.length,1);
+  assert.equal(takeoff(l)[0].net,roomNetArea(b,b.rooms[0]));
+  assert.ok(l.parts.every(p=>p.x>=1000||p.y>=3000));
+});
+test('attic opening is excluded from all ceiling parts and project totals',t=>{
+  const b=applyCommand(sampleBuilding(),{type:'addLevel',id:'upper',name:'Attic',kind:'attic',elevation:2700,room:{id:'loft',name:'Loft',x:0,y:0,width:7500,depth:4000}});
+  const access={id:'hatch',fromRoom:'room-1',levelId:'upper',kind:'folding-wood-ladder',x:500,y:500,width:700,depth:1100,dimensionsEstimated:true};
+  const source=applyCommand(b,{type:'addAtticAccess',access});
+  const result=fixture(t,source).apply(0,[command('ceiling')]).building;
+  const [l]=floorLayouts(result);
+  assert.equal(assemblyReport(result).project[0].net,14.43);
+  assert.ok(l.parts.every(p=>p.x>=1100||p.x+p.w<=400||p.y>=1500||p.y+p.h<=400));
+  assert.ok(l.parts.some(p=>p.id.includes('/return/')));
+});
+test('demolition uses the old finished face, unaffected by planned returns or replacements',t=>{
+  const store=fixture(t),b=store.apply(0,assemblyCommands()).building;
+  const old=floorLayouts(b,true).find(l=>l.spec.id==='previous');
+  assert.equal(old.plane.point(0,0,25).x,125);
+  assert.equal(old.plane.width,3800);
+  assert.equal(floorLayouts(b).find(l=>l.spec.kind==='direct').plane.width,3775);
+  assert.throws(()=>store.apply(1,[command('direct',{phase:'existing',wallId:'room-1:west'})]));
+});

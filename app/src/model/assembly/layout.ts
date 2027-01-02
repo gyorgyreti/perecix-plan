@@ -4,7 +4,15 @@ import {check,type Plane,type Rect,type Assembly} from './host.ts';
 export type Part=Rect&{id:string;material:string;kind:'board'|'frame'|'hanger'|'insulation'|'dab';d:number;depth:number;axis?:'u'|'v';sheet?:string;layer?:number};
 export type Sheet=Rect&{id:string;layer:number;side:number;cuts:Rect[]};
 export type Layout={spec:Assembly;plane:Plane;parts:Part[];sheets:Sheet[];warnings:string[];joints:number;connectors:number};
-export const rules={id:'drywall-v1',wallStagger:400,ceilingPitch:400,carrierPitch:1000,hangerPitch:900,adhesiveKg:4};
+export const rules={id:'drywall-v1',wallStagger:400,ceilingPitch:400,carrierPitch:1000,hangerPitch:900,adhesiveKg:4,
+  sources:{
+    walls:'https://www.rigips.hu/dokumentumok/kiadvany/kivitelezoi-kezikonyv-2023-1.pdf#page=138',
+    ceiling:'https://www.rigips.hu/almennyezet-epitese',
+    bonded:'https://www.rigips.hu/gyakran-ismetelt-kerdesek/Mik-a-szarazvakolat-kesz%C3%ADtesenek-fobb-szabalyai',
+    adhesive:'https://www.rigips.hu/termekek/glettek-es-vakolatok/rifix'
+  },
+  assumptions:{cornerClearance:100,screwsPerM2:16,ceilingScrewsPerM2:20,trackAnchorPitch:600,fillerKgPerM2:.3}
+};
 const valid=(r:Rect)=>r.w>.00001&&r.h>.00001;
 const endX=(r:Rect)=>r.x+r.w,endY=(r:Rect)=>r.y+r.h;
 export const area=(r:Rect)=>r.w*r.h;
@@ -39,11 +47,11 @@ function columns(width:number,board:number,holes:Rect[],double:boolean){
       for(let x=start;x<width-.001;x+=board)cuts.push(x);
       return [...cuts,width];
     });
-    if(grids.slice(0,double?2:1).every(grid=>grid.slice(1,-1).every(x=>x>=100&&width-x>=100&&edges.every(e=>Math.abs(e-x)>=100))))return grids;
+    if(grids.slice(0,double?2:1).every(grid=>grid.slice(1,-1).every(x=>x>=100&&width-x>=100&&edges.every(e=>Math.abs(e-x)>=rules.assumptions.cornerClearance))))return grids;
   }
   throw Error('opening-grid');
 }
-function rows(height:number,length:number,odd:boolean,exclude:number[]){
+function rows(height:number,length:number,odd:boolean,corners:number[],exclude:number[]=[]){
   if(height<=length)return [0,height];
   const min=rules.wallStagger;
   const first=odd?min:length;
@@ -51,7 +59,7 @@ function rows(height:number,length:number,odd:boolean,exclude:number[]){
     const start=first+(odd?shift:-shift),lines=[0];
     for(let y=start;y<height;y+=length)lines.push(y);
     if(height-lines.at(-1)!<min)continue;
-    if(lines.slice(1).every(y=>exclude.every(z=>Math.abs(y-z)>=min)))return [...lines,height];
+    if(lines.slice(1).every(y=>corners.every(z=>Math.abs(y-z)>=rules.assumptions.cornerClearance)&&exclude.every(z=>Math.abs(y-z)>=min)))return [...lines,height];
   }
   throw Error('joint-grid');
 }
@@ -67,9 +75,9 @@ export function layout(spec:Assembly,plane:Plane):Layout{
     if(!valid(part)||part.depth<=0)return;
     check(parts.length<12000);parts.push({...part,id:spec.id+'/'+id});
   };
-  const grids=columns(w,b,holes,both||layers>1);
-  const corners=holes.flatMap(o=>[o.y,endY(o)]).filter(y=>y>0&&y<h);
-  const a=rows(h,l,false,corners),z=rows(h,l,true,[...corners,...a.slice(1,-1)]);
+  const grids=columns(w,b,ceiling?[]:holes,both||layers>1);
+  const corners=ceiling?[]:holes.flatMap(o=>[o.y,endY(o)]).filter(y=>y>0&&y<h);
+  const a=rows(h,l,false,corners),z=rows(h,l,true,corners,a.slice(1,-1));
   const studLines=[0,w],crossLines=[0,h];
   let joints=0,connectors=0;
   for(let side=0;side<=(both?1:0);side++)for(let layer=0;layer<layers;layer++){
@@ -109,6 +117,13 @@ export function layout(spec:Assembly,plane:Plane):Layout{
     for(const y of [0,h])member('u',y,0,w,track,back-gauge,gauge,27,'track/'+y);
     if(ceiling){
       for(const x of [0,w])member('v',x,0,h,track,back-gauge,gauge,27,'edge/'+x);
+      for(const [i,o] of holes.entries()){
+        for(const x of [o.x-13.5,endX(o)+13.5])if(x>=0&&x<=w)
+          member('v',x,o.y,endY(o),track,back-gauge,gauge,27,'return/'+i+'/v/'+x);
+        for(const y of [o.y-13.5,endY(o)+13.5])if(y>=0&&y<=h)
+          member('u',y,o.x,endX(o),track,back-gauge,gauge,27,'return/'+i+'/u/'+y);
+      }
+      if(holes.length)warnings.push('cutout');
       const carriers=stations(w,rules.carrierPitch,150);
       for(const x of carriers){
         member('v',x,0,h,'CD',back-54,27,60,'carrier/'+x);
@@ -116,7 +131,7 @@ export function layout(spec:Assembly,plane:Plane):Layout{
       }
       const supports=unique(crossLines).flatMap((v,i,seq)=>i===0?[]:stations(v-seq[i-1],rules.ceilingPitch,0).map(k=>seq[i-1]+k));
       for(const y of unique(supports).slice(1,-1)){
-        member('u',y,0,w,'CD',back-27,27,60,'cross/'+y);connectors+=carriers.length;
+        member('u',y,0,w,'CD',back-27,27,60,'cross/'+y);connectors+=carriers.filter(x=>!holes.some(o=>x>=o.x&&x<=endX(o)&&y>=o.y&&y<=endY(o))).length;
       }
     }else{
       const positions=unique(studLines);
