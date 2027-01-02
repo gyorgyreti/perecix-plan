@@ -154,6 +154,7 @@ const stairSchema=obj({id:str,origin:obj(terrainXY),heading:integer,width:intege
     obj({kind:kind('landing'),length:integer,turn:{enum:[0,90,-90,180,-180]}})
   ]},24,1),structure:{enum:['solid','floating','side','central']},closed:{type:'boolean'},thickness:integer,
   finish:finishSchema,rail:{enum:['none','metal','glass']},railHeight:integer,
+  platform:obj({side:{enum:['left','right']},width:integer,length:integer,capacityKg:integer,park:{enum:['bottom','top']},folded:{type:'boolean'}}),
   mode:{const:'ramp'},openingGuard:obj({rail:{enum:['metal','glass']},height:integer,omit:list(integer,1200)})},
   'id origin heading width estimated from to segments structure closed thickness finish rail railHeight'.split(' '));
 const byType=type=>command.oneOf.find(s=>s.properties.type.const===type);

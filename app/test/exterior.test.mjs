@@ -289,3 +289,13 @@ test('lift doors and cabin move together in a cut floor',t=>{
   assert.ok(Math.abs(ray.intersectObject(g)[0].point.y-3.1)<.001);
   assert.equal(view.nearby({x:5000,y:3500},'upper'),'call');
 });
+
+for(const kind of ['straight','arc'])test('folding platform on '+kind+' flight',t=>{
+  const store=storeFor(t),{level}=balconyExample('supported'),command=flightExample(kind);
+  command.staircase.platform={side:'right',width:800,length:1100,capacityKg:260,park:'bottom',folded:true};
+  const plans=stairPlans(store.apply(0,[level,command]).building);
+  const scene=new Group();drawStairs(scene,plans);
+  assert.equal(scene.getObjectByName('platform:inside').rotation.x,Math.PI/2);
+  command.staircase.platform.width=2000;
+  assert.throws(()=>store.apply(1,[command]));
+});

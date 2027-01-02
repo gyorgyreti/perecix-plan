@@ -17,6 +17,22 @@ export function drawStairs(parent:T.Group,plans:StairPlan[],only?:string,catalog
     if(only&&only!==from.id&&only!==to.id&&!(only==='ground'&&[from.zone,to.zone].includes(only)))continue;
     const base=only&&only!=='ground'?(only===to.id?to.z:from.z):0;
     const mat=surfaces.material(s.finish),layers=section(catalog,'stairs','site',s.id);
+    if(s.platform){
+      const lift=s.platform,side=lift.side==='left'?-1:1;
+      const cart=new T.Group();cart.name='platform:'+s.id;root.add(cart);
+      const tray=new T.Mesh(new T.BoxGeometry(lift.length,50,lift.width),metal);
+      tray.position.z=-side*lift.width/2;tray.position.y=-25;cart.add(tray);
+      const hinge=side*(s.width/2-50);
+      for(const [i,t] of treads.entries()){
+        const [a,b,c,d]=t.outline;
+        const start=i?treads[i-1].z:from.z;
+        beam(root,side<0?a:d,side<0?b:c,start-base+550,t.z-base+550,55,60,metal);
+      }
+      const top=lift.park==='top',t=top?treads.at(-1)!:treads[0];
+      const p=top?t.end:t.start,angle=Math.atan2(t.end.y-t.start.y,t.end.x-t.start.x);
+      cart.position.set(p.x-Math.sin(angle)*hinge,(top?to.z:from.z)-base+70,p.y+Math.cos(angle)*hinge);
+      cart.rotation.order='YXZ';cart.rotation.y=-angle;cart.rotation.x=lift.folded?side*Math.PI/2:0;
+    }
     if(s.openingGuard&&(!only||only===to.id)){
       const items=barriers.get(to.zone)??[];
       for(const [a,b] of plan.guards){

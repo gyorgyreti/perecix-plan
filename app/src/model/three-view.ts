@@ -28,7 +28,7 @@ import {liningObstacles,wallPieces,circleHits,segmentObstacle,leafObstacle,doorO
 
 import {ceilingZones,ceilingLimit,atticAllows,atticPath,stairPath,stairTreads,walkPointAlong,containsPoint,distance,garageStart,entranceStart,floorContains,walkerEye,walkGait,followCameraOffset,annexAtticPath,type WalkPoint} from './walk-levels';
 type Mode='orbit'|'walk';
-export type WalkHints={lift?:{action:'call'|'inside'|'wait';target:string};opening?:'open-door'|'close-door'|'open-window'|'close-window'|'open-hatch'|'close-hatch';access?:'up'|'down'|'hatch-closed'};
+export type WalkHints={platform?:boolean;lift?:{action:'call'|'inside'|'wait';target:string};opening?:'open-door'|'close-door'|'open-window'|'close-window'|'open-hatch'|'close-hatch';access?:'up'|'down'|'hatch-closed'};
 type Unit={motion?:(open:boolean,blend:number)=>Obstacle[];id:string;kind:'door'|'window'|'ladder';parts:{pivot:T.Group;closed:number;open:number;tilt?:T.Group;passive?:boolean;length:number;panelDepth?:number;collision?:Obstacle;tiltSign:number}[];state:'closed'|'open'|'tilted';obstacle?:Obstacle;fold?:T.Group;ladder?:T.Group;openable:boolean;tiltOnly?:boolean;passiveOpen?:boolean;passiveOpenable?:boolean;canTilt?:boolean};
 const m=(mm:number)=>mm/1000;
 const material=sceneMaterial;
@@ -60,7 +60,7 @@ export class ThreePlanView{
   private avatar=new T.Group();private avatarArms:T.Group[]=[];private avatarLegs:T.Group[]=[];private gaitPhase=0;private gaitBlend=0;private cameraRay=new T.Raycaster();private eyeNow=walkerEye(1700);private walkObjectsVisible=true;
   private walkProject:Building|null=null;private walkLevel='ground';private walkElevation=0;
   private walkBarriers=new Map<string,Obstacle[]>();private unitLevels=new Map<string,string>();
-  private travel:{start:Pose;follow:boolean;path:WalkPoint[];to:string;progress:number;duration:number;fromEye:number;toEye:number;yaw:number}|null=null;
+  private travel:{platform?:StairPlan;start:Pose;follow:boolean;path:WalkPoint[];to:string;progress:number;duration:number;fromEye:number;toEye:number;yaw:number}|null=null;
   private ceiling:T.Group|null=null;
   private readonly ray=new T.Raycaster();
   private units=new Map<string,Unit>();private obstacles:Obstacle[]=[];
@@ -532,9 +532,10 @@ export class ThreePlanView{
       if((up&&containsPoint([{x:a.x-250,y:a.y-250},{x:a.x+a.width+250,y:a.y+a.depth+250}],from)||down&&distance(from,path.at(-1)!)<1300))return {path:up?path:[...path].reverse(),to:up?level.id:'ground',yaw:this.yaw,direction:up?'up':'down',hatchId:a.id};
     }
   }
-  private useAccess(){
+  private useAccess(platform=false){
     if(this.travel)return;
     const next=this.nearbyAccess();if(!next){this.stateMessage('no-access');return;}
+    if(platform&&!next.flight?.spec.platform)return;
     if(next.hatchId&&this.units.get(next.hatchId)?.state!=='open'){this.stateMessage('open-hatch');return;}
     if(next.flight){
       const s=next.flight,r=this.walkHeight===1700?220:140;
@@ -561,7 +562,7 @@ export class ThreePlanView{
       this.stateMessage('low-roof');return;
     }
     const from={x:this.walker.x*1000,y:this.walker.z*1000,z:this.walkElevation},route=[from,...next.path];
-    this.travel={start:this.pose(),follow:!!next.flight,path:route,to:next.to,progress:0,duration:Math.max(1.3,route.slice(1).reduce((n,b,i)=>n+Math.hypot(b.x-route[i].x,b.y-route[i].y,b.z-route[i].z),0)/1800),fromEye:this.eye(),toEye:this.eye(next.to),yaw:next.yaw};
+    this.travel={platform:platform?next.flight:undefined,start:this.pose(),follow:!!next.flight,path:route,to:next.to,progress:0,duration:Math.max(1.3,route.slice(1).reduce((n,b,i)=>n+Math.hypot(b.x-route[i].x,b.y-route[i].y,b.z-route[i].z),0)/(platform?550:1800)),fromEye:this.eye(),toEye:this.eye(next.to),yaw:next.yaw};
     this.keyset.clear();this.stateMessage('travelling');this.refreshHints();
   }
   private shafts:ReturnType<typeof liftPlans>=[];
@@ -604,7 +605,8 @@ export class ThreePlanView{
         hints.lift={action:near.car.state.requested?'wait':near.action,target:near.target.name||near.target.id};
         delete hints.opening;
       }
-      const next=this.nearbyAccess();if(next)hints.access=next.hatchId&&this.units.get(next.hatchId)?.state!=='open'?'hatch-closed':next.direction;
+      const next=this.nearbyAccess();if(next?.flight?.spec.platform)hints.platform=true;
+      if(next)hints.access=next.hatchId&&this.units.get(next.hatchId)?.state!=='open'?'hatch-closed':next.direction;
     }
     const key=JSON.stringify(hints);if(key!==this.hintKey){this.hintKey=key;this.reportHints(hints);}
   }
@@ -951,10 +953,11 @@ export class ThreePlanView{
   private keyDown=(e:KeyboardEvent)=>{
     if(this.mode!=='walk'||this.rideStart)return;
     const key=e.key.toLowerCase();
-    if(['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright','e','t','f','r','shift'].includes(key)){
+    if(['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright','e','t','f','r','p','shift'].includes(key)){
       e.preventDefault();this.keyset.add(key);if(e.shiftKey)this.keyset.add('shift');
       if(!e.repeat&&key==='r'&&!this.travel)this.useLift(true);
       if(!e.repeat&&key==='e'&&!this.travel&&!this.useLift(false))this.toggle();
+      if(!e.repeat&&key==='p')this.useAccess(true);
       if(!e.repeat&&key==='f')this.useAccess();
       if(!e.repeat&&key==='t')this.toggle(true);
     }
@@ -1053,6 +1056,17 @@ export class ThreePlanView{
         if(distance(p,ahead)>1)this.yaw+=normalAngle(Math.atan2(p.x-ahead.x,p.y-ahead.y)-this.yaw)*Math.min(1,dt*11);
       }
       this.eyeNow=travel.fromEye+(travel.toEye-travel.fromEye)*travel.progress;this.walker.set(m(p.x),m(p.z)+this.eyeNow,m(p.y));
+      if(travel.platform){
+        const {id,platform}=travel.platform.spec,cart=this.model?.getObjectByName('platform:'+id);
+        if(cart&&platform){
+          const side=platform.side==='left'?-1:1;
+          const tangent=walkPointAlong(travel.path,Math.min(1,travel.progress+.01));
+          if(distance(p,tangent)>1)cart.rotation.y=-Math.atan2(tangent.y-p.y,tangent.x-p.x);
+          cart.rotation.x=travel.progress===1?side*Math.PI/2:0;
+          cart.position.set(p.x+Math.sin(cart.rotation.y)*side*platform.width/2,p.z+65,p.y+Math.cos(cart.rotation.y)*side*platform.width/2);
+          this.walker.y+=.065;
+        }
+      }
       if(travel.progress===1){this.travel=null;this.placeWalk(p,travel.to,travel.yaw);}
     }else{
       const input=walkControls(this.keyset,this.yaw,this.pitch,dt),f=input.forward,s=input.strafe;

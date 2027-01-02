@@ -116,6 +116,12 @@
       {#each s.treads as step}
         <polygon points={step.outline.map(p=>p.x+','+p.y).join(' ')} fill={s.spec.finish.color} stroke="#3b443e" stroke-width="16"/>
       {/each}
+      {#if s.spec.platform}
+        {const lift=$derived(s.spec.platform)}
+        {const end=$derived(lift.park==='top'?s.path.at(-1)!:s.path[0])}
+        <circle cx={end.x} cy={end.y} r="230" fill="#16496c"/>
+        <text x={end.x} y={end.y+80} text-anchor="middle" fill="white" font-size="240">P</text>
+      {/if}
       {#if down}
         {#each s.guards as [a,b]}<line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke="#406378" stroke-width="55"/>{/each}
       {/if}

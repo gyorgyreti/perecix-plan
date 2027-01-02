@@ -11,6 +11,7 @@ export type Staircase={
   id:string;from:End|{terrain:true};to:End;origin:Point;heading:number;width:number;
   segments:Segment[];structure:'solid'|'floating'|'side'|'central';closed:boolean;thickness:number;
   mode?:'ramp';
+  platform?:{side:'left'|'right';width:number;length:number;capacityKg:number;park:'bottom'|'top';folded:boolean};
   openingGuard?:{rail:'glass'|'metal';height:number;omit:number[]};
   finish:Finish;rail:'none'|'glass'|'metal';railHeight:number;estimated:boolean;
 };
@@ -21,7 +22,12 @@ function offset(p:Point,a:number,forward:number,right=0){
   return {x:p.x+Math.cos(a)*forward-Math.sin(a)*right,y:p.y+Math.sin(a)*forward+Math.cos(a)*right};
 }
 export function stairGeometry(b:Building,s:Staircase){
-  fields(s,'id from to origin heading width segments structure closed thickness finish rail railHeight estimated','openingGuard mode');
+  fields(s,'id from to origin heading width segments structure closed thickness finish rail railHeight estimated','openingGuard mode platform');
+  if(s.platform!==undefined){
+    const p=s.platform;fields(p,'side width length capacityKg park folded');
+    check(!s.mode&&['left','right'].includes(p.side)&&mm(p.width,500,s.width-100)&&mm(p.length,600,2000)&&
+      mm(p.capacityKg,50,1000)&&['bottom','top'].includes(p.park)&&typeof p.folded==='boolean');
+  }
   check(s.mode===undefined||s.mode==='ramp');
   if(s.openingGuard!==undefined){
     const g=s.openingGuard;
@@ -111,6 +117,7 @@ export function stairGeometry(b:Building,s:Staircase){
   // The underside of a solid exterior flight extends to grade on its low side.
   const terrain=from.zone===to.zone&&b.terrain?terrainFaces(b.terrain):undefined;
   const foundation=terrain?Math.min(from.z,...treads.flatMap(t=>t.outline.map(q=>terrainHeight(terrain,q)??from.z))):from.z;
+  if(s.platform)check(from.zone!==to.zone);
   const guards:[Point,Point][]=[];
   if(s.openingGuard){
     check(from.zone!==to.zone);

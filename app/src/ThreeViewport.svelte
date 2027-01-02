@@ -162,6 +162,7 @@
             {:else}<kbd>E</kbd>{language==='hu'?'Lift hívása':'Call elevator'}{/if}</div>
         {/if}
         {#if interactionHints.opening}<div><kbd>E</kbd><span>{openingHint(interactionHints.opening)}</span></div>{/if}
+        {#if interactionHints.platform}<div><kbd>P</kbd>{language==='hu'?'Emelőplatform':'Platform lift'}</div>{/if}
         {#if interactionHints.access==='up'||interactionHints.access==='down'}<div><kbd>F</kbd><span>{interactionHints.access==='up'?(language==='hu'?'Felmenetel':'Go up'):(language==='hu'?'Lemenetel':'Go down')}</span></div>
         {:else if interactionHints.access==='hatch-closed'&&!interactionHints.opening}<div class="access-note">{language==='hu'?'Nézz a padlásfeljáróra, nyisd ki E-vel.':'Look at the attic hatch, open with E.'}</div>{/if}
       </div>
