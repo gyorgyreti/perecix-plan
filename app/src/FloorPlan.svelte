@@ -124,7 +124,7 @@
     <path d={stroke.path} fill="none" stroke="var(--text)" stroke-width={stroke.thickness} stroke-linecap="square" stroke-linejoin="round" pointer-events="none"/>
   {/each}
   {#if building.assemblies?.length}
-    <AssemblyPlan items={floorLayouts(building).filter(l=>l.spec.phase!=='remove'&&l.spec.kind!=='ceiling'&&l.spec.kind!=='partition')}
+    <AssemblyPlan items={floorLayouts(building).filter(l=>!l.spec.included&&l.spec.phase!=='remove'&&l.spec.kind!=='ceiling'&&l.spec.kind!=='partition')}
       flags={{finish:true,boards:false,frame:false,insulation:false,layer:0}}/>
   {/if}
   {#each walls as w(w.id)}

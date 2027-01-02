@@ -176,7 +176,7 @@ export class ThreePlanView{
     const floor=material(0xb18a61),wallMat=material(0xe1dfd7),white=material(0xf1eee6),wood=material(0x9a6e42),metal=material(0x5e635c);
     const glass=new T.MeshStandardMaterial({color:0x9dcedd,transparent:true,opacity:.38,roughness:.25,side:T.DoubleSide});
     for(const l of floorLayouts(building)){
-      if(l.spec.phase!=='remove'&&l.spec.kind!=='ceiling'&&l.spec.kind!=='partition')drawAssembly(root,l,{...initialVisibility(),finish:true});
+      if(!l.spec.included&&l.spec.phase!=='remove'&&l.spec.kind!=='ceiling'&&l.spec.kind!=='partition')drawAssembly(root,l,{...initialVisibility(),finish:true});
     }
     this.ceiling=new T.Group();root.add(this.ceiling);this.ceiling.visible=this.mode==='walk'&&!attic;
     for(const r of building.rooms){

@@ -8,6 +8,7 @@ export const systems=['bonded','direct','independent','partition','ceiling'] as 
 export type System=typeof systems[number];
 export type Assembly={
   version:1;id:string;kind:System;roomId:string;wallId?:string;
+  included?:{source:'wallLayers'|'composite';count:number;typeId?:string};
   phase:'existing'|'planned'|'remove';estimated:boolean;
   depth:number;layers:number;boardWidth:number;boardLength:number;boardThickness:number;
   materialId:string;insulation:number;stockLength:number;allowance:number;dabs:boolean;
@@ -20,7 +21,13 @@ export function assembly(kind:System):Assembly{
     insulation:kind==='bonded'?0:40,stockLength:4000,allowance:5,dabs:kind==='bonded'};
 }
 export function validateSpec(s:Assembly){
-  fields(s,'version id kind roomId phase estimated depth layers boardWidth boardLength boardThickness materialId insulation stockLength allowance dabs','wallId');
+  fields(s,'version id kind roomId phase estimated depth layers boardWidth boardLength boardThickness materialId insulation stockLength allowance dabs','wallId included');
+  if(s.included!==undefined){
+    const link=s.included;
+    fields(link,'source count','typeId');
+    check(mm(link.count,1,48)&&s.phase!=='remove');
+    check(link.source==='composite'?validId(link.typeId!):link.source==='wallLayers'&&link.typeId===undefined&&s.kind!=='ceiling');
+  }
   check(s.version===1&&validId(s.id)&&validId(s.materialId)&&validId(s.roomId)&&systems.includes(s.kind));
   check(['existing','planned','remove'].includes(s.phase)&&typeof s.estimated==='boolean'&&typeof s.dabs==='boolean');
   check(mm(s.layers,1,3)&&[1200,1250].includes(s.boardWidth)&&mm(s.boardLength,1000,5000));
@@ -30,10 +37,38 @@ export function validateSpec(s:Assembly){
   check(s.kind==='bonded'?s.layers===1&&!s.insulation:!s.dabs);
   check(s.kind==='ceiling'?s.wallId===undefined:typeof s.wallId==='string'&&s.wallId.length>0&&s.wallId.length<=180);
 }
+// An explicitly detailed layer already occupies its place in the host.
+// Match from the selected room side. Never guess from a material name or
+// turn a missing dimension into a measured thickness.
+export function checkIncluded(b:Building,c:Construction|undefined,levelId:string,s:Assembly){
+  const link=s.included;
+  if(!link)return;
+  const ceiling=s.kind==='ceiling',whole=ceiling||s.kind==='partition';
+  const assignment=c?.assignments.find(a=>a.target.owner===levelId&&a.target.kind===(ceiling?'ceiling':'wall')&&a.target.id===(ceiling?s.roomId:s.wallId));
+  const legacy=b.materials?.find(m=>m.type==='setWallLayers'&&m.wallId===s.wallId);
+  let skins:{thickness:number|null;role:string|null}[];
+  if(link.source==='wallLayers'){
+    check(!assignment&&legacy?.type==='setWallLayers');skins=legacy.layers;
+  }else{
+    check(c&&assignment&&assignment.typeId===link.typeId);
+    check(!ceiling||assignment.reference==='suspended');
+    const type=c.types.find(t=>t.id===link.typeId);check(type);
+    skins=assignment.override??type.skins;
+  }
+  check(link.count<=skins.length&&(!whole||link.count===skins.length));
+  const reverse=!ceiling&&wallsOf(b).find(w=>w.id===s.wallId)?.roomIds[1]===s.roomId;
+  const layers=(reverse?[...skins].reverse():skins).slice(0,link.count);
+  check(whole||layers.every(t=>t.role==='finish'));
+  check(layers.every(t=>t.thickness!==null)&&layers.reduce((n,t)=>n+t.thickness!,0)===s.depth);
+  if(!whole){
+    const opposite=b.assemblies?.find(a=>a.wallId===s.wallId&&a.roomId!==s.roomId&&a.included);
+    check(link.count+(opposite?.included?.count??0)<skins.length);
+  }
+}
 export function finishedWalls(b:Building,walls:Wall[]){
   if(!Array.isArray(b.assemblies))return walls;
   for(const s of b.assemblies){
-    if(!s.wallId||s.kind==='partition'||s.phase==='remove')continue;
+    if(s.included||!s.wallId||s.kind==='partition'||s.phase==='remove')continue;
     const w=walls.find(w=>w.id===s.wallId);
     if(w)w.lining={...w.lining,[s.roomId]:s.depth};
   }
@@ -107,7 +142,7 @@ export function hostPlane(b:Building,s:Assembly,walls=wallsOf(b)):Plane{
   const wall=walls.find(w=>w.id===s.wallId),face=faces.find(f=>f.wallId===s.wallId);check(wall&&face);
   const partition=s.kind==='partition';
   if(partition)check(wall.roomIds.length===2&&!wall.curve&&wall.thickness===s.depth);
-  const depth=partition?s.depth:wall.lining?.[s.roomId]??0;
+  const depth=partition||s.included?s.depth:wall.lining?.[s.roomId]??0;
   const {a,b:end,curve,length:width,normal}=face;
   const dot=(u:Point,v:Point)=>u.x*v.x+u.y*v.y;
   const axis={x:(wall.b.x-wall.a.x)/wall.length,y:(wall.b.y-wall.a.y)/wall.length};

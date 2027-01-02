@@ -174,3 +174,33 @@ test('demolition uses the old finished face, unaffected by planned returns or re
   assert.equal(floorLayouts(b).find(l=>l.spec.kind==='direct').plane.width,3775);
   assert.throws(()=>store.apply(1,[command('direct',{phase:'existing',wallId:'room-1:west'})]));
 });
+test('explicit legacy adapter preserves masonry and does not add a room-side finish twice',t=>{
+  const store=fixture(t),wallId='room-1:east';
+  const skins={type:'setWallLayers',levelId:'ground',wallId,layers:[
+    {material:'Masonry',role:'core',thickness:175,status:'known'},
+    {material:'Lining',role:'finish',thickness:25,status:'estimated'}
+  ]};
+  const source=store.apply(0,[skins]),included={source:'wallLayers',count:1};
+  const link=command('bonded',{roomId:'room-2',wallId,included});
+  const result=store.apply(1,[link]),b=result.building;
+  assert.deepEqual(b.materials,source.building.materials);
+  assert.equal(roomNetArea(b,b.rooms[1]),roomNetArea(source.building,b.rooms[1]));
+  assert.equal(floorLayouts(b)[0].plane.point(0,0,25).x,4300);
+  assert.throws(()=>store.apply(2,[command('bonded',{wallId,included})]));
+  assert.throws(()=>store.apply(2,[{...skins,layers:[]}]));
+  assert.throws(()=>store.apply(2,[{...skins,layers:[skins.layers[0],{...skins.layers[1],status:'unknown',thickness:null}]}]));
+  assert.deepEqual(store.undo(2).site,source.site);
+});
+test('explicit suspended composite adoption pins its type and preserves structural height',t=>{
+  const store=fixture(t),target={kind:'ceiling',owner:'ground',id:'room-1'};
+  const skin={materialId:'air',role:'other',function:'Build-up',status:'estimated',thickness:150};
+  const link={type:'assignComposite',target,selection:{reference:'suspended',typeId:'ceiling',thickness:150}};
+  const old=store.apply(0,[{type:'upsertBuildingMaterial',material:{id:'air',name:'Sample',hatch:'solid',color:'#ffffff'}},
+    {type:'upsertComposite',composite:{id:'ceiling',name:'Ceiling',uses:['ceiling'],skins:[skin]}},link]);
+  const detail=typeId=>command('ceiling',{included:{source:'composite',typeId,count:1}});
+  assert.throws(()=>store.apply(1,[detail('other')]));
+  const b=store.apply(1,[detail('ceiling')]).building;
+  assert.equal(b.wallHeight,2700);assert.equal(roomHeight(b,b.construction,'ground','room-1'),2550);
+  assert.throws(()=>store.apply(2,[{...link,selection:null}]));
+  assert.deepEqual(store.undo(2).site,old.site);
+});

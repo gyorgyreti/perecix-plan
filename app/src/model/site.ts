@@ -1,3 +1,4 @@
+import {checkIncluded} from './assembly/host.ts';
 import {validateFinish,type Finish} from './materials/model.ts';
 import {annexAtticLevel,coreBoundsOf,decode,type Building,type Level,type AnnexAttic,type Outbuilding} from './building.ts';
 
@@ -128,6 +129,7 @@ export function projectView(site:Site):Building{
     for(const l of s.levels){
       if(ids.has(l.id)||Object.keys(l.floor).some(k=>!['schema','rooms','openings','wallHeight','wallThickness','exteriorWallThickness','bays','materials','wallSpecs','assemblies'].includes(k)))throw Error('invalid-site-level');
       for(const a of l.floor.assemblies??[]){
+        checkIncluded(l.floor,site.construction,l.id,a);
         if(a.phase==='remove')continue;
         if(l.kind==='attic'&&a.kind==='ceiling')throw Error('unsupported-attic-ceiling');
         if(a.kind==='ceiling'){
