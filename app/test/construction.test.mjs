@@ -148,3 +148,20 @@ test('a suspended ceiling lowers only its own clear plane and preserves the atti
   assert.ok(ceilingLimit(low,'ground',p,160)<1700&&ceilingLimit(low,'ground',p,95)>=1000);
   assert.deepEqual(store.undo(3).site,after.site);
 });
+
+// Independent adjacent rooms may have overlapping bounding boxes.
+test('suspended ceilings fit adjacent L-shaped rooms without a false overlap',async t=>{
+  const {emptyBuilding,applyCommand}=await import('../src/model/building.ts');
+  const {clearHeight}=await import('../src/model/materials/composites.ts');
+  let b=emptyBuilding();
+  b=applyCommand(b,{type:'addRoom',room:{id:'outer',name:'Outer',x:0,y:0,width:4000,depth:4000}});
+  b=applyCommand(b,{type:'setRoomOutline',id:'outer',outline:[{x:0,y:0},{x:4000,y:0},{x:4000,y:2000},{x:2000,y:2000},{x:2000,y:4000},{x:0,y:4000}]});
+  b=applyCommand(b,{type:'addRoom',room:{id:'nook',name:'Nook',x:2000,y:2000,width:2000,depth:2000}});
+  const dir=mkdtempSync(join(tmpdir(),'suspended-adjacent-')),file=join(dir,'demo.sqlite');
+  createProject(file,b);const store=new ProjectStore(file);t.after(()=>{store.close();rmSync(dir,{recursive:true,force:true});});
+  const cmds=['outer','nook'].map(id=>({type:'assignComposite',target:{kind:'ceiling',owner:'ground',id},selection:{typeId:'example',reference:'suspended',thickness:150,override:[skin(150)]}}));
+  const state=store.apply(0,[...catalog,...cmds]);
+  assert.equal(state.site.construction.assignments.length,2);
+  for(const id of ['outer','nook'])assert.equal(clearHeight(state.building.construction,'ground',id,state.building.wallHeight),state.building.wallHeight-150);
+  assert.equal(store.undo(1).site.construction,undefined);
+});

@@ -1,4 +1,4 @@
-import {wallsOf,type Building,type Room} from '../building.ts';
+import {roomCells,wallsOf,type Building,type Room} from '../building.ts';
 import {fields,levels,mm,validId} from '../platform.ts';
 
 export const references={wall:'centre',slab:'top',ceiling:'bottom',roof:'underside',balcony:'top',stairs:'top'} as const;
@@ -89,7 +89,11 @@ export function validateConstruction(b:Building){
     if(kind==='ceiling')check(l.kind!=='attic'&&(reference!=='suspended'||thickness<l.floor.wallHeight));
     const low=l.elevation+(kind==='slab'?-thickness:clearHeight(c,owner,id,l.floor.wallHeight)),high=low+thickness;
     const building=b.outbuildings?.find(o=>o.id===owner||o.attic?.id===owner)?.id??b.levels?.find(v=>v.id===owner)?.buildingId??'main';
-    const overlaps=(r:Room)=>r.x<room.x+room.width&&room.x<r.x+r.width&&r.y<room.y+room.depth&&room.y<r.y+r.depth;
+    // Orthogonal non-rectangular rooms may share a bounding box without
+    // sharing any floor area (e.g. a washroom around a separate WC).
+    const cells=roomCells(room);
+    const overlaps=(r:Room)=>roomCells(r).some(a=>cells.some(d=>
+      a.x<d.x+d.width&&d.x<a.x+a.width&&a.y<d.y+d.depth&&d.y<a.y+a.depth));
     check(!intervals.some(i=>i.building===building&&low<i.high&&high>i.low&&overlaps(i.room)));
     intervals.push({low,high,room,building});
     for(const other of floors){

@@ -195,7 +195,7 @@ function outlineValid(points:Point[]):void{
 }
 type Cell={x:number;y:number;width:number;depth:number};
 // Exact disjoint rectangle decomposition, used for overlap and area (not walls).
-function roomCells(r:Room):Cell[]{
+export function roomCells(r:Room):Cell[]{
   if(!r.outline)return [{x:r.x,y:r.y,width:r.width,depth:r.depth}];
   const points=r.outline,ys=[...new Set(points.map(p=>p.y))].sort((a,b)=>a-b),cells:Cell[]=[];
   for(let i=0;i<ys.length-1;i++){
