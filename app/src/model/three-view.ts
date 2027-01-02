@@ -11,6 +11,7 @@ import {balconyPlans,inside,onFloor} from './platform';
 import {drawBalconies} from './platform-view';
 import {clearance,ladderGable,soffit,toSite,roofVertices,type Roof} from './site';
 import {Surfaces,taperArc,boxUV} from './materials/render';
+import {gatePost,outdoorObstacles} from './outdoor-obstacles.ts';
 import {drawTerrain} from './terrain-view';
 import {radiatorDoorSide} from './object-catalog/door-side';
 import {sliderPose,divisions} from './catalog.ts';
@@ -388,6 +389,25 @@ export class ThreePlanView{
       this.walkBarriers.set(zone,[...(this.walkBarriers.get(zone)??[]),...rails]);
     }
     const ground=drawTerrain(site,project,showObjects);
+    if(showObjects&&project.terrain){
+      const barriers=this.walkBarriers.get('ground')??[];
+      for(const region of [project.terrain,project.terrain.publicSpace]){
+        for(const item of region?.objects??[])if(item.kind!=='gate')barriers.push(...outdoorObstacles(item));
+      }
+      this.walkBarriers.set('ground',barriers);
+      site.traverse(panel=>{
+        const item=panel.userData.gate;
+        if(!item)return;
+        const id=panel.userData.unit,open=oldStates.get(id)?.state==='open';
+        let progress=Number(open);
+        this.unitLevels.set(id,'ground');
+        this.units.set(id,{id,kind:'door',parts:[],openable:true,state:open?'open':'closed',motion:(opened,blend)=>{
+          progress+=(Number(opened)-progress)*blend;
+          panel.position.x=(item.width-2*gatePost(item.width,item.style))*progress;
+          return outdoorObstacles(item,progress);
+        }});
+      });
+    }
     this.grade=point=>stairGrade(this.flights,point)??ground?.(point);
     this.drawSiteStairs(site,project,true);
     this.building=siteGround(project);this.ceiling=null;this.obstacles=[];

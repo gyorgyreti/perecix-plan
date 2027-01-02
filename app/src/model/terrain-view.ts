@@ -51,6 +51,13 @@ function furniture(parent:T.Group,o:Terrain['objects'][number],z:number,faces:Re
   }
   const a=o.angle*Math.PI/180;
   const g=gardenModel(o,x=>(terrainHeight(faces,{x:o.x+x*Math.cos(a),y:o.y+x*Math.sin(a)})??z)-z,detailed);
+  if(o.kind==='gate'){
+    const panel=g.children.at(-1)!;
+    panel.userData.gate=o;
+    const target=new T.Mesh(new T.BoxGeometry(o.width,o.height,5),new T.MeshBasicMaterial({transparent:true,opacity:0,depthWrite:false,colorWrite:false}));
+    target.position.y=o.height/2;target.userData.openingTarget=true;g.add(target);
+    target.userData.unit=panel.userData.unit='gate:'+o.id;
+  }
   g.position.set(o.x,z,o.y);parent.add(g);
 }
 

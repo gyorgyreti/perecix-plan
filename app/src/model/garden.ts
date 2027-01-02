@@ -1,5 +1,6 @@
 // Original procedural landscaping. Coordinates are local mm about the centre.
 import * as T from 'three';
+import {gatePost} from './outdoor-obstacles.ts';
 import type {Garden} from './terrain.ts';
 
 const tau=Math.PI*2;
@@ -65,13 +66,20 @@ export function gardenModel(o:Garden,grade=(localX:number)=>0,detailed=true){
       }
       shape.dispose();
     }
-    const bays=o.kind==='gate'?1:Math.min(32,Math.ceil(w/2150)),post=Math.min(w/(bays*4),masonry?300:wire?45:90);
+    const bays=o.kind==='gate'?1:Math.min(32,Math.ceil(w/2150)),post=gatePost(w/bays,style);
     for(let i=0;i<=bays;i++){
       const x=(i/bays-.5)*(w-post);
-      member(x,post,h/2,h,d,masonry?new T.Color('#bda88e'):color);
-      if(masonry)member(x,post,h-35,70,d,new T.Color('#796d62'));
+      if(o.kind==='gate'){
+        const pillar=new T.Mesh(new T.BoxGeometry(post,h,d),new T.MeshStandardMaterial({color:masonry?'#bda88e':color}));
+        pillar.position.set(x,grade(x)+h/2,0);root.add(pillar);
+      }else member(x,post,h/2,h,d,masonry?new T.Color('#bda88e'):color);
+      if(masonry&&o.kind!=='gate')member(x,post,h-35,70,d,new T.Color('#796d62'));
       if(i===bays)break;
       const span=(w-post)/bays-post,mid=x+(span+post)/2;
+      if(o.kind==='gate')for(const sign of [-1,1]){
+        const stile=Math.min(35,span/4);
+        member(mid+sign*(span-stile)/2,stile,h/2,h,d*.6);
+      }
       if(style==='horizontal'||wire){
         const n=Math.min(36,Math.max(3,Math.round(h/(wire?110:145))));
         for(let j=0;j<n;j++)member(mid,span,h*(.05+.9*(j+.5)/n),wire?7:h*.71/n,d*.36);
